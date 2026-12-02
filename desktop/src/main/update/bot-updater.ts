@@ -1,14 +1,3 @@
-/**
- * Background updates for the Octop Bot desktop app.
- *
- * Never interrupts: it checks 30 s after launch and every 6 hours, downloads a
- * newer release in the background, verifies its SHA-256 from the signed
- * manifest, and only then tells the user once ("ready, restart to update").
- * Installing is always the user's click (notification, tray or app menu).
- * Everything with side effects is injected so the schedule and the state
- * machine are unit-tested without Electron.
- */
-
 import type { SelectedRelease } from "./update-coordinator";
 
 export const FIRST_CHECK_DELAY_MS = 30_000;
@@ -18,22 +7,19 @@ export type BotUpdateState =
   | { kind: "idle" }
   | { kind: "checking" }
   | { kind: "available"; release: SelectedRelease }
-  | { kind: "downloading"; release: SelectedRelease }
+  | { kind: "downloading"; release: SelectedRelease; received: number; total: number; verifying?: boolean }
   | { kind: "ready"; release: SelectedRelease; path: string }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; release?: SelectedRelease };
 
 export interface BotUpdaterDeps {
   /** The newest installable release for this install, or `null` when current. */
   select(): Promise<SelectedRelease | null>;
   /** Download the release's package to a staging file; resolves to its path. */
-  download(release: SelectedRelease): Promise<string>;
+  download(release: SelectedRelease, progress: (received: number, total: number) => void): Promise<string>;
   /** Integrity check of a downloaded package against the manifest digest. */
   verify(release: SelectedRelease, path: string): Promise<boolean>;
   /** Tell the user a release is ready (once per version). */
   notifyReady(release: SelectedRelease): void;
-  /** Whether to download in the background; off means "announce only". */
-  autoDownload(): boolean;
-  /** Tell the user a release is out when auto-download is off (once per version). */
   notifyAvailable(release: SelectedRelease): void;
   /** Rebuild menus that show the update state. */
   onChange(state: BotUpdateState): void;
@@ -55,6 +41,10 @@ export class BotUpdater {
 
   get current(): BotUpdateState {
     return this.state;
+  }
+
+  invalidatePackage(message: string): void {
+    if (this.state.kind === "ready") this.set({ kind: "error", release: this.state.release, message });
   }
 
   /** Start the schedule: first check soon after launch, then every few hours. */
@@ -80,7 +70,7 @@ export class BotUpdater {
   }
 
   /**
-   * Check now, download and verify in the background. Concurrent calls share
+   * Discover a release without starting its download. Concurrent calls share
    * one run; a release that is already downloaded and verified is kept.
    */
   check(): Promise<BotUpdateState> {
@@ -92,7 +82,7 @@ export class BotUpdater {
 
   private async run(): Promise<BotUpdateState> {
     const before = this.state;
-    if (before.kind !== "ready") this.set({ kind: "checking" });
+    if (before.kind === "idle" || (before.kind === "error" && !before.release)) this.set({ kind: "checking" });
     let release: SelectedRelease | null;
     try {
       release = await this.deps.select();
@@ -106,32 +96,51 @@ export class BotUpdater {
       this.set({ kind: "idle" });
       return this.state;
     }
-    if (before.kind === "ready" && before.release.tag === release.tag) {
+    if (before.kind === "ready" && before.release.tag === release.tag && before.release.asset.sha256 === release.asset.sha256) {
       this.set(before);
       return this.state;
     }
-    if (!this.deps.autoDownload()) {
-      this.set({ kind: "available", release });
-      const key = `available:${release.tag}`;
-      if (!this.notified.has(key)) {
-        this.notified.add(key);
-        this.deps.notifyAvailable(release);
-      }
-      return this.state;
+    this.set({ kind: "available", release });
+    if (!this.notified.has(release.tag)) {
+      this.notified.add(release.tag);
+      this.deps.notifyAvailable(release);
     }
-    this.set({ kind: "downloading", release });
+    return this.state;
+  }
+
+  /** Confirm only the offer the user saw. Simultaneous checks share the transfer. */
+  async confirm(version: string): Promise<BotUpdateState> {
+    if (this.running) await this.running;
+    const state = this.state;
+    if ((state.kind !== "available" && state.kind !== "error") || state.release?.tag !== version) {
+      return state;
+    }
+    this.running = this.transfer(state.release).finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  private async transfer(release: SelectedRelease): Promise<BotUpdateState> {
+    this.set({ kind: "downloading", release, received: 0, total: release.asset.size || 0 });
     try {
-      const path = await this.deps.download(release);
+      let last = 0;
+      let bytes = 0;
+      const path = await this.deps.download(release, (received, length) => {
+        bytes = received;
+        const total = length || release.asset.size || 0;
+        const now = Date.now();
+        if (now - last < 150 && received !== total) return;
+        last = now;
+        this.set({ kind: "downloading", release, received, total });
+      });
+      this.set({ kind: "downloading", release, received: bytes, total: bytes, verifying: true });
       if (!(await this.deps.verify(release, path))) throw new Error("package checksum does not match the manifest");
       this.set({ kind: "ready", release, path });
-      if (!this.notified.has(release.tag)) {
-        this.notified.add(release.tag);
-        this.deps.notifyReady(release);
-      }
     } catch (err) {
       this.deps.log(`update download failed: ${String(err)}`);
-      this.set({ kind: "error", message: messageOf(err) });
+      this.set({ kind: "error", release, message: messageOf(err) });
+      return this.state;
     }
+    this.deps.notifyReady(release);
     return this.state;
   }
 }

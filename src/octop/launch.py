@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 from contextlib import suppress
+from pathlib import Path
 from typing import Any
 
 from octop.infra.desktop import bot_cloud_enabled, desktop_shell_enabled
@@ -71,6 +72,13 @@ async def _serve(server: Any) -> None:
     await server.serve()
 
 
+async def _watch_desktop_stop(path: Path, servers: list[Any]) -> None:
+    while not await asyncio.to_thread(path.is_file):
+        await asyncio.sleep(0.5)
+    for server in servers:
+        server.should_exit = True
+
+
 async def run_foreground(
     *,
     host: str | None,
@@ -90,6 +98,7 @@ async def run_foreground(
     from octop.infra.setup.tls.listeners import build_listen_plan
     from octop.infra.setup.tls.store import resolve_tls_paths
 
+    stop_file = os.environ.pop("OCTOP_DESKTOP_STOP_FILE", None)
     srv = OctopServer()
     await srv.start()
     bwrap_task = _schedule_linux_bubblewrap_ensure()
@@ -185,11 +194,17 @@ async def run_foreground(
     from octop.infra.agents.memory.slim_control import MemorySlimControl
 
     memory_control = MemorySlimControl(srv)
+    stop_task = (
+        asyncio.create_task(_watch_desktop_stop(Path(stop_file), servers))
+        if desktop_shell_enabled() and stop_file
+        else None
+    )
     with coalesce_accept_errors(asyncio.get_running_loop()):
         try:
             await memory_control.start()
             await asyncio.gather(*(_serve(s) for s in servers))
         finally:
+            await _cancel_background_task(stop_task)
             await memory_control.close()
             await _cancel_background_task(bwrap_task)
             await srv.stop()

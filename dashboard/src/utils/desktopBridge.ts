@@ -16,6 +16,8 @@ export interface DesktopClientSettings {
 /** Octop Bot background update state (desktop shell `botUpdates`). */
 export interface DesktopBotUpdateStatus {
   kind: "idle" | "checking" | "available" | "downloading" | "ready" | "error";
+  confirmationRequired?: boolean;
+  progress?: { received: number; total: number; verifying?: boolean };
   currentVersion: string;
   version: string | null;
   notes: string | null;

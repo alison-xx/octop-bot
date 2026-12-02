@@ -540,6 +540,7 @@
       "check": "Check for updates",
       "download": "Download and update",
       "restart": "Restart and update",
+      "view": "View update",
       "autoDownload": "Download updates automatically",
       "autoDownloadHint": "Get new versions in the background and ask to restart when ready",
       "beta": "Receive beta versions",

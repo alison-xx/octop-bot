@@ -96,6 +96,7 @@ import {
   verifyBotManifest,
   type BotManifest,
 } from "./update/bot-feed";
+import { UpdateWindow } from "./windows/update-window";
 import { BotUpdater } from "./update/bot-updater";
 import {
   dashboardDevOrigin,
@@ -190,6 +191,7 @@ let appVersion = "";
 // §6.3 step 1: once an install is under way the proxy answers 503 so no new API
 // request is admitted while Python shuts down.
 let apiAdmissionClosed = false;
+let updateWindow: UpdateWindow | null = null;
 let updateInFlight = false;
 let quitting = false;
 // Default matches ClientSettingsStore. Boot and the settings IPC keep it current.
@@ -465,7 +467,12 @@ async function handOffToInstaller(kind: InstallerKind, path: string): Promise<vo
     // let this process exit right after (§6.3 step 3). The Bot's NSIS package
     // installs silently over the current install and starts the app again.
     const args = botOnly && kind === "exe" ? ["/S", "--updated", "--force-run"] : [];
-    spawn(path, args, { detached: true, stdio: "ignore" }).unref();
+    const installer = spawn(path, args, { detached: true, stdio: "ignore" });
+    await new Promise<void>((resolve, reject) => {
+      installer.once("error", reject);
+      installer.once("spawn", resolve);
+    });
+    installer.unref();
     return;
   }
   const failure = await shell.openPath(path);
@@ -475,7 +482,7 @@ async function handOffToInstaller(kind: InstallerKind, path: string): Promise<vo
 /** Stop Python cleanly and restart it when the installer never took over. */
 async function restartBackend(win: BrowserWindow | null): Promise<void> {
   apiAdmissionClosed = false;
-  const ready = await startBackend();
+  const ready = supervisor?.isRunning() || await startBackend();
   if (ready) win?.webContents.reload();
 }
 
@@ -507,7 +514,7 @@ async function runShellUpdate(
     return await installUpdate(selected, {
       download: async (plan) => {
         // A package downloaded in the background is used as is (verified again below).
-        if (prefetched && existsSync(prefetched)) return prefetched;
+        if (prefetched) return prefetched;
         const dest = join(dir, plan.filename);
         await downloadToFile(plan.url, dest, net.fetch, {
           onProgress: (received, total) => {
@@ -524,7 +531,9 @@ async function runShellUpdate(
         // §6.3 step 1 — refuse new API admissions, then ask Python to exit.
         apiAdmissionClosed = true;
         if (!supervisor) return { clean: true, exitCode: null };
-        return supervisor.stop();
+        const exit = await supervisor.stop(30_000);
+        if (!exit.clean) await restartBackend(win);
+        return exit;
       },
       handOff: handOffToInstaller,
       onHandOffFailure: async () => {
@@ -538,22 +547,15 @@ async function runShellUpdate(
 }
 
 // ---------------------------------------------------------------------------
-// Octop Bot background updates: check, download and verify quietly, then offer
-// "restart to update" in a notification, the tray and the app menu. Never
-// blocks the user; a release below `min_supported` only gets stronger wording.
+// The shell checks in the background. The update window collects consent for
+// downloading and, after verification, for opening the platform installer.
 
 function chineseUi(): boolean {
   return uiLocale().toLowerCase().startsWith("zh");
 }
 
 function appWindow(): BrowserWindow | null {
-  return BrowserWindow.getAllWindows().find((w) => w !== botOrb?.window && !w.isDestroyed()) ?? null;
-}
-
-/** The background download for this release, when one is waiting. */
-function readyPackageFor(selected: SelectedRelease): string | undefined {
-  const state = botUpdater?.current;
-  return state?.kind === "ready" && state.release.tag === selected.tag ? state.path : undefined;
+  return BrowserWindow.getAllWindows().find(w => w !== botOrb?.window && !updateWindow?.owns(w) && !w.isDestroyed()) ?? null;
 }
 
 /** True when the installed version is older than the manifest's `min_supported`. */
@@ -568,22 +570,30 @@ function belowMinimumSupported(): boolean {
 }
 
 function startBotUpdater(): void {
-  if (!botOnly || !app.isPackaged || botUpdater) return;
+  if (!botOnly || botUpdater) return;
+  updateWindow = new UpdateWindow(botUpdateStatus, async version => {
+    await botUpdater?.confirm(version);
+  }, async version => {
+    const state = botUpdater?.current;
+    if (state?.kind === "ready" && state.release.tag === version) return applyBotUpdate();
+  });
   botUpdater = new BotUpdater({
     select: resolveSelectedRelease,
-    download: async (release) => {
+    download: async (release, onProgress) => {
+      if (new URL(release.asset.url).origin !== "https://dl.lynxce.cn") throw new Error("Unexpected update download host");
       const dir = botReadyDir();
       await fs.rm(dir, { recursive: true, force: true });
       await fs.mkdir(dir, { recursive: true });
       const dest = join(dir, planInstall(release).filename);
-      await downloadToFile(release.asset.url, dest, net.fetch);
+      await downloadToFile(release.asset.url, dest, (url, init) => net.fetch(url, { ...init, redirect: "error" }), { onProgress });
       return dest;
     },
     verify: (release, path) => verifyPackage(release, path),
     notifyReady: notifyBotUpdateReady,
-    autoDownload: () => settingsStore.load().autoDownloadUpdates,
-    notifyAvailable: notifyBotUpdateAvailable,
-    onChange: () => {
+    notifyAvailable: showBotUpdateWindow,
+    onChange: (state) => {
+      updateWindow?.changed(botUpdateStatus());
+      if (state.kind === "downloading" && state.received > 0) return;
       refreshUpdateMenus();
       broadcastBotUpdateStatus();
     },
@@ -591,44 +601,24 @@ function startBotUpdater(): void {
     setTimer: (run, ms) => setTimeout(run, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   });
-  botUpdater.start();
+  if (app.isPackaged) botUpdater.start();
 }
 
 function notifyBotUpdateReady(release: SelectedRelease): void {
   if (!Notification.isSupported()) return;
   const zh = chineseUi();
-  const urgent = belowMinimumSupported();
   const notice = new Notification({
     title: zh ? `Octop Bot ${release.tag} 已准备好` : `Octop Bot ${release.tag} is ready`,
-    body: urgent
-      ? zh
-        ? "当前版本已停止支持，点击重启完成更新。"
-        : "This version is no longer supported. Click to restart and update."
-      : zh
-      ? "点击重启更新。"
-      : "Click to restart and update.",
+    body: process.platform === "darwin"
+      ? (zh ? "打开更新窗口以安装新版本。" : "Open the update window to install.")
+      : (zh ? "打开更新窗口以重启并安装。" : "Open the update window to restart and install."),
   });
-  notice.on("click", () => void applyBotUpdate());
+  notice.on("click", showBotUpdateWindow);
   notice.show();
 }
 
-/** Auto-download is off: say a release is out; clicking downloads and installs it. */
-function notifyBotUpdateAvailable(release: SelectedRelease): void {
-  if (!Notification.isSupported()) return;
-  const zh = chineseUi();
-  const urgent = belowMinimumSupported();
-  const notice = new Notification({
-    title: zh ? `Octop Bot ${release.tag} 可以更新了` : `Octop Bot ${release.tag} is available`,
-    body: urgent
-      ? zh
-        ? "当前版本已停止支持，点击下载并更新。"
-        : "This version is no longer supported. Click to download and update."
-      : zh
-      ? "点击下载并更新。"
-      : "Click to download and update.",
-  });
-  notice.on("click", () => void applyBotUpdate());
-  notice.show();
+function showBotUpdateWindow(): void {
+  updateWindow?.show(uiLocale(), botWindowIcon());
 }
 
 /** The update state for the settings page. */
@@ -637,6 +627,8 @@ function botUpdateStatus(): BotUpdateStatus {
   const release = "release" in state ? state.release : null;
   return {
     kind: state.kind,
+    confirmationRequired: true,
+    progress: state.kind === "downloading" ? { received: state.received, total: state.total, verifying: state.verifying } : undefined,
     currentVersion: appVersion,
     version: release?.tag ?? null,
     notes: release && botManifest ? releaseNotes(botManifest, release.tag, chineseUi()) || null : null,
@@ -653,27 +645,26 @@ function broadcastBotUpdateStatus(): void {
   }
 }
 
-/** Install the waiting (or a freshly downloaded) release: stop Python, hand off, quit. */
-async function applyBotUpdate(): Promise<void> {
+/** Install the verified release after the user confirms in the update window. */
+async function applyBotUpdate(): Promise<string | void> {
   if (updateInFlight) return;
   const win = appWindow();
   const zh = chineseUi();
-  let selected: SelectedRelease | null;
-  try {
-    const state = botUpdater?.current;
-    selected = state?.kind === "ready" ? state.release : await resolveSelectedRelease();
-  } catch (err) {
-    await showShellError(win, zh ? "检查更新失败" : "Update check failed", errorMessageOf(err));
+  const state = botUpdater?.current;
+  if (state?.kind !== "ready") return;
+  if (!existsSync(state.path)) {
+    botUpdater?.invalidatePackage(zh ? "安装包已被移除，请重新下载。" : "The installer was removed. Please download it again.");
     return;
   }
-  if (!selected) {
-    await showShellMessage(win, zh ? "已是最新版本" : "Up to date", `${zh ? "当前版本" : "Current version"} ${appVersion}`);
-    return;
-  }
-  const outcome = await runShellUpdate(win, selected, readyPackageFor(selected));
+  const outcome = await runShellUpdate(win, state.release, state.path);
   if (!outcome.ok) {
-    await showShellError(win, zh ? "更新失败" : "Update failed", outcome.message);
-    return;
+    desktopLog().error(`update ${outcome.reason}: ${outcome.message}`);
+    if (outcome.reason === "verify") {
+      botUpdater?.invalidatePackage(zh ? "安装包校验失败，请重新下载。" : "Package verification failed. Please download it again.");
+      return;
+    }
+    if (outcome.reason === "unclean-exit") return zh ? "后台服务未正常退出，安装已取消。请稍后重试。" : "The background service could not close cleanly. Please try again.";
+    return outcome.message;
   }
   app.quit();
 }
@@ -682,45 +673,15 @@ async function applyBotUpdate(): Promise<void> {
 async function checkBotUpdatesNow(): Promise<void> {
   const win = appWindow();
   const zh = chineseUi();
-  let tag: string | null = null;
-  let failure: string | null = null;
-  if (botUpdater) {
-    const state = await botUpdater.check();
-    if (state.kind === "ready") tag = state.release.tag;
-    else if (state.kind === "error") failure = state.message;
+  if (!botUpdater) return;
+  const state = await botUpdater.check();
+  if (state.kind === "error" && !state.release) {
+    await showShellError(win, zh ? "检查更新失败" : "Update check failed", state.message);
+  } else if (state.kind === "idle") {
+    await showShellMessage(win, zh ? "已是最新版本" : "Up to date", appVersion);
   } else {
-    try {
-      tag = (await resolveSelectedRelease())?.tag ?? null;
-    } catch (err) {
-      failure = errorMessageOf(err);
-    }
+    showBotUpdateWindow();
   }
-  if (failure) {
-    await showShellError(win, zh ? "检查更新失败" : "Update check failed", failure);
-    return;
-  }
-  if (!tag) {
-    await showShellMessage(win, zh ? "已是最新版本" : "Up to date", `${zh ? "当前版本" : "Current version"} ${appVersion}`);
-    return;
-  }
-  const notes = botManifest ? releaseNotes(botManifest, tag, zh) : "";
-  const urgent = belowMinimumSupported()
-    ? zh
-      ? "当前版本已停止支持，建议现在更新。\n\n"
-      : "This version is no longer supported; please update now.\n\n"
-    : "";
-  const clipped = notes.length > 1200 ? `${notes.slice(0, 1200)}…` : notes;
-  const options = {
-    type: "info" as const,
-    buttons: zh ? ["重启并更新", "稍后"] : ["Restart and Update", "Later"],
-    defaultId: 0,
-    cancelId: 1,
-    noLink: true,
-    message: zh ? `Octop Bot ${tag} 可以更新了` : `Octop Bot ${tag} is available`,
-    detail: `${urgent}${zh ? "当前版本" : "Current version"} ${appVersion}${clipped ? `\n\n${clipped}` : ""}`,
-  };
-  const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
-  if (response === 0) await applyBotUpdate();
 }
 
 /** Menu entries for the update state: "Restart to update to X" or "Check for Updates…". */
@@ -729,12 +690,15 @@ function updateMenuItems(): MenuItemConstructorOptions[] {
   const zh = chineseUi();
   const state = botUpdater?.current;
   if (state?.kind === "ready") {
-    return [{ label: zh ? `重启以更新到 ${state.release.tag}` : `Restart to Update to ${state.release.tag}`, click: () => void applyBotUpdate() }];
+    return [{ label: zh ? `安装更新 ${state.release.tag}…` : `Install update ${state.release.tag}…`, click: showBotUpdateWindow }];
   }
   if (state?.kind === "available") {
-    return [{ label: zh ? `下载并更新到 ${state.release.tag}` : `Download and Update to ${state.release.tag}`, click: () => void applyBotUpdate() }];
+    return [{ label: zh ? `下载并更新到 ${state.release.tag}` : `Download and Update to ${state.release.tag}`, click: showBotUpdateWindow }];
   }
-  const busy = state?.kind === "checking" || state?.kind === "downloading";
+  if (state?.kind === "downloading") {
+    return [{ label: zh ? "查看下载进度…" : "View download progress…", click: showBotUpdateWindow }];
+  }
+  const busy = state?.kind === "checking";
   return [{ label: zh ? "检查更新…" : "Check for Updates…", enabled: !busy, click: () => void checkBotUpdatesNow() }];
 }
 
@@ -835,8 +799,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.clientSettingsSet, (_e, patch: Partial<ClientSettings>) => {
     const saved = settingsStore.save(patch);
     closeBehavior = saved.closeBehavior;
-    // A changed channel or turning auto-download on takes effect right away.
-    if (botUpdater && patch && ("stableOnly" in patch || "autoDownloadUpdates" in patch)) void botUpdater.check();
+    // Changing release channels refreshes the offer.
+    if (botUpdater && patch && "stableOnly" in patch) void botUpdater.check();
     return saved;
   });
 
@@ -844,7 +808,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.botUpdateCheck, async (): Promise<BotUpdateStatus> => {
     if (!botOnly) return botUpdateStatus();
     if (botUpdater) {
-      await botUpdater.check();
+      const state = await botUpdater.check();
+      if (state.kind === "available" || state.kind === "ready" || state.kind === "downloading") showBotUpdateWindow();
       return botUpdateStatus();
     }
     // Unpackaged dev build: no background updater, report the check only.
@@ -856,7 +821,7 @@ function registerIpcHandlers(): void {
     }
   });
   ipcMain.handle(IPC_CHANNELS.botUpdateApply, async (): Promise<void> => {
-    if (botOnly) await applyBotUpdate();
+    if (botUpdater) showBotUpdateWindow();
   });
 
   // Synchronous on purpose: the renderer builds WebSocket URLs inside render
@@ -894,6 +859,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.installUpdate, async (event) => {
+    if (botOnly) return checkBotUpdatesNow();
     // The page already confirmed. Ignore every argument and re-select the
     // release here, so the renderer cannot name a package URL (§6.2).
     if (updateInFlight) return;
@@ -911,7 +877,7 @@ function registerIpcHandlers(): void {
       return;
     }
 
-    const outcome = await runShellUpdate(win, selected, readyPackageFor(selected));
+    const outcome = await runShellUpdate(win, selected);
     if (!outcome.ok) {
       await showShellError(win, "升级失败", outcome.message);
       return;
@@ -1118,7 +1084,7 @@ function openDeepLink(url: string): void {
   const path = botOnly ? deepLinkPath(url) : null;
   if (!path) return;
   const origin = dashboardOrigin ?? remoteOrigin;
-  const win = BrowserWindow.getAllWindows().find(c => c !== botOrb?.window && !c.isDestroyed());
+  const win = appWindow();
   if (!origin || !win) {
     pendingDeepPath = path;
     return;
@@ -1135,7 +1101,7 @@ function openDeepLink(url: string): void {
 /** Dock click, tray click, and a second launch. Show what is already open, or open it. */
 function revealAppWindow(): void {
   if (quitting) return;
-  const windows = BrowserWindow.getAllWindows().filter(win => win !== botOrb?.window);
+  const windows = BrowserWindow.getAllWindows().filter(win => win !== botOrb?.window && !updateWindow?.owns(win));
   if (presentWindows(windows) > 0) {
     // The click is the user asking for this app. Steal so a hidden window
     // comes forward even when another app was active.
@@ -1313,7 +1279,7 @@ function runBotShortcut(action: BotShortcut | "settings" | "resume"): void {
   if (!botOnly || !dashboardOrigin) return;
   revealAppWindow();
   if (action === "resume") return;
-  const win = BrowserWindow.getAllWindows().find(candidate => candidate !== botOrb?.window);
+  const win = appWindow();
   if (!win) return;
   const contents = win.webContents;
   const dispatch = () => {

@@ -46,6 +46,7 @@ export default defineConfig({
           index: resolve(__dirname, "preload/index.ts"),
           // Separate, much smaller bridge for the shell's own pages (splash +
           // fatal error). They must not be handed the Dashboard's API.
+          update: resolve(__dirname, "preload/update.ts"),
           early: resolve(__dirname, "preload/early.ts"),
           orb: resolve(__dirname, "preload/orb.ts"),
           server: resolve(__dirname, "preload/server.ts"),

@@ -15,7 +15,7 @@ import { SidecarSupervisor } from "./sidecar";
  * `process-tree.ts` reaps the tree with `taskkill /T /F` instead, where "did the
  * child handle the signal" is not a question that can be asked. The three tests
  * below therefore carry `posixOnly` rather than pretending the platforms agree —
- * the Windows teardown path is covered by hand, not here.
+ * the Windows cooperative stop has its own regression below.
  */
 const posixOnly =
   process.platform === "win32"
@@ -79,6 +79,31 @@ test("stop() reports a clean exit when the child exits 0 on SIGTERM", posixOnly,
     const exit = await supervisor.stop(5_000);
     assert.deepEqual(exit, { clean: true, exitCode: 0 });
   });
+});
+
+test("the desktop stop request reaches only its own sidecar", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "octop-stop-test-"));
+  const children = ["first", "second"].map(name => new SidecarSupervisor({
+    executable: process.execPath,
+    args: ["-e", `
+      const fs = require("node:fs");
+      fs.writeFileSync(process.argv[1], "ready");
+      setInterval(() => {
+        if (fs.existsSync(process.env.OCTOP_DESKTOP_STOP_FILE)) process.exit(0);
+      }, 25);
+    `, join(dir, name)],
+    env: { ...process.env, OCTOP_DESKTOP_SHELL: "1" }, cwd: dir, port: 1,
+  }));
+  try {
+    children.forEach(child => child.start());
+    await Promise.all(["first", "second"].map(name => waitForFile(join(dir, name))));
+    assert.deepEqual(await children[0]!.stop(), { clean: true, exitCode: 0 });
+    assert.equal(children[1]!.isRunning(), true);
+    assert.deepEqual(await children[1]!.stop(), { clean: true, exitCode: 0 });
+  } finally {
+    await Promise.all(children.map(child => child.stop()));
+    await removeTemp(dir);
+  }
 });
 
 test("stop() reports unclean when the child ignores SIGTERM", posixOnly, async () => {
