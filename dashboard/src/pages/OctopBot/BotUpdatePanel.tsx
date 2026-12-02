@@ -52,7 +52,10 @@ export default function BotUpdatePanel() {
 
   const busy =
     checking || status.kind === "checking" || status.kind === "downloading";
-  const offer = status.kind === "ready" || status.kind === "available";
+  const offer =
+    status.kind === "ready" ||
+    status.kind === "available" ||
+    (status.confirmationRequired && status.kind === "downloading");
   const line = (() => {
     switch (status.kind) {
       case "ready":
@@ -101,7 +104,9 @@ export default function BotUpdatePanel() {
           {offer ? (
             <Button type="primary" onClick={() => void updates.apply()}>
               {t(
-                status.kind === "ready"
+                status.confirmationRequired
+                  ? "botClient.update.view"
+                  : status.kind === "ready"
                   ? "botClient.update.restart"
                   : "botClient.update.download",
               )}
@@ -119,17 +124,19 @@ export default function BotUpdatePanel() {
         )}
         {prefs && (
           <>
-            <div className={settings.row}>
-              <span>
-                {t("botClient.update.autoDownload")}
-                <small>{t("botClient.update.autoDownloadHint")}</small>
-              </span>
-              <Switch
-                checked={prefs.autoDownloadUpdates !== false}
-                aria-label={t("botClient.update.autoDownload")}
-                onChange={(on) => void change({ autoDownloadUpdates: on })}
-              />
-            </div>
+            {!status.confirmationRequired && (
+              <div className={settings.row}>
+                <span>
+                  {t("botClient.update.autoDownload")}
+                  <small>{t("botClient.update.autoDownloadHint")}</small>
+                </span>
+                <Switch
+                  checked={prefs.autoDownloadUpdates !== false}
+                  aria-label={t("botClient.update.autoDownload")}
+                  onChange={(on) => void change({ autoDownloadUpdates: on })}
+                />
+              </div>
+            )}
             <div className={settings.row}>
               <span>
                 {t("botClient.update.beta")}

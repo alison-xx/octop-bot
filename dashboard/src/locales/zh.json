@@ -540,6 +540,7 @@
       "check": "检查更新",
       "download": "下载并更新",
       "restart": "重启并更新",
+      "view": "查看更新",
       "autoDownload": "自动下载更新",
       "autoDownloadHint": "在后台下载新版本，准备好后提示你重启",
       "beta": "接收测试版",

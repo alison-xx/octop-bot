@@ -41,6 +41,7 @@ export default defineConfig({
     minify: "esbuild",
     rollupOptions: {
       input: {
+        update: resolve(root, "update.html"),
         splash: resolve(root, "splash.html"),
         error: resolve(root, "error.html"),
         orb: resolve(root, "orb.html"),

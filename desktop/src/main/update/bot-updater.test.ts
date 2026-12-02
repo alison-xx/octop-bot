@@ -23,7 +23,6 @@ function harness(overrides: Partial<BotUpdaterDeps> = {}) {
     },
     verify: async () => true,
     notifyReady: (r) => notified.push(r.tag),
-    autoDownload: () => true,
     notifyAvailable: (r) => notified.push(`available:${r.tag}`),
     onChange: (s) => states.push(s.kind),
     log: () => {},
@@ -48,17 +47,21 @@ function harness(overrides: Partial<BotUpdaterDeps> = {}) {
 
 test("a newer release is downloaded, verified and announced once", async () => {
   const h = harness();
-  const state = await h.updater.check();
+  assert.equal((await h.updater.check()).kind, "available");
+  assert.deepEqual(h.downloads, []);
+  assert.equal((await h.updater.confirm("1.0.3")).kind, "available");
+  const state = await h.updater.confirm("1.0.4");
   assert.equal(state.kind, "ready");
-  assert.deepEqual(h.states, ["checking", "downloading", "ready"]);
-  assert.deepEqual(h.notified, ["1.0.4"]);
+  assert.deepEqual(h.states, ["checking", "available", "downloading", "downloading", "ready"]);
+  assert.deepEqual(h.notified, ["available:1.0.4", "1.0.4"]);
   await h.updater.check();
-  assert.deepEqual(h.downloads, ["1.0.4"], "the waiting package is kept, not downloaded again");
-  assert.deepEqual(h.notified, ["1.0.4"]);
+  assert.deepEqual(h.downloads, ["1.0.4"]);
   h.setNext(release("1.0.5"));
   await h.updater.check();
+  assert.equal((await h.updater.confirm("1.0.4")).kind, "available");
+  await h.updater.confirm("1.0.5");
   assert.deepEqual(h.downloads, ["1.0.4", "1.0.5"]);
-  assert.deepEqual(h.notified, ["1.0.4", "1.0.5"]);
+  assert.deepEqual(h.notified, ["available:1.0.4", "1.0.4", "available:1.0.5", "1.0.5"]);
 });
 
 test("nothing newer means idle and no notice", async () => {
@@ -70,9 +73,10 @@ test("nothing newer means idle and no notice", async () => {
 
 test("a bad checksum is an error and nothing is offered", async () => {
   const h = harness({ verify: async () => false });
-  const state = await h.updater.check();
+  await h.updater.check();
+  const state = await h.updater.confirm("1.0.4");
   assert.equal(state.kind, "error");
-  assert.deepEqual(h.notified, []);
+  assert.deepEqual(h.notified, ["available:1.0.4"]);
 });
 
 test("a failed check keeps a package that is already waiting", async () => {
@@ -84,6 +88,7 @@ test("a failed check keeps a package that is already waiting", async () => {
     },
   });
   await h.updater.check();
+  await h.updater.confirm("1.0.4");
   fail = true;
   assert.equal((await h.updater.check()).kind, "ready");
 });
@@ -92,6 +97,7 @@ test("concurrent checks share one run", async () => {
   const h = harness();
   const [a, b] = await Promise.all([h.updater.check(), h.updater.check()]);
   assert.equal(a, b);
+  await Promise.all([h.updater.confirm("1.0.4"), h.updater.confirm("1.0.4")]);
   assert.deepEqual(h.downloads, ["1.0.4"]);
 });
 
@@ -105,12 +111,31 @@ test("the schedule checks soon after launch, then every few hours", async () => 
   assert.equal(h.timers[1]?.ms, CHECK_INTERVAL_MS);
 });
 
-test("with auto-download off a release is announced, not downloaded", async () => {
-  const h = harness({ autoDownload: () => false });
+test("scheduled checks never download without confirmation", async () => {
+  const h = harness();
   const state = await h.updater.check();
   assert.equal(state.kind, "available");
   assert.deepEqual(h.downloads, []);
   assert.deepEqual(h.notified, ["available:1.0.4"]);
   await h.updater.check();
   assert.deepEqual(h.notified, ["available:1.0.4"], "announced once per version");
+});
+
+test("a confirmed Mac DMG reports transfer progress and requires a valid checksum", async () => {
+  const states: BotUpdateState[] = [];
+  let valid = false;
+  const h = harness({
+    download: async (_release, progress) => { progress(128, 256); return "/tmp/Octop.dmg"; },
+    onChange: state => states.push(state),
+    verify: async () => valid,
+  });
+  const mac = release("1.0.6");
+  mac.asset = { name: "Octop.dmg", url: "https://dl.lynxce.cn/releases/octop-bot/1.0.6/Octop.dmg", ext: "dmg", size: 256 };
+  h.setNext(mac);
+  await h.updater.check();
+  assert.deepEqual(h.downloads, []);
+  assert.equal((await h.updater.confirm(mac.tag)).kind, "error");
+  assert.ok(states.some(s => s.kind === "downloading" && s.received === 128 && s.total === 256));
+  valid = true;
+  assert.equal((await h.updater.confirm(mac.tag)).kind, "ready");
 });

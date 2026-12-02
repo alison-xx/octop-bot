@@ -1,5 +1,9 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { HEALTH_TIMEOUT_MS, waitForHealth } from "./health";
 import { signalTree } from "./process-tree";
 
@@ -40,6 +44,7 @@ export class SidecarSupervisor {
   private tail = "";
   private failed = false;
   private notifiedExit = false;
+  private readonly shutdownFile: string | null;
   private readonly config: SidecarConfig;
 
   // Plain field assignment (no TS parameter property) keeps this module loadable
@@ -47,13 +52,16 @@ export class SidecarSupervisor {
   constructor(config: SidecarConfig) {
     this.config = config;
     this.port = config.port;
+    this.shutdownFile = config.env.OCTOP_DESKTOP_SHELL === "1"
+      ? join(tmpdir(), `octop-stop-${randomUUID()}`)
+      : null;
   }
 
   start(): void {
     const { executable, args, env, cwd } = this.config;
     const options: import("node:child_process").SpawnOptions = {
       cwd,
-      env,
+      env: this.shutdownFile ? { ...env, OCTOP_DESKTOP_STOP_FILE: this.shutdownFile } : env,
       stdio: ["ignore", "pipe", "pipe"],
     };
     if (process.platform !== "win32") options.detached = true;
@@ -129,14 +137,27 @@ export class SidecarSupervisor {
   async stop(graceMs = 5_000): Promise<SidecarExit> {
     const child = this.child;
     if (!child || !this.isRunning()) return { clean: true, exitCode: null };
-    signalTree(child, "SIGTERM");
-    const exit = await new Promise<{ exited: boolean; code: number | null }>((resolvePromise) => {
+    const stopped = new Promise<{ exited: boolean; code: number | null }>((resolvePromise) => {
       const timer = setTimeout(() => resolvePromise({ exited: false, code: null }), graceMs);
       child.once("exit", (code) => {
         clearTimeout(timer);
         resolvePromise({ exited: true, code });
       });
     });
+    // taskkill cannot gracefully signal a console-less Windows server, and
+    // uvicorn re-raises SIGTERM on POSIX. Request the same lifespan shutdown
+    // on both platforms and only accept the resulting normal exit.
+    if (this.shutdownFile) {
+      try {
+        await writeFile(this.shutdownFile, "");
+      } catch (err) {
+        this.note(`Failed to request sidecar shutdown: ${String(err)}\n`);
+      }
+    } else {
+      signalTree(child, "SIGTERM");
+    }
+    const exit = await stopped;
+    if (this.shutdownFile) await rm(this.shutdownFile, { force: true }).catch(() => {});
     if (!exit.exited) {
       signalTree(child, "SIGKILL");
       // taskkill returns before the process is gone. Windows will not delete a

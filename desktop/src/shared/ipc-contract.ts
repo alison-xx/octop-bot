@@ -22,6 +22,8 @@ export interface ClientSettings {
 /** Octop Bot background update state, as the settings page shows it. */
 export interface BotUpdateStatus {
   kind: "idle" | "checking" | "available" | "downloading" | "ready" | "error";
+  confirmationRequired?: boolean;
+  progress?: { received: number; total: number; verifying?: boolean };
   currentVersion: string;
   /** The release on offer (available / downloading / ready). */
   version: string | null;
