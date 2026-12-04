@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 REASONING_MODES = frozenset({"auto", "enabled", "disabled"})
 REASONING_ADAPTERS = frozenset(
@@ -38,20 +39,31 @@ def _string_list(value: Any) -> list[str]:
     return [str(item).strip().lower() for item in value if str(item).strip()]
 
 
+def _url_host(url: str) -> str:
+    """Lower-case host of a base URL, with or without a scheme."""
+    parsed = urlsplit(url if "://" in url else f"//{url}")
+    return (parsed.hostname or "").lower()
+
+
+def _host_in(host: str, *domains: str) -> bool:
+    """True when ``host`` is one of ``domains`` or a subdomain of one."""
+    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+
+
 def _legacy_adapter(model_id: str, *, base_url: str | None) -> str:
     """Choose a conservative adapter for legacy ``reasoning: true`` metadata."""
-    url = (base_url or "").lower()
-    if "openrouter.ai" in url:
+    host = _url_host((base_url or "").strip())
+    if _host_in(host, "openrouter.ai"):
         return "openrouter"
-    if "dashscope" in url or "maas.aliyuncs.com" in url:
+    if "dashscope" in host or _host_in(host, "maas.aliyuncs.com"):
         return "dashscope"
-    if model_id.startswith("deepseek-v4-") and any(
-        host in url for host in ("lkeap.cloud.tencent.com", "tencentmaas.com")
+    if model_id.startswith("deepseek-v4-") and _host_in(
+        host, "lkeap.cloud.tencent.com", "tencentmaas.com"
     ):
         return "thinking_nested_effort"
-    if any(host in url for host in ("deepseek.com", "bigmodel.cn", "z.ai", "moonshot")):
+    if "moonshot" in host or _host_in(host, "deepseek.com", "bigmodel.cn", "z.ai"):
         return "thinking"
-    if any(host in url for host in ("openai.com", "generativelanguage.googleapis.com", "groq.com")):
+    if _host_in(host, "openai.com", "generativelanguage.googleapis.com", "groq.com"):
         return "openai_reasoning_effort"
     # Existing Octop metadata historically meant an OpenAI-compatible model
     # with a ``thinking`` object. Keep that behaviour for unknown gateways.
@@ -211,7 +223,8 @@ def reasoning_request_parameters(
     elif adapter in {"thinking", "thinking_nested_effort"}:
         if selected_mode != "auto":
             extra_body["thinking"] = {"type": selected_mode}
-        if selected_effort:
+        # Like the other adapters, an effort only goes with thinking that may run.
+        if selected_effort and selected_mode != "disabled":
             if adapter == "thinking_nested_effort":
                 thinking = dict(extra_body.get("thinking") or {"type": "enabled"})
                 thinking["reasoning_effort"] = selected_effort

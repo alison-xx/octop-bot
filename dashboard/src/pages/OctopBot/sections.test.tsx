@@ -350,7 +350,7 @@ describe("directory sections", () => {
     );
     await confirm.findByText("Busy");
     fireEvent.click(
-      confirm.getByRole("button", { name: "octopBot.deleteBot" }),
+      await confirm.findByRole("button", { name: "octopBot.deleteBot" }),
     );
     await screen.findByRole("heading", { name: "Protected folders" });
     expect(remove).toHaveBeenCalledWith("private");
@@ -420,7 +420,7 @@ describe("directory sections", () => {
     );
     await confirm.findByText("Busy");
     fireEvent.click(
-      confirm.getByRole("button", { name: "octopBot.deleteGroup" }),
+      await confirm.findByRole("button", { name: "octopBot.deleteGroup" }),
     );
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Editorial" })).toBeNull(),
@@ -520,7 +520,7 @@ describe("directory sections", () => {
       dialog.getByRole("checkbox", { name: /Editor editor/ }),
     ).toBeChecked();
     expect(dialog.getByRole("checkbox", { name: /Editorial/ })).toBeChecked();
-    fireEvent.click(dialog.getByRole("button", { name: save }));
+    fireEvent.click(await dialog.findByRole("button", { name: save }));
     await waitFor(() => expect(server.revision).toBe(6));
     expect(server.sections[0].items).toEqual([
       "bot:writer",
