@@ -764,19 +764,24 @@
     color: #8fd3a8;
   }
 }
+// The trend runs full width at a fixed height; the rankings sit side by side below.
 .usageMain {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .usageChart {
+  --chart-height: 220px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 340px;
 }
 .usageEmpty {
-  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--chart-height) + 52px);
+  margin: 0;
   color: var(--fn-text-secondary);
 }
 .usageSpin {
@@ -856,14 +861,14 @@
   }
 }
 .chartSkeleton {
-  flex: 1;
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  min-height: 220px;
+  height: calc(var(--chart-height) + 52px);
   padding-inline-start: 44px;
   span {
     flex: 1;
+    max-width: 32px;
     border-radius: 4px 4px 0 0;
   }
 }
@@ -912,16 +917,13 @@
 }
 .chart {
   --axis: 44px;
-  flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 0;
   gap: 10px;
 }
 .chartBody {
-  flex: 1;
   display: flex;
-  min-height: 220px;
+  height: var(--chart-height);
 }
 .chartAxis {
   flex: 0 0 var(--axis);
@@ -966,7 +968,6 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  gap: clamp(1px, 0.6%, 6px);
   height: 100%;
   outline: none;
   &:focus-visible {
@@ -993,9 +994,10 @@
     opacity: 0.45;
   }
 }
+// Each bar takes part of its column, so the spacing scales with the range.
 .barStack {
-  width: 100%;
-  max-width: 36px;
+  width: 62%;
+  max-width: 32px;
   margin: 0 auto;
   min-height: 2px;
   display: flex;
@@ -1038,12 +1040,6 @@
     top: 0;
     transform: translateX(-50%);
     white-space: nowrap;
-    &:first-child {
-      transform: none;
-    }
-    &:last-child:not(:first-child) {
-      transform: translateX(-100%);
-    }
     &[data-active] {
       color: var(--fn-text-primary);
     }
@@ -1134,8 +1130,9 @@
 }
 
 .rankings {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 14px;
   min-width: 0;
 }
@@ -1406,8 +1403,8 @@
     animation: none;
   }
 }
-@media (max-width: 900px) {
-  .usageMain {
+@media (max-width: 720px) {
+  .rankings {
     grid-template-columns: minmax(0, 1fr);
   }
 }
