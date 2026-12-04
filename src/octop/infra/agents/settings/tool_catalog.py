@@ -30,6 +30,7 @@ _WEB_SEARCH_TOOLS: frozenset[str] = frozenset(
         "searchfree_search",
     }
 )
+WEB_SEARCH_TOOLS = _WEB_SEARCH_TOOLS
 _MEDIA_TOOLS: frozenset[str] = frozenset({"generate_image", "generate_video", "generate_3d"})
 _MEMORY_TOOLS: frozenset[str] = frozenset({"memory_search", "memory_get", "memory_save"})
 _MOBILE_TOOLS: frozenset[str] = frozenset(
@@ -259,6 +260,7 @@ def builtin_tool_available(
 
 
 __all__ = [
+    "WEB_SEARCH_TOOLS",
     "BUILTIN_TOOL_CATALOG",
     "MANAGED_AGENT_TOOLS",
     "MANAGED_BUILTIN_TOOLS",
