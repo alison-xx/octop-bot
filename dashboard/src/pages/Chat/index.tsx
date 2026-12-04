@@ -4,7 +4,11 @@ import { useTranslation } from "react-i18next";
 import { useParams, useLocation } from "react-router-dom";
 import { useLynxceStatus } from "../../hooks/useLynxceStatus";
 import { useBotServerInfo } from "../OctopBot/useBotServerInfo";
-import { isBotClient, isBotOnlyDesktop } from "../../utils/desktopBridge";
+import {
+  isBotClient,
+  isBotEdition,
+  isBotOnlyDesktop,
+} from "../../utils/desktopBridge";
 import { botSettingsPath } from "../../utils/botClientRoute";
 import BotClientWelcome, {
   BotConversationIntro,
@@ -165,9 +169,10 @@ function ChatPageInner() {
   // The desktop app's Lynxce model link; other Bot builds have no such check to wait for.
   const accountChecked = focused && isBotOnlyDesktop();
   const account = useLynxceStatus(accountChecked);
-  // Octop Bot cloud: every tenant chats with their own Lynxce account's model.
+  // Octop Bot cloud: every tenant chats with their own Lynxce account's model,
+  // in the Bot client and in classic Agent mode alike.
   const cloudServer = useBotServerInfo();
-  const cloudModel = focused && cloudServer?.edition === "cloud";
+  const cloudModel = isBotEdition() && cloudServer?.edition === "cloud";
   const canConfigureModels = focused
     ? isBotOnlyDesktop() ||
       userCan(user, "providers") ||
