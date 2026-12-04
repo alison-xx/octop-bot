@@ -13,7 +13,11 @@
 
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// CI runners are slower than a dev machine: give findBy*/waitFor 5 s instead
+// of 1 s before a heavy render (antd portals, long lists) counts as missing.
+configure({ asyncUtilTimeout: 5000 });
 
 // pdfjs-dist (via react-pdf) runs ``new DOMMatrix()`` when its module loads,
 // and jsdom has no DOMMatrix. Tests never render a PDF page (jsdom has no
