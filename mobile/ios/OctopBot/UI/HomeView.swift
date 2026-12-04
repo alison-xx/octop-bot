@@ -357,30 +357,16 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
-                    if model.server != nil && (query.isEmpty || !shownGroups.isEmpty) {
-                        DrawerSection(title: "groups.title", count: model.groups.count)
-                        ForEach(shownGroups) { group in
-                            Button { open(.group(group)) } label: {
-                                DrawerGroupRow(group: group, activity: model.groupActivity[group.id], selected: {
-                                    if case .group(let open)? = shown { return open.id == group.id } else { return false }
-                                }())
-                            }
-                            .buttonStyle(DrawerRowStyle())
-                        }
-                        if model.groups.isEmpty {
-                            Text("groups.empty").font(.footnote).foregroundStyle(Palette.secondary)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                        }
+                    if model.server != nil && model.groups.isEmpty && query.isEmpty {
+                        DrawerSection(title: "groups.title", count: 0)
+                        Text("groups.empty").font(.footnote).foregroundStyle(Palette.secondary)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
                     }
-                    if !others.isEmpty {
-                        DrawerSection(title: "home.bots", count: others.count)
-                        ForEach(others) { bot in
-                            Button { open(.bot(bot.id)) } label: {
-                                DrawerBotRow(bot: bot, selected: shown == .bot(bot.id))
-                            }
-                            .buttonStyle(DrawerRowStyle())
-                            .contextMenu { menu(for: bot) }
-                            .accessibilityIdentifier("bot-\(bot.name)")
+                    // Pinned, groups, the owner's sections, then Bots in none, as on the web.
+                    ForEach(model.layout.blocks(bots: others, groups: model.server == nil ? [] : shownGroups, searching: !query.isEmpty)) { block in
+                        blockHeader(block)
+                        if !block.collapsed {
+                            ForEach(block.entries) { entry in drawerRow(entry, in: block) }
                         }
                     }
                     if shownBots.isEmpty && shownGroups.isEmpty && !query.isEmpty {
@@ -540,6 +526,52 @@ struct HomeView: View {
         return model.groups.filter {
             $0.name.localizedCaseInsensitiveContains(text)
                 || $0.members.contains { $0.name.localizedCaseInsensitiveContains(text) }
+        }
+    }
+
+    @ViewBuilder
+    private func blockHeader(_ block: DirectoryLayout.Block) -> some View {
+        switch block.kind {
+        case .pinned: DrawerSection(title: "home.pinned", count: block.entries.count)
+        case .groups: DrawerSection(title: "groups.title", count: block.entries.count)
+        case .bots: DrawerSection(title: "home.bots", count: block.entries.count)
+        case .section:
+            SectionHeader(block: block, unread: block.entries.filter(isUnread).count, folding: query.isEmpty) {
+                Haptics.tap()
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { model.toggleSection(block.name) }
+            }
+        }
+    }
+
+    private func isUnread(_ entry: DirectoryLayout.Entry) -> Bool {
+        switch entry {
+        case .bot(let bot): model.unread.contains(bot.id)
+        case .group(let group): (model.groupActivity[group.id]?.unreadCount ?? 0) > 0
+        }
+    }
+
+    @ViewBuilder
+    private func drawerRow(_ entry: DirectoryLayout.Entry, in block: DirectoryLayout.Block) -> some View {
+        switch entry {
+        case .bot(let bot):
+            Button { open(.bot(bot.id)) } label: {
+                DrawerBotRow(bot: bot, selected: shown == .bot(bot.id))
+            }
+            .buttonStyle(DrawerRowStyle())
+            .contextMenu { menu(for: bot) }
+            .accessibilityIdentifier("bot-\(bot.name)")
+        case .group(let group):
+            Button { open(.group(group)) } label: {
+                DrawerGroupRow(
+                    group: group, activity: model.groupActivity[group.id],
+                    selected: {
+                        if case .group(let open)? = shown { return open.id == group.id } else { return false }
+                    }(),
+                    // A team's own chat under the team's heading: don't repeat the name.
+                    title: block.kind == .section && group.name == block.name ? L("home.teamChat") : nil
+                )
+            }
+            .buttonStyle(DrawerRowStyle())
         }
     }
 
@@ -743,14 +775,97 @@ private struct DrawerSection: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title)
-            Text(verbatim: "\(count)").monospacedDigit()
+            Text(title).foregroundStyle(Palette.text)
+            Text(verbatim: "\(count)").monospacedDigit().foregroundStyle(Palette.secondary)
         }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Palette.secondary)
+        .font(.subheadline.weight(.semibold))
         .padding(.horizontal, 10)
-        .padding(.top, 14)
+        .padding(.top, 16)
         .padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One of the owner's sections (a team, a project): tap to fold it, here and on the web. Folded, it shows a few of
+/// its Bots and how many entries are unread.
+private struct SectionHeader: View {
+    let block: DirectoryLayout.Block
+    let unread: Int
+    /// False while searching: every match stays visible.
+    let folding: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Palette.secondary)
+                    .rotationEffect(.degrees(block.collapsed ? 0 : 90))
+                    .opacity(folding ? 1 : 0.4)
+                if let tint = Self.tint(block.color) {
+                    Circle().fill(tint).frame(width: 8, height: 8)
+                }
+                Text(block.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.text)
+                    .lineLimit(1)
+                Text(verbatim: "\(block.entries.count)")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Palette.secondary)
+                Spacer(minLength: 4)
+                if block.collapsed {
+                    HStack(spacing: -6) {
+                        ForEach(portraits) { bot in
+                            CharacterView(look: bot.look, size: 20, seed: bot.id)
+                                .frame(width: 22, height: 22)
+                        }
+                    }
+                    if unread > 0 {
+                        Text(verbatim: unread > 99 ? "99+" : "\(unread)")
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(Palette.brand, in: Capsule())
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!folding)
+        .padding(.top, 8)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(Text(block.collapsed ? "home.sectionCollapsed" : "home.sectionExpanded"))
+        .accessibilityIdentifier("section-\(block.name)")
+    }
+
+    /// Up to three of the section's Bots, counting the members of its groups.
+    private var portraits: [BotProfile] {
+        var seen = Set<String>()
+        let bots = block.entries.flatMap { entry -> [BotProfile] in
+            switch entry {
+            case .bot(let bot): [bot]
+            case .group(let group): group.members
+            }
+        }
+        return Array(bots.filter { seen.insert($0.id).inserted }.prefix(3))
+    }
+
+    /// The web's section colors.
+    static func tint(_ name: String?) -> Color? {
+        switch name {
+        case "blue": Color(hex: "#3879d9")
+        case "orange": Color(hex: "#d98032")
+        case "green": Color(hex: "#28865d")
+        case "purple": Color(hex: "#8e57c9")
+        case "pink": Color(hex: "#cd5988")
+        default: nil
+        }
     }
 }
 
@@ -826,6 +941,8 @@ private struct DrawerGroupRow: View {
     let group: GroupSummary
     var activity: GroupActivity?
     var selected: Bool
+    /// Shown instead of the group's name.
+    var title: String? = nil
 
     var body: some View {
         let unread = (activity?.unreadCount ?? 0) > 0
@@ -844,7 +961,7 @@ private struct DrawerGroupRow: View {
             }
             .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+                Text(title ?? group.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
                 (mentionTag + Text(verbatim: activity?.lastText ?? group.members.map(\.name).joined(separator: "、")))
                     .font(.caption)
                     .foregroundStyle(unread ? Palette.text : Palette.secondary)
