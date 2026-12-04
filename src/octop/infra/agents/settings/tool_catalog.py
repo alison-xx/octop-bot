@@ -30,6 +30,7 @@ _WEB_SEARCH_TOOLS: frozenset[str] = frozenset(
         "searchfree_search",
     }
 )
+WEB_SEARCH_TOOLS = _WEB_SEARCH_TOOLS
 _MEDIA_TOOLS: frozenset[str] = frozenset({"generate_image", "generate_video", "generate_3d"})
 _MEMORY_TOOLS: frozenset[str] = frozenset({"memory_search", "memory_get", "memory_save"})
 _MOBILE_TOOLS: frozenset[str] = frozenset(
@@ -266,6 +267,7 @@ __all__ = [
     "MANAGED_FILE_TOOLS",
     "MANAGED_KNOWLEDGE_TOOLS",
     "MANAGED_MEMORY_TOOLS",
+    "WEB_SEARCH_TOOLS",
     "managed_builtin_available",
     "BuiltinToolEntry",
     "CRITICAL_TOOLS",
