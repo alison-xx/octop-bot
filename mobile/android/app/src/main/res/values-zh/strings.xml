@@ -555,6 +555,10 @@
     <string name="onboarding_own_model_short">用自己的 API Key 或本地模型，对话只存本机</string>
     <string name="onboarding_server_short">连接你的 Octop Bot Web 版或 NAS</string>
     <string name="home_bots">我的 Bot</string>
+    <string name="home_pinned">已置顶</string>
+    <string name="home_team_chat">团队群聊</string>
+    <string name="home_section_collapsed">已折叠</string>
+    <string name="home_section_expanded">已展开</string>
     <string name="chat_placeholder_to">给 %1$s 发消息</string>
     <string name="settings_connections">连接</string>
     <string name="connectors_body">Bot 在聊天中可以使用的第三方账号。它们属于你的账号，所有 Bot 共用。</string>
