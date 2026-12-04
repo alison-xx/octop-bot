@@ -25,6 +25,9 @@ export default defineConfig({
     css: false,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     pool: "threads",
+    // CI runners are several times slower than a dev machine; heavy antd
+    // renders plus 5 s findBy/waitFor waits need more than the 5 s default.
+    testTimeout: 20_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
