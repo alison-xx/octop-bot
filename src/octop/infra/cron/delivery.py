@@ -652,6 +652,30 @@ class CronDeliveryService:
                 exc_info=True,
             )
 
+    async def notify_failure(self, user_id: int, agent_id: str, cron_name: str) -> None:
+        """Tell the owner's phones a scheduled task did not finish; the Bot's tasks show the error."""
+        try:
+            locale = await asyncio.to_thread(
+                resolve_user_locale, user_repo=self._repos.user_repo, user_id=user_id
+            )
+            row = self._agent_manager.get_row(agent_id)
+            title = str(getattr(row, "name", "") or "").strip() or agent_id
+            await push_service().notify(
+                self._repos,
+                user_id,
+                Notification(
+                    kind="cron_failed",
+                    title=title,
+                    body=tr("cron.failed_push", locale, name=cron_name),
+                    agent_id=agent_id,
+                    thread_id="",
+                ),
+            )
+        except Exception:
+            logger.warning(
+                "failed to notify phones of cron failure agent=%s", agent_id, exc_info=True
+            )
+
     async def _notify_best_effort(
         self,
         session: SessionRow,

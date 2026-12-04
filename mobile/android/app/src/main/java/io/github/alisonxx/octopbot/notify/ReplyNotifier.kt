@@ -35,8 +35,8 @@ class ReplyNotifier(private val context: Context) {
     val isInForeground: Boolean
         get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
+    /** The caller skips it while the user reads that chat. */
     fun replyFinished(botId: String, threadId: String?, botName: String, text: String) {
-        if (isInForeground) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return

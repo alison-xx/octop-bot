@@ -25,7 +25,7 @@ PLATFORMS = ("ios", "android")
 
 @dataclass(frozen=True)
 class Notification:
-    kind: str  # "cron" | "cron_waiting"
+    kind: str  # "cron" | "cron_failed" | "reply"
     title: str
     body: str
     agent_id: str

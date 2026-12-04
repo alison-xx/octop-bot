@@ -465,6 +465,7 @@ final class ChatSession {
         currentRun = run
         task = Task {
             var turnId: String?
+            var feltStart = false
             defer {
                 if currentRun == run {
                     isStreaming = false
@@ -480,6 +481,11 @@ final class ChatSession {
                 for try await event in stream {
                     guard currentRun == run, !Task.isCancelled, app?.backend === backend else { return }
                     if case .turnStarted(let id) = event { turnId = id } else { apply(event, to: replyId) }
+                    // A light tap when the Bot's first words show up on the open chat.
+                    if !feltStart, case .text(let delta) = event, !delta.isEmpty {
+                        feltStart = true
+                        if app?.isShowing(bot.id) == true { Haptics.replyStarted() }
+                    }
                 }
                 guard currentRun == run, !Task.isCancelled, app?.backend === backend else { return }
                 update(replyId) { $0.status = .done }
@@ -488,8 +494,11 @@ final class ChatSession {
                 if pause?.runsUnattended != true {
                     let text = messages.first { $0.id == replyId }?.text ?? ""
                     let summary = text.isEmpty ? (pause?.questions.first?.question ?? pause.map { _ in L("hitl.title") } ?? "") : text
+                    if UIApplication.shared.applicationState == .active, !summary.isEmpty { Haptics.replyArrived(needsAnswer: pause != nil) }
+                    if app?.notifyOnReply == true, !summary.isEmpty, app?.isShowing(bot.id) != true {
+                        Notifier.replyFinished(bot: bot, threadId: conversationId, text: summary)
+                    }
                     app?.recordPreview(summary, for: bot)
-                    if app?.notifyOnReply == true, !summary.isEmpty { Notifier.replyFinished(bot: bot, threadId: conversationId, text: summary) }
                     if let onReply {
                         onReply(text)
                     } else if app?.readAloud == true, !text.isEmpty {
