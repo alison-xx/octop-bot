@@ -6,6 +6,7 @@ import io.github.alisonxx.octopbot.model.HitlRequest
 import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.model.ChatMessage
 import io.github.alisonxx.octopbot.model.ConversationSummary
+import io.github.alisonxx.octopbot.model.DirectoryLayout
 import io.github.alisonxx.octopbot.model.GroupDraft
 import io.github.alisonxx.octopbot.model.GroupActivity
 import io.github.alisonxx.octopbot.model.GroupGoal
@@ -462,10 +463,21 @@ class ServerBackend(
     // Directory
 
     override suspend fun bots(): List<BotProfile> {
-        val (bots, _) = ServerProtocol.workspace(json("GET", "/api/octop-bot/workspace"))
+        val workspace = json("GET", "/api/octop-bot/workspace")
+        val (bots, _) = ServerProtocol.workspace(workspace)
         directory = bots
+        layout = ServerProtocol.layout(workspace)
         return bots
     }
+
+    /** The sections and pins from the last [bots], shared with the web sidebar. */
+    @Volatile var layout = DirectoryLayout()
+        private set
+
+    /** Saves sections and pins; returns the new revision (HTTP 409 when another device changed them first). */
+    suspend fun saveLayout(layout: DirectoryLayout): Long =
+        json("PUT", "/api/octop-bot/layout", body = Http.body(ServerProtocol.layoutBody(layout)))
+            .asObject()?.long("revision") ?: layout.revision
 
     suspend fun startBot(bot: BotProfile) { raw("POST", agent(bot) + "/start") }
 

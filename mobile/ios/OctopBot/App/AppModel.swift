@@ -23,6 +23,9 @@ final class AppModel {
     var groups: [GroupSummary] = []
     /// Unread and @-me counts and the last line of each group, by group id (server mode).
     var groupActivity: [String: GroupActivity] = [:]
+    /// Server mode: the drawer's sections and pins, as on the web.
+    var layout = DirectoryLayout()
+    private var layoutSave: Task<Void, Never>?
     /// The Bot opened most recently; voice mode talks to it.
     var lastBotId: String? {
         didSet { UserDefaults.standard.set(lastBotId, forKey: "chat.bot") }
@@ -472,6 +475,7 @@ final class AppModel {
             // Chief first, then the directory's order.
             bots = loaded.filter(\.isChief) + loaded.filter { !$0.isChief }
             for bot in bots { sessions[bot.id]?.bot = bot }
+            layout = server?.layout ?? DirectoryLayout()
             loadError = nil
             Task { [server, bots] in await HealthSync.shared.appActive(server, bots: bots) }
             Task { [server] in await NotificationInbox.shared.appActive(server) }
@@ -494,6 +498,23 @@ final class AppModel {
         models = refreshedModels ?? []
         await refreshServerKeys()
         await refreshBalance()
+    }
+
+    /// Opens or folds a drawer section here and on the web (the layout is saved on the server).
+    func toggleSection(_ name: String) {
+        guard let server, let index = layout.sections.firstIndex(where: { $0.name == name }) else { return }
+        layout.sections[index].collapsed.toggle()
+        let previous = layoutSave
+        layoutSave = Task { [weak self] in
+            await previous?.value
+            guard let self, self.backend === server else { return }
+            do {
+                self.layout.revision = try await server.saveLayout(self.layout)
+            } catch {
+                // Changed elsewhere (409) or offline: show the server's layout again.
+                await self.refresh()
+            }
+        }
     }
 
     func refreshPreparingBots() async {
@@ -660,6 +681,7 @@ final class AppModel {
         bots = []
         groups = []
         groupActivity = [:]
+        layout = DirectoryLayout()
         serverKeys = nil
         balance = nil
         walletAccount = nil

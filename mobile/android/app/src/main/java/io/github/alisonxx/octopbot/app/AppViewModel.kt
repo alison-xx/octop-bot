@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.device.DeviceConnectors
 import io.github.alisonxx.octopbot.model.BotProfile
+import io.github.alisonxx.octopbot.model.DirectoryLayout
 import io.github.alisonxx.octopbot.model.shouldPollBots
 import io.github.alisonxx.octopbot.model.FileAttachment
 import io.github.alisonxx.octopbot.model.FileCards
@@ -115,6 +116,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
     private val _groupActivity = MutableStateFlow<Map<String, GroupActivity>>(emptyMap())
     /** Server mode: each group's unread, @me and latest message (empty on servers without activity). */
     val groupActivity: StateFlow<Map<String, GroupActivity>> = _groupActivity
+    private val _layout = MutableStateFlow(DirectoryLayout())
+    /** Server mode: the drawer's sections and pins, as on the web. */
+    val layout: StateFlow<DirectoryLayout> = _layout
+    private var layoutSave: Job? = null
     /** Lynxce friends and friend chats (server mode, when the account has a Lynxce session). */
     val friends = FriendsStore(viewModelScope)
     private val _replying = MutableStateFlow<Set<String>>(emptySet())
@@ -376,6 +381,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _bots.value = cached?.bots.orEmpty()
         _groups.value = cached?.groups.orEmpty()
         _groupActivity.value = emptyMap()
+        _layout.value = DirectoryLayout()
         _lastBotId.value = store.lastBot()
         _session.value = SessionState.Ready(backend)
         if (backend is ServerBackend) viewModelScope.launch { app.healthSync.appActive(backend) }
@@ -470,6 +476,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
                 val groups = if (backend is ServerBackend) backend.groups() else emptyList()
                 _bots.value = bots
                 _groups.value = groups
+                _layout.value = (backend as? ServerBackend)?.layout ?: DirectoryLayout()
                 _directoryError.value = null
                 store.setDirectory(DirectoryCache(bots, groups))
                 if (backend is ServerBackend) refreshGroupActivity(backend)
@@ -780,6 +787,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             _bots.value = backend.bots()
             id
         }.onFailure(::failed).getOrNull()
+    }
+
+    /** Opens or folds a drawer section here and on the web (the layout is saved on the server). */
+    fun toggleSection(name: String) {
+        val server = (session.value as? SessionState.Ready)?.backend as? ServerBackend ?: return
+        _layout.update { layout ->
+            layout.copy(sections = layout.sections.map { if (it.name == name) it.copy(collapsed = !it.collapsed) else it })
+        }
+        val previous = layoutSave
+        layoutSave = viewModelScope.launch {
+            previous?.join()
+            if ((session.value as? SessionState.Ready)?.backend !== server) return@launch
+            try {
+                val revision = server.saveLayout(_layout.value)
+                _layout.update { it.copy(revision = revision) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Changed elsewhere (409) or offline: show the server's layout again.
+                refreshDirectory()
+            }
+        }
     }
 
     private suspend fun refreshGroupActivity(server: ServerBackend) {
