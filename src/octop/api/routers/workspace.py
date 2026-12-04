@@ -45,6 +45,7 @@ from octop.infra.gateway.media.backend_files import (
 )
 from octop.infra.gateway.media.inbound_store import display_name_from_stored
 from octop.infra.utils.doc_edit import DocConverter, get_doc_converter
+from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
 
@@ -1056,6 +1057,7 @@ async def export_workspace_archive(
 )
 async def import_workspace_archive(
     agent_id: str,
+    request: Request,
     file: UploadFile = File(...),  # noqa: B008
     mode: Literal["merge", "replace"] = Query(default="merge"),
     as_user: int | None = None,
@@ -1082,5 +1084,6 @@ async def import_workspace_archive(
         raw,
         mode=mode,
         local_workspace_dir=local_ws,
+        locale=resolve_request_locale(request),
     )
     return {"ok": True, **result}

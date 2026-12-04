@@ -236,7 +236,9 @@ describe("the hosted Bot chat", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "octopBot.send" }));
     await screen.findByText("offline");
-    fireEvent.click(screen.getByRole("button", { name: "octopBot.send" }));
+    const send = screen.getByRole("button", { name: "octopBot.send" });
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
     await waitFor(() =>
       expect(base.onAccepted).toHaveBeenCalledWith("session1"),
     );

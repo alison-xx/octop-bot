@@ -1,28 +1,35 @@
-"""Run one cron script in the agent sandbox, or on the host when there is none."""
+"""Run one cron script in the agent's execution backend, or on the host when allowed."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
+import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from octop.infra.backend.resolver import backend_spec_supports_execution
+from octop.infra.backend.resolver import backend_spec_can_execute_script
 from octop.infra.backend.shell_output import decode_child_output
 from octop.infra.utils.ulid import new_ulid
 
 SCRIPT_TIMEOUT_SECONDS = 120
 _OUTPUT_LIMIT = 100_000
 _SUFFIX = {"python": ".py", "bash": ".sh", "powershell": ".ps1"}
+_EMPTY_SHELL_SENTINEL = "<no output>"
 
 
 class ScriptRunError(Exception):
-    """A script could not be started. ``code`` is ``interpreter_missing``, ``timeout``,
-    ``unreadable``, or ``needs_cloud_computer``."""
+    """A script could not be started.
+
+    ``code`` is ``backend_unsupported``, ``interpreter_missing``, ``timeout``,
+    ``unreadable``, or ``needs_cloud_computer``.
+    """
 
     def __init__(self, code: str, detail: str = "") -> None:
         super().__init__(detail or code)
@@ -44,7 +51,7 @@ def _clip(text: str) -> str:
 
 
 def _sandbox_command(lang: str, path: str) -> str:
-    quoted = _shell_quote(path)
+    quoted = shlex.quote(path)
     if lang == "python":
         return f"python3 {quoted}"
     if lang == "bash":
@@ -58,26 +65,98 @@ def _sandbox_command(lang: str, path: str) -> str:
     )
 
 
-def _shell_quote(path: str) -> str:
-    import shlex
-
-    return shlex.quote(path)
-
-
-def _host_command(lang: str, script: Path) -> list[str]:
+def _windows_local_shell_command(lang: str, path: str) -> str:
+    win_path = str(PureWindowsPath(path))
     if lang == "python":
-        return [sys.executable, str(script)]
+        return subprocess.list2cmdline([sys.executable, win_path])
     if lang == "bash":
         for name in ("bash", "sh"):
             found = shutil.which(name)
             if found:
-                return [found, str(script)]
+                return subprocess.list2cmdline([found, path])
         raise ScriptRunError("interpreter_missing", "bash")
     for name in ("pwsh", "powershell"):
         found = shutil.which(name)
         if found:
-            return [found, "-NoProfile", "-File", str(script)]
+            return subprocess.list2cmdline([found, "-NoProfile", "-File", win_path])
     raise ScriptRunError("interpreter_missing", "powershell")
+
+
+def _is_windows_local_shell(exec_backend: Any) -> bool:
+    if os.name != "nt":
+        return False
+    from deepagents.backends import LocalShellBackend
+
+    return isinstance(exec_backend, LocalShellBackend)
+
+
+def _resolve_sandbox_execute(backend: Any) -> tuple[Any, Any] | None:
+    """Return ``(exec_backend, execute_fn)`` when *backend* genuinely supports execution.
+
+    ``CompositeBackend`` defines an ``execute`` method even when its ``default``
+    is a non-executing ``FilesystemBackend``; unwrap ``default`` first so pure
+    storage or stopped-sandbox fallbacks are never mistaken for sandboxes.
+    """
+    if backend is None:
+        return None
+    from deepagents.backends import CompositeBackend
+    from deepagents.backends.protocol import SandboxBackendProtocol
+
+    current = backend
+    while isinstance(current, CompositeBackend):
+        current = current.default
+    if isinstance(current, SandboxBackendProtocol):
+        return current, current.execute
+    execute = getattr(current, "execute", None)
+    if callable(execute):
+        return current, execute
+    return None
+
+
+async def run_cron_script(
+    *,
+    lang: str,
+    source: str,
+    body: str,
+    path: str | None,
+    workspace: Any,
+    backend_spec: Any = None,
+    host: bool | None = None,
+) -> ScriptRunResult:
+    """Execute one script inside the agent's execution backend. Non-zero exits are returned.
+
+    Without an execution backend: ``host=True`` (Octop Bot desktop) runs it on the host,
+    ``host=False`` (a cloud tenant's agent) raises ``needs_cloud_computer``, and the
+    default raises ``backend_unsupported``.
+    """
+    resolved = _resolve_sandbox_execute(getattr(workspace, "backend", None))
+    cloud_computer = _is_cloud_computer(backend_spec)
+    if resolved is not None and (
+        backend_spec is None or cloud_computer or backend_spec_can_execute_script(backend_spec)
+    ):
+        exec_backend, execute = resolved
+        return await _run_via_execute(
+            workspace,
+            exec_backend,
+            execute,
+            lang=lang,
+            source=source,
+            body=body,
+            path=path,
+            cloud_computer=cloud_computer,
+        )
+    if host is None:
+        raise ScriptRunError("backend_unsupported")
+    if not host:
+        raise ScriptRunError("needs_cloud_computer")
+    return await _run_on_host(
+        workspace,
+        lang=lang,
+        source=source,
+        body=body,
+        path=path,
+        cwd=_host_cwd(workspace, backend_spec),
+    )
 
 
 def _spec_uses_host_workspace(spec: Any) -> bool:
@@ -104,51 +183,6 @@ def _inside(root: Path, candidate: Path) -> bool:
     return True
 
 
-async def run_cron_script(
-    *,
-    lang: str,
-    source: str,
-    body: str,
-    path: str | None,
-    workspace: Any,
-    backend_spec: Any = None,
-    host: bool = False,
-) -> ScriptRunResult:
-    """Execute one script. Non-zero exits are returned, not raised.
-
-    ``host=False`` (a cloud tenant's agent) never runs it on the server itself: without a
-    sandbox backend it raises ``needs_cloud_computer``.
-    """
-    backend = getattr(workspace, "backend", None)
-    execute = getattr(backend, "execute", None)
-    # Filesystem and object storage have no execute. Docker, OpenSandbox, and
-    # the local shell do, and that is where the script must run.
-    sandbox = callable(execute) and (
-        backend_spec is None or backend_spec_supports_execution(backend_spec)
-    )
-    if sandbox:
-        return await _run_via_execute(
-            workspace,
-            execute,
-            lang=lang,
-            source=source,
-            body=body,
-            path=path,
-            cloud_computer=_is_cloud_computer(backend_spec),
-        )
-    if not host:
-        raise ScriptRunError("needs_cloud_computer")
-    cwd = _host_cwd(workspace, backend_spec)
-    return await _run_on_host(
-        workspace,
-        lang=lang,
-        source=source,
-        body=body,
-        path=path,
-        cwd=cwd,
-    )
-
-
 def _host_cwd(workspace: Any, spec: Any) -> Path | None:
     if not _spec_uses_host_workspace(spec):
         return None
@@ -167,6 +201,7 @@ def _is_cloud_computer(spec: Any) -> bool:
 
 async def _run_via_execute(
     workspace: Any,
+    exec_backend: Any,
     execute: Any,
     *,
     lang: str,
@@ -201,7 +236,11 @@ async def _run_via_execute(
             await mkdir(scripts)
         await workspace.awrite_text(target, body)
         cleanup = target
-    command = _sandbox_command(lang, target)
+    command = (
+        _windows_local_shell_command(lang, target)
+        if _is_windows_local_shell(exec_backend)
+        else _sandbox_command(lang, target)
+    )
     try:
         result = await asyncio.to_thread(execute, command, timeout=SCRIPT_TIMEOUT_SECONDS)
     finally:
@@ -212,12 +251,31 @@ async def _run_via_execute(
                     await delete(cleanup)
     raw_code = getattr(result, "exit_code", None)
     exit_code = 0 if raw_code is None else int(raw_code)
-    output = _clip(str(getattr(result, "output", "") or ""))
+    raw_output = str(getattr(result, "output", "") or "")
+    if exit_code == 0 and raw_output.strip() == _EMPTY_SHELL_SENTINEL:
+        raw_output = ""
+    output = _clip(raw_output)
     if exit_code == 124:
         raise ScriptRunError("timeout", str(SCRIPT_TIMEOUT_SECONDS))
     if exit_code == 127:
         raise ScriptRunError("interpreter_missing", lang)
     return ScriptRunResult(exit_code=exit_code, stdout=output, stderr="")
+
+
+def _host_command(lang: str, script: Path) -> list[str]:
+    if lang == "python":
+        return [sys.executable, str(script)]
+    if lang == "bash":
+        for name in ("bash", "sh"):
+            found = shutil.which(name)
+            if found:
+                return [found, str(script)]
+        raise ScriptRunError("interpreter_missing", "bash")
+    for name in ("pwsh", "powershell"):
+        found = shutil.which(name)
+        if found:
+            return [found, "-NoProfile", "-File", str(script)]
+    raise ScriptRunError("interpreter_missing", "powershell")
 
 
 async def _run_on_host(
