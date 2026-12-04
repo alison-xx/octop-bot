@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from click.testing import CliRunner
@@ -38,6 +38,7 @@ def cron_runtime(tmp_path, monkeypatch):
         session_key="agent-1:dashboard:1:dm",
     )
     delivery = MagicMock()
+    delivery.notify_failure = AsyncMock()
     mgr = CronManager(gateway=MagicMock(), delivery_service=delivery, repos=repos)
     server = SimpleNamespace(app_runtime=SimpleNamespace(cron_manager=mgr))
     snapshots = []
