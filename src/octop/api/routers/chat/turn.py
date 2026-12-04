@@ -57,6 +57,8 @@ class PreparedDashboardTurn:
     inbound_content: list[ContentPart]
     composer_context: dict[str, Any] | None
     inbound_attachments: list[dict[str, str]]
+    # An Octop Bot client turn by the Bot's owner (see ``prepare_dashboard_turn``).
+    bot_client: bool = False
 
 
 def _own_session_key(session_key: str | None, *, agent_id: str, user_id: int) -> str:
@@ -374,6 +376,10 @@ async def prepare_dashboard_turn(
         inbound_content=inbound_content,
         composer_context=composer_ctx,
         inbound_attachments=inbound_attachments,
+        # The phone apps send ``device_tools`` on every turn but never ``bot_browser``; the
+        # owner's turn from them is an Octop Bot client turn too (Chief tools, tasks).
+        bot_client=turn.bot_browser
+        or (turn.device_tools is not None and user_owns_agent(row, user)),
     )
 
 
@@ -406,7 +412,7 @@ def build_dashboard_inbound(
         metadata["reasoning_mode"] = turn.reasoning_mode
     if turn.reasoning_effort:
         metadata["reasoning_effort"] = turn.reasoning_effort
-    if turn.bot_browser:
+    if prepared.bot_client:
         metadata["octop_bot_browser"] = True
         if turn.computer_placement is not None:
             metadata["computer_placement"] = turn.computer_placement
