@@ -7,7 +7,7 @@ import json
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response
 
 from octop.api.common.agent import (
@@ -22,6 +22,7 @@ from octop.api.deps import current_user, get_server
 from octop.infra.agents.error_display import visible_agent_error
 from octop.infra.agents.experts.avatar import (
     agent_avatar_api_path,
+    avatar_etag,
     delete_workspace_avatar,
     display_agent_icon_url,
     read_workspace_avatar,
@@ -39,6 +40,7 @@ from octop.infra.agents.settings.runtime_limits import (
     AGENT_RUNTIME_CONFIG_KEYS,
     agent_runtime_values,
 )
+from octop.infra.cron.script_policy import can_agent_run_cron_script
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
 from octop.infra.users.permissions import user_has_permission
@@ -258,6 +260,11 @@ def _row_dict(
         payload["bootstrap_pending"] = bootstrap_pending
     repos = getattr(getattr(server, "services", None), "repos", None)
     if repos is not None:
+        payload["script_cron_supported"] = can_agent_run_cron_script(
+            repos,
+            row=row,
+            user_id=viewer_user_id,
+        )
         payload.update(
             GroupAccess(repos).visibility(
                 RESOURCE_EXPERT,
@@ -584,6 +591,7 @@ async def upload_agent_avatar(
 @router.get("/{agent_id}/avatar", summary="Fetch expert avatar")
 async def get_agent_avatar(
     agent_id: str,
+    request: Request,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> Response:
@@ -593,10 +601,20 @@ async def get_agent_avatar(
     if found is None:
         raise OctopError(ErrorCode.NOT_FOUND, "avatar not uploaded")
     data, media_type = found
+    etag = avatar_etag(data)
+    headers = {
+        "Cache-Control": "private, no-cache",
+        "ETag": etag,
+    }
+    if_none_match = request.headers.get("if-none-match", "")
+    if if_none_match == "*" or any(
+        tag.strip().removeprefix("W/") == etag for tag in if_none_match.split(",")
+    ):
+        return Response(status_code=304, headers=headers)
     return Response(
         content=data,
         media_type=media_type,
-        headers={"Cache-Control": "private, max-age=60"},
+        headers=headers,
     )
 
 
