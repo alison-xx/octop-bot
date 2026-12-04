@@ -5476,6 +5476,25 @@ class AgentManager:
                         ),
                     )
                 )
+        # On the Lynxce DeepSeek line the model searches through Lynxce (lynxce_search.py);
+        # the middleware hides the tool on every other model.
+        if not guest and cfg.get("web_search_tools") is not False:
+            from octop.infra.agents.providers.lynxce import media_auth, media_source
+            from octop.infra.agents.providers.lynxce_search import (
+                LynxceWebSearch,
+                lynxce_web_search_tool,
+            )
+
+            search_services = self._account_services()
+            if media_source(search_services, row.user_id) is not None:
+                searcher = row.user_id
+                agent_middleware.append(
+                    LynxceWebSearch(
+                        lynxce_web_search_tool(
+                            lambda: media_auth(search_services, searcher), bot_id=row.agent_id
+                        )
+                    )
+                )
         # agent_list / ask_agent: PeerAgentMiddleware (team_enabled=True), not config.tools.
 
         acp_section = cfg.get("acp")
