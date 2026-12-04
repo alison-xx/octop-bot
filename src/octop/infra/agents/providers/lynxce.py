@@ -44,11 +44,6 @@ def lynxce_chat_models(catalog: object) -> list[dict[str, str]]:
     return list(models.values())
 
 
-# Lynxce models whose gateway turns on the model's own web search (Tencent TokenHub
-# DeepSeek; ``tencent/auto`` is an alias of it).
-GATEWAY_WEB_SEARCH_MODELS = frozenset({"tencent/deepseek-v4.1-flash-1017", "tencent/auto"})
-
-
 def lynxce_headers(bot_id: str | None = None) -> dict[str, str]:
     """Headers on every Lynxce model or media request made for a Bot."""
     return {**LYNXCE_APP_HEADERS, **({BOT_ID_HEADER: bot_id} if bot_id else {})}
@@ -132,16 +127,6 @@ class AccountModel:
             routed["configurable"].setdefault(
                 "octop_reasoning_overrides", {"extra_body": {"thinking": {"type": "disabled"}}}
             )
-        # The Lynxce gateway turns on the model's own web search on this line and lists the
-        # sources under the answer. With Octop's search tools in view the model calls those
-        # instead, and the answer carries no source links.
-        if self.model_id in GATEWAY_WEB_SEARCH_MODELS:
-            from octop.infra.agents.middleware.hidden_tools import CONFIG_KEY  # noqa: PLC0415
-            from octop.infra.agents.settings.tool_catalog import (  # noqa: PLC0415
-                WEB_SEARCH_TOOLS,
-            )
-
-            routed["configurable"].setdefault(CONFIG_KEY, sorted(WEB_SEARCH_TOOLS))
         return routed
 
 
