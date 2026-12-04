@@ -413,7 +413,9 @@ channels). Self-hosted servers usually have neither, so their phones poll.
 | `GET` | `/api/me/notifications?after=` | `{notifications: [{id, kind, title, body, data: {kind, agent_id, thread_id}, created_at}], latest_id}`; ids increase, oldest first, ≤ 20. |
 
 - **Push payload.** APNs: `{aps: {alert: {title, body}, sound, thread-id}, kind, agent_id,
-  thread_id, notification_id}`. Umeng: the same fields as string `extra`. Tapping opens the Bot's chat
+  thread_id, notification_id}`. Umeng: the same fields as string `extra`. Server alerts and the
+  polling inbox use generic localized text, without reply text, scheduled results, or custom
+  Bot/task names. Tapping opens the signed-in Bot's chat
   at `thread_id` (an empty `thread_id` opens the Bot's chat as it is). Kinds:
   - `cron`: a scheduled task's result, or a question it waits on.
   - `cron_failed`: a scheduled task did not finish (only the first failure in a row; no thread).

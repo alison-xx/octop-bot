@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 WS_CHANNEL_ID = "octop-dashboard"
 
 # (user_id, agent_id, thread_id, reply text, waiting for the user's answer)
-UnwatchedReply = Callable[[int, str, str, str, bool], Coroutine[Any, Any, None]]
+UnwatchedReply = Callable[[int, str, str, bool], Coroutine[Any, Any, None]]
 
 
 class WebSocketChannel(BaseChannel):
@@ -399,7 +399,7 @@ class WebSocketChannel(BaseChannel):
             return
         if self._hub.has_subscribers(thread_id) or not (text.strip() or waiting):
             return
-        task = asyncio.create_task(notify(user_id, agent_id, thread_id, text, waiting))
+        task = asyncio.create_task(notify(user_id, agent_id, thread_id, waiting))
         self._notifying.add(task)
         task.add_done_callback(self._notifying.discard)
 

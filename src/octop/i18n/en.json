@@ -152,7 +152,13 @@
       }
     },
     "push": {
-      "reply_waiting": "Waiting for your answer."
+      "reply_waiting": "Waiting for your answer.",
+      "title": "Octop Bot",
+      "reply_ready": "Your Bot reply is ready.",
+      "cron_ready": "Scheduled task completed.",
+      "cron_waiting": "A scheduled task is waiting for your input.",
+      "cron_failed": "A scheduled task did not finish. Open the Bot for details.",
+      "activity_ready": "Open Octop Bot to view the update."
     }
   },
   "slash": {
@@ -1067,8 +1073,7 @@
       "repeated_takeover": "Two runs in a row needed you to take over. You can connect the service or pause this schedule in the Bot’s scheduled tasks.",
       "needs_you": "The scheduled task “{name}” needs you. Open this Bot's chat to continue (within 24 hours).",
       "still": "The scheduled task “{name}” is still waiting for you from its last run, so this run was skipped."
-    },
-    "failed_push": "Scheduled task “{name}” didn't finish. Open the Bot to see why."
+    }
   },
   "agents": {
     "state": {

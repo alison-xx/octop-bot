@@ -1184,13 +1184,13 @@ async def test_ws_channel_tells_phones_when_the_app_left_mid_reply() -> None:
 
     hub = WebSocketHub()
     gate = asyncio.Event()
-    told: list[tuple[int, str, str, str, bool]] = []
+    told: list[tuple[int, str, str, bool]] = []
 
     async def capture(frame: dict[str, Any]) -> None:
         return None
 
-    async def notify(user_id: int, agent_id: str, thread_id: str, text: str, waiting: bool) -> None:
-        told.append((user_id, agent_id, thread_id, text, waiting))
+    async def notify(user_id: int, agent_id: str, thread_id: str, waiting: bool) -> None:
+        told.append((user_id, agent_id, thread_id, waiting))
 
     class _FakeProcessor:
         async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
@@ -1230,4 +1230,4 @@ async def test_ws_channel_tells_phones_when_the_app_left_mid_reply() -> None:
     gate.set()
     await task
     await asyncio.sleep(0)
-    assert told == [(7, "agent-1", "thread-2", "first second", False)]
+    assert told == [(7, "agent-1", "thread-2", False)]

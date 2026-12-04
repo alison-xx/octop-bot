@@ -23,7 +23,7 @@ from octop.infra.db.repos.user_notifications import UserNotificationRepo
 from octop.infra.db.repos.users import UserRepo
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.push.senders import ApnsSender, PushMessage, SendResult, UmengSender
-from octop.infra.push.service import Notification, PushService, preview
+from octop.infra.push.service import Notification, PushService
 from octop.infra.push.umeng_sign import umeng_sign
 
 APNS_TOKEN = "ab" * 32
@@ -104,18 +104,14 @@ def test_outbox_lists_own_recent_notifications(
     assert bodies == ["three"]
 
 
-def test_preview_takes_first_line_without_markdown() -> None:
-    assert preview("\n## **Daily report**\nmore") == "Daily report"
-    assert len(preview("x" * 500)) == 160
-
-
 class _FakeSender:
-    def __init__(self, result: SendResult) -> None:
+    def __init__(self, result: SendResult, platform: str = "ios") -> None:
         self.result = result
+        self.platform = platform
         self.sent: list[tuple[PushDevice, PushMessage]] = []
 
     def handles(self, device: PushDevice) -> bool:
-        return device.platform == "ios"
+        return device.platform == self.platform
 
     async def send(self, device: PushDevice, message: PushMessage) -> SendResult:
         self.sent.append((device, message))
@@ -138,20 +134,22 @@ async def test_notify_stores_and_pushes_and_drops_dead_tokens(
             device_name=None,
         )
     repos = SimpleNamespace(
-        push_device_repo=devices, user_notification_repo=UserNotificationRepo(db)
+        push_device_repo=devices,
+        user_notification_repo=UserNotificationRepo(db),
+        user_repo=SimpleNamespace(get=lambda _: SimpleNamespace(locale="en")),
     )
     sender = _FakeSender(SendResult(ok=False, unregister=True, reason="Unregistered"))
     await PushService([sender]).notify(
         repos,  # type: ignore[arg-type]
         alice,
-        Notification(
-            kind="cron", title="Chief", body="**Done**\nrest", agent_id="a1", thread_id="t1"
-        ),
+        Notification(kind="cron", agent_id="a1", thread_id="t1"),
     )
     [(device, message)] = sender.sent
     assert device.platform == "ios"
     stored = repos.user_notification_repo.list_after(alice, 0)
-    assert [(n.title, n.body) for n in stored] == [("Chief", "Done")]
+    expected = ("Octop Bot", "Scheduled task completed.")
+    assert [(n.title, n.body) for n in stored] == [expected]
+    assert (message.title, message.body) == expected
     assert message.data == {
         "kind": "cron",
         "agent_id": "a1",
@@ -160,6 +158,44 @@ async def test_notify_stores_and_pushes_and_drops_dead_tokens(
     }
     # The dead iOS token is forgotten; the Android one (no sender) stays for polling.
     assert [d.platform for d in devices.list_for_user(alice)] == ["android"]
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        (Notification("reply", "a1", "t1"), "Bot 回复已就绪。"),
+        (Notification("reply", "a1", "t1", waiting=True), "在等你回复。"),
+        (Notification("cron", "a1", "t1"), "定时任务已完成。"),
+        (Notification("cron", "a1", "t1", waiting=True), "定时任务正在等待你的确认。"),
+        (Notification("cron_failed", "a1", ""), "定时任务未完成，请打开 Bot 查看详情。"),
+    ],
+)
+async def test_phone_alerts_use_fixed_copy_and_preserve_routing(
+    note: Notification, expected: str
+) -> None:
+    ios = _FakeSender(SendResult(ok=True))
+    android = _FakeSender(SendResult(ok=True), "android")
+    inbox = MagicMock()
+    inbox.add.return_value = 41
+    repos = SimpleNamespace(
+        push_device_repo=SimpleNamespace(
+            list_for_user=lambda _: [_device(), _device(platform="android")]
+        ),
+        user_notification_repo=inbox,
+        user_repo=SimpleNamespace(get=lambda _: SimpleNamespace(locale="zh")),
+    )
+
+    await PushService([ios, android]).notify(repos, 1, note)  # type: ignore[arg-type]
+
+    routing = {"kind": note.kind, "agent_id": note.agent_id, "thread_id": note.thread_id}
+    inbox_data = {**routing, "waiting": "true" if note.waiting else "false"}
+    inbox.add.assert_called_once_with(
+        1, kind=note.kind, title="Octop Bot", body=expected, data=inbox_data
+    )
+    for sender in (ios, android):
+        [(_, message)] = sender.sent
+        assert (message.title, message.body) == ("Octop Bot", expected)
+        assert message.data == {**routing, "notification_id": "41"}
 
 
 def _p8() -> str:
@@ -270,11 +306,20 @@ async def test_cron_notification_reaches_phones(monkeypatch: pytest.MonkeyPatch)
         7,
         Notification(
             kind="cron",
-            title="Daily digest",
-            body="Here is today's news",
             agent_id="a1",
             thread_id="t1",
         ),
+    )
+    gateway.notify_dashboard_push.assert_awaited_once_with(session, "a1", "Here is today's news")
+    pushes.notify.reset_mock()
+    await service._notify_best_effort(
+        session,
+        "a1",
+        "Private question",
+        waiting=True,  # type: ignore[arg-type]
+    )
+    pushes.notify.assert_awaited_once_with(
+        repos, 7, Notification(kind="cron", agent_id="a1", thread_id="t1", waiting=True)
     )
     # IM channels already deliver to the chat app itself.
     pushes.notify.reset_mock()

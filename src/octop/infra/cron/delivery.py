@@ -501,7 +501,7 @@ class CronDeliveryService:
             )
         if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:
             # The card itself is already in the conversation; a notification points at it.
-            await self._notify_best_effort(session, command.agent_id, text)
+            await self._notify_best_effort(session, command.agent_id, text, waiting=True)
         else:
             try:
                 await self._gateway.push_session_text(
@@ -674,24 +674,13 @@ class CronDeliveryService:
                 exc_info=True,
             )
 
-    async def notify_failure(self, user_id: int, agent_id: str, cron_name: str) -> None:
+    async def notify_failure(self, user_id: int, agent_id: str) -> None:
         """Tell the owner's phones a scheduled task did not finish; the Bot's tasks show the error."""
         try:
-            locale = await asyncio.to_thread(
-                resolve_user_locale, user_repo=self._repos.user_repo, user_id=user_id
-            )
-            row = self._agent_manager.get_row(agent_id)
-            title = str(getattr(row, "name", "") or "").strip() or agent_id
             await push_service().notify(
                 self._repos,
                 user_id,
-                Notification(
-                    kind="cron_failed",
-                    title=title,
-                    body=tr("cron.failed_push", locale, name=cron_name),
-                    agent_id=agent_id,
-                    thread_id="",
-                ),
+                Notification(kind="cron_failed", agent_id=agent_id, thread_id=""),
             )
         except Exception:
             logger.warning(
@@ -703,6 +692,8 @@ class CronDeliveryService:
         session: SessionRow,
         agent_id: str,
         text: str,
+        *,
+        waiting: bool = False,
     ) -> None:
         if session.channel_type != ThreadRegistry.CHANNEL_DASHBOARD:
             return
@@ -715,17 +706,14 @@ class CronDeliveryService:
                 exc_info=True,
             )
         try:
-            row = self._agent_manager.get_row(agent_id)
-            name = str(getattr(row, "name", "") or "").strip() or agent_id
             await push_service().notify(
                 self._repos,
                 session.user_id,
                 Notification(
                     kind="cron",
-                    title=name,
-                    body=text,
                     agent_id=agent_id,
                     thread_id=session.thread_id,
+                    waiting=waiting,
                 ),
             )
         except Exception:

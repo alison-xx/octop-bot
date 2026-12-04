@@ -647,23 +647,14 @@ class Gateway:
         )
 
     async def _notify_unwatched_reply(
-        self, user_id: int, agent_id: str, thread_id: str, text: str, waiting: bool
+        self, user_id: int, agent_id: str, thread_id: str, waiting: bool
     ) -> None:
         """A chat reply finished (or paused on a question) after the user's app went away."""
         try:
-            row = self._agent_manager.get_row(agent_id)
-            name = str(getattr(row, "name", "") or "").strip() or agent_id
-            if waiting:
-                locale = await asyncio.to_thread(
-                    resolve_user_locale, user_repo=self._repos.user_repo, user_id=user_id
-                )
-                text = tr("octop_bot.push.reply_waiting", locale)
             await push_service().notify(
                 self._repos,
                 user_id,
-                Notification(
-                    kind="reply", title=name, body=text, agent_id=agent_id, thread_id=thread_id
-                ),
+                Notification(kind="reply", agent_id=agent_id, thread_id=thread_id, waiting=waiting),
             )
         except Exception:
             logger.warning("failed to notify phones of reply thread=%s", thread_id, exc_info=True)
