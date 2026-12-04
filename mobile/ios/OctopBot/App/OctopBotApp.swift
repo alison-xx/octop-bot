@@ -43,7 +43,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         nonisolated(unsafe) let done = completionHandler
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if !bot.isEmpty, !thread.isEmpty {
+                // An empty thread (a scheduled task that failed) opens the Bot's latest chat.
+                if !bot.isEmpty {
                     let chat = AppModel.NotificationChat(botId: bot, threadId: thread)
                     if let model = self.model { model.notificationChat = chat } else { self.pendingChat = chat }
                 }
@@ -70,15 +71,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { await model?.backend?.registerPush(token: token) }
     }
 
-    /// Reply notifications stay quiet while the app is open; Chief's check-ins (`care.*`) and
-    /// scheduled-task results (`kind: cron`) still show, since they arrive unasked and the user may be
-    /// in another chat.
+    /// While the app is open, a notification shows as a banner unless it is about the chat on screen:
+    /// Chief's check-ins (`care.*`), scheduled-task results and failures, and replies from other chats.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         let request = notification.request
-        let unasked = request.identifier.hasPrefix("care.") || request.content.userInfo["kind"] as? String == "cron"
-        return unasked ? [.banner, .list, .sound] : []
+        let info = request.content.userInfo
+        let kind = info["kind"] as? String
+        let shown = request.identifier.hasPrefix("care.") || ["cron", "cron_failed", "reply"].contains(kind ?? "")
+        guard shown else { return [] }
+        let bot = info["agent_id"] as? String ?? ""
+        let onScreen = await MainActor.run { [weak self] in self?.model?.isShowing(bot) ?? false }
+        if kind == "reply" { return onScreen ? [] : [.banner, .list, .sound] }
+        // Replies already buzzed when they landed; unasked news buzzes as it shows.
+        await MainActor.run { Haptics.replyArrived() }
+        return [.banner, .list, .sound]
     }
 }
 

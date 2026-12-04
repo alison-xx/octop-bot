@@ -42,6 +42,7 @@ from octop.infra.gateway.ws import (
     WebSocketChannel,
     WebSocketHub,
 )
+from octop.infra.push.service import Notification, push_service
 from octop.infra.utils.locale import DEFAULT_LOCALE, Locale, resolve_user_locale
 
 if TYPE_CHECKING:
@@ -313,6 +314,7 @@ class Gateway:
             hub=self._ws_hub,
             steer=self._steer,
             channel_id=WS_CHANNEL_ID,
+            on_unwatched_reply=self._notify_unwatched_reply,
         )
         await self._channel_manager.add_channel(self._ws_channel)
 
@@ -643,6 +645,28 @@ class Gateway:
                 "agent_name": agent_name,
             },
         )
+
+    async def _notify_unwatched_reply(
+        self, user_id: int, agent_id: str, thread_id: str, text: str, waiting: bool
+    ) -> None:
+        """A chat reply finished (or paused on a question) after the user's app went away."""
+        try:
+            row = self._agent_manager.get_row(agent_id)
+            name = str(getattr(row, "name", "") or "").strip() or agent_id
+            if waiting:
+                locale = await asyncio.to_thread(
+                    resolve_user_locale, user_repo=self._repos.user_repo, user_id=user_id
+                )
+                text = tr("octop_bot.push.reply_waiting", locale)
+            await push_service().notify(
+                self._repos,
+                user_id,
+                Notification(
+                    kind="reply", title=name, body=text, agent_id=agent_id, thread_id=thread_id
+                ),
+            )
+        except Exception:
+            logger.warning("failed to notify phones of reply thread=%s", thread_id, exc_info=True)
 
     def _require_channel_manager(self) -> ChannelManager:
         if self._channel_manager is None:

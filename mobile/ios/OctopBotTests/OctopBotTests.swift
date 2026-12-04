@@ -2594,6 +2594,22 @@ final class FriendsTests: XCTestCase {
 }
 
 @MainActor
+final class NotificationInboxKindTests: XCTestCase {
+    func testInboxKeepsTheKind() {
+        let parsed = NotificationInbox.parse([
+            "latest_id": 3,
+            "notifications": [
+                ["id": 2, "kind": "cron_failed", "title": "Chief", "body": "Task didn't finish", "data": ["agent_id": "a1", "thread_id": ""]],
+                ["id": 3, "title": "Chief", "body": "Done", "data": ["agent_id": "a1", "thread_id": "t1"]],
+            ],
+        ])
+        XCTAssertEqual(parsed.items.map(\.kind), ["cron_failed", "cron"])
+        XCTAssertEqual(parsed.items.first?.threadId, "")
+        XCTAssertEqual(parsed.latest, 3)
+    }
+}
+
+@MainActor
 final class DirectoryLayoutTests: XCTestCase {
     private func bot(_ id: String) -> BotProfile { BotProfile(id: id, name: id, look: .fallback, isChief: false) }
     private func group(_ id: String) -> GroupSummary { GroupSummary(id: id, name: id, members: []) }

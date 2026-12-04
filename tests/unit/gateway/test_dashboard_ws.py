@@ -1176,3 +1176,58 @@ async def test_ws_channel_pure_text_stream_is_never_preempted() -> None:
     types = [f["type"] for f in frames]
     assert "steer.drained" in types
     assert types[-1] == "turn.ended"
+
+
+@pytest.mark.asyncio
+async def test_ws_channel_tells_phones_when_the_app_left_mid_reply() -> None:
+    import asyncio
+
+    hub = WebSocketHub()
+    gate = asyncio.Event()
+    told: list[tuple[int, str, str, str, bool]] = []
+
+    async def capture(frame: dict[str, Any]) -> None:
+        return None
+
+    async def notify(user_id: int, agent_id: str, thread_id: str, text: str, waiting: bool) -> None:
+        told.append((user_id, agent_id, thread_id, text, waiting))
+
+    class _FakeProcessor:
+        async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
+            yield {"type": "token", "content": "first "}
+            await gate.wait()
+            yield {"type": "token", "content": "second"}
+            yield {"type": "done"}
+
+    channel = WebSocketChannel(_FakeProcessor(), hub=hub, on_unwatched_reply=notify)  # type: ignore[arg-type]
+
+    def message(conn: str, thread: str) -> InboundMessage:
+        return InboundMessage(
+            channel_id=WS_CHANNEL_ID,
+            channel_type="dashboard",
+            tenant_id="agent-1",
+            channel_subject=ChannelSubject(subject_id="7"),
+            content=[TextContent(text="hi")],
+            metadata={"ws_connection_id": conn, "session_key": "sk", "thread_id": thread},
+        )
+
+    # Still watching: the app shows the reply itself.
+    hub.register("a", capture)
+    gate.set()
+    await channel.handle_inbound(message("a", "thread-1"))
+    await asyncio.sleep(0)
+    assert told == []
+
+    # The phone's socket closes mid-reply: the finished reply goes out as a push.
+    gate.clear()
+    hub.register("b", capture)
+    task = asyncio.create_task(channel.handle_inbound(message("b", "thread-2")))
+    for _ in range(50):
+        if hub.is_turn_active("thread-2"):
+            break
+        await asyncio.sleep(0.01)
+    hub.unsubscribe_connection("b")
+    gate.set()
+    await task
+    await asyncio.sleep(0)
+    assert told == [(7, "agent-1", "thread-2", "first second", False)]

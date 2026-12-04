@@ -126,6 +126,12 @@ struct HomeView: View {
             // Check the current signed-in directory, including after a cold start or account switch.
             if model.bots.isEmpty { await model.refresh() }
             guard model.server === server, model.notificationChat == target else { return }
+            if target.threadId.isEmpty, let bot = model.bots.first(where: { $0.id == target.botId }) {
+                current = .bot(bot.id)
+                setDrawer(false)
+                model.notificationChat = nil
+                return
+            }
             guard let bot = model.bots.first(where: { $0.id == target.botId }),
                   let rows = try? await server.conversations(for: bot),
                   let row = rows.first(where: { $0.id == target.threadId }),

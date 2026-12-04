@@ -119,6 +119,18 @@ enum Haptics {
         guard Preferences.shared.haptics else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.error)
     }
+
+    /// A Bot started answering (its first words arrived).
+    static func replyStarted() {
+        guard Preferences.shared.haptics else { return }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
+    }
+
+    /// A Bot's reply landed, or it now waits for an answer from the user.
+    static func replyArrived(needsAnswer: Bool = false) {
+        guard Preferences.shared.haptics else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(needsAnswer ? .warning : .success)
+    }
 }
 
 /// Switches the strings `Bundle.main` returns without restarting the app.

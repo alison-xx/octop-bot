@@ -27,13 +27,15 @@ def test_chats_send_help_lists_mode() -> None:
 
 
 def test_chats_list_requires_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    import octop.cli.support.ctx as ctx_mod
+    # Patch the name `chats` imported, not `ctx.require_agent`: when this test is the first to load
+    # `chats`, the module would keep the stub for every later test in the same worker.
+    import octop.cli.commands.chats as chats_mod
 
     def _missing(_agent: str | None) -> str:
         click.echo("error: --agent is required", err=True)
         raise SystemExit(2)
 
-    monkeypatch.setattr(ctx_mod, "require_agent", _missing)
+    monkeypatch.setattr(chats_mod, "require_agent", _missing)
     runner = CliRunner()
     result = runner.invoke(cli, ["chats", "list"])
     assert result.exit_code == 2

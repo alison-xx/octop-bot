@@ -68,6 +68,10 @@ interface ChatHost {
     fun bot(id: String): BotProfile?
     suspend fun model(): String?
     fun replyStarted(botId: String)
+    /** The reply's first words arrived. */
+    fun replyTextStarted(botId: String) {}
+    /** The Bot paused the reply to ask the user something. */
+    fun replyNeedsAnswer(botId: String) {}
     /** [text] is the finished reply [messageId], or null when it failed or produced nothing. */
     fun replyEnded(bot: BotProfile, messageId: String, text: String?)
     fun failed(error: Throwable)
@@ -522,7 +526,13 @@ class ChatSession(private val botId: String, private val scope: CoroutineScope, 
         }
         if (event is StreamEvent.Hitl) {
             _state.update { it.copy(hitl = event.request) }
+            host.replyNeedsAnswer(botId)
             return
+        }
+        if (event is StreamEvent.Text && event.delta.isNotEmpty() &&
+            _state.value.messages.lastOrNull { it.id == replyId }?.text?.isEmpty() == true
+        ) {
+            host.replyTextStarted(botId)
         }
         _state.update { state ->
             var motion = state.motion

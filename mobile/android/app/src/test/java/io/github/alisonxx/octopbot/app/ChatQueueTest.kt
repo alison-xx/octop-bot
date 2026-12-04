@@ -79,6 +79,10 @@ class ChatQueueTest {
         override fun bot(id: String) = bot
         override suspend fun model(): String? = null
         override fun replyStarted(botId: String) = Unit
+        var textStarts = 0
+        override fun replyTextStarted(botId: String) {
+            textStarts++
+        }
         override fun replyEnded(bot: BotProfile, messageId: String, text: String?) = Unit
         val failures = mutableListOf<Throwable>()
         override fun failed(error: Throwable) {
@@ -160,5 +164,24 @@ class ChatQueueTest {
         assertEquals(listOf("plan my week", "plan my week"), backend.sent)
         backend.replies[1].complete("done")
         runCurrent()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theFirstWordsOfEachReplyAreReportedOnce() = runTest {
+        val backend = Backend()
+        val host = Host(backend)
+        val chat = ChatSession("b", this, host)
+        chat.send("first", emptyList())
+        runCurrent()
+        assertEquals(0, host.textStarts)
+        backend.replies[0].complete("one")
+        runCurrent()
+        assertEquals(1, host.textStarts)
+        chat.send("second", emptyList())
+        runCurrent()
+        backend.replies[1].complete("two")
+        runCurrent()
+        assertEquals(2, host.textStarts)
     }
 }

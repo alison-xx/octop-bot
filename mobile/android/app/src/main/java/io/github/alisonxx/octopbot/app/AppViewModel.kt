@@ -31,6 +31,7 @@ import io.github.alisonxx.octopbot.net.ServerModelKeys
 import io.github.alisonxx.octopbot.net.LynxceBackend
 import io.github.alisonxx.octopbot.net.LynxceProtocol
 import io.github.alisonxx.octopbot.net.ServerBackend
+import io.github.alisonxx.octopbot.notify.ReplyHaptics
 import io.github.alisonxx.octopbot.notify.UmengPush
 import io.github.alisonxx.octopbot.net.ServerProtocol
 import androidx.appcompat.app.AppCompatDelegate
@@ -98,6 +99,7 @@ data class UsageState(
 /** App-wide state for the single activity: the signed-in backend, the Bot directory and every Bot's chat. */
 class AppViewModel(application: Application) : AndroidViewModel(application), ChatHost {
     private val app = application as OctopApplication
+    private val replyHaptics = ReplyHaptics(application)
     private val store = app.store
     private val resources get() = AppLocale.resources(app)
 
@@ -735,7 +737,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
     suspend fun openNotification(botId: String, threadId: String?): Boolean {
         val current = (session.value as? SessionState.Ready)?.backend ?: return false
         val bot = _bots.value.firstOrNull { it.id == botId } ?: return false
-        if (threadId != null) {
+        // A failed scheduled task has no thread: the Bot's chat opens as it is.
+        if (!threadId.isNullOrEmpty()) {
             val target = current.conversations(bot).firstOrNull { it.id == threadId } ?: return false
             if ((session.value as? SessionState.Ready)?.backend !== current) return false
             chat(botId).open(target)
@@ -936,6 +939,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _replying.update { it + botId }
     }
 
+    override fun replyTextStarted(botId: String) {
+        if (chatOnScreen != botId || !app.notifier.isInForeground) return
+        viewModelScope.launch { if (settings.first().haptics) replyHaptics.started() }
+    }
+
+    override fun replyNeedsAnswer(botId: String) {
+        if (!app.notifier.isInForeground) return
+        viewModelScope.launch { if (settings.first().haptics) replyHaptics.arrived(needsAnswer = true) }
+    }
+
     override fun replyEnded(bot: BotProfile, messageId: String, text: String?) {
         _replying.update { it - bot.id }
         // Every finished reply (even a failed one) may have spent credits.
@@ -946,7 +959,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         viewModelScope.launch {
             store.updatePreviews { Previews.replyFinished(it, bot.id, text, System.currentTimeMillis(), onScreen) }
             val settings = settings.first()
-            if (settings.notifications) app.notifier.replyFinished(bot.id, thread, bot.name, text)
+            val foreground = app.notifier.isInForeground
+            // A reply paused on a question already buzzed when it asked.
+            if (foreground && settings.haptics && chats[bot.id]?.state?.value?.hitl == null) replyHaptics.arrived()
+            // Shown unless the user is reading this chat right now (another chat or the background still get it).
+            if (settings.notifications && !(onScreen && foreground)) app.notifier.replyFinished(bot.id, thread, bot.name, text)
             // Voice mode reads its own replies.
             if (settings.readAloud && voiceBotId != bot.id && app.notifier.isInForeground) readAloud(messageId, text)
         }

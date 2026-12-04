@@ -57,7 +57,10 @@ final class AppModel {
     var isLoading = false
     private(set) var previews: [String: Preview]
     /// Bots with a reply the user hasn't seen yet.
-    private(set) var unread: Set<String>
+    private(set) var unread: Set<String> {
+        // The app icon counts the chats with unread replies.
+        didSet { UNUserNotificationCenter.current().setBadgeCount(unread.count) }
+    }
     /// Bots whose chat (or voice mode) is on screen; their replies are seen as they land.
     private var onScreen: [String: Int] = [:]
     /// Set by "Switch account or server" so the first screen reopens the server sheet.
@@ -564,6 +567,11 @@ final class AppModel {
         markRead(bot)
     }
 
+    /// The Bot's chat is on screen right now.
+    func isShowing(_ botId: String) -> Bool {
+        (onScreen[botId] ?? 0) > 0 && UIApplication.shared.applicationState == .active
+    }
+
     func hiding(_ bot: BotProfile) {
         onScreen[bot.id] = max(0, (onScreen[bot.id] ?? 1) - 1)
     }
@@ -711,12 +719,12 @@ enum Notifier {
         }
     }
 
-    /// Tell the user a reply landed while they were away.
+    /// Tell the user a reply landed while they were away or in another chat (shown as a banner then too).
     static func replyFinished(bot: BotProfile, threadId: String?, text: String) {
-        guard UIApplication.shared.applicationState != .active else { return }
         let content = UNMutableNotificationContent()
         content.title = bot.name
-        if let threadId { content.userInfo = ["agent_id": bot.id, "thread_id": threadId] }
+        content.threadIdentifier = "bot." + bot.id
+        content.userInfo = threadId.map { ["agent_id": bot.id, "thread_id": $0, "kind": "reply"] } ?? ["kind": "reply"]
         content.body = String(Speaker.plain(text).split(separator: "\n").first ?? "").prefix(160).description
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
