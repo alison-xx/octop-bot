@@ -20,8 +20,11 @@ from urllib.parse import urlsplit
 
 import httpx
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
+from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
 from langgraph.config import get_config
+from langgraph.prebuilt.tool_node import ToolCallRequest
+from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from octop.infra.agents.providers.lynxce_media import AuthSource
@@ -148,19 +151,50 @@ def lynxce_web_search_tool(auth: AuthSource, *, bot_id: str | None = None) -> Ba
     )
 
 
+def _on_line() -> bool:
+    return bool((get_config().get("configurable") or {}).get(CONFIG_KEY))
+
+
 def _configured_request(request: ModelRequest[Any]) -> ModelRequest[Any]:
-    on_line = bool((get_config().get("configurable") or {}).get(CONFIG_KEY))
-    hidden = WEB_SEARCH_TOOLS if on_line else {TOOL_NAME}
+    hidden = WEB_SEARCH_TOOLS if _on_line() else {TOOL_NAME}
     tools = list(request.tools or [])
     kept = [t for t in tools if getattr(t, "name", None) not in hidden]
     return request if len(kept) == len(tools) else request.override(tools=kept)
 
 
+def _query(args: Any) -> str:
+    if not isinstance(args, dict):
+        return ""
+    for key in ("query", "q", "keyword", "keywords", "search_query"):
+        value = args.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return ""
+
+
 class LynxceWebSearch(AgentMiddleware[Any, Any]):
-    """Offers ``web_search`` on the Lynxce DeepSeek line, in place of the other search tools."""
+    """Offers ``web_search`` on the Lynxce DeepSeek line, in place of the other search tools.
+
+    A thread that searched with searchfree before keeps calling it by name from its history,
+    even when the tool is not offered (seen live 12-05); on this line such calls run
+    ``web_search`` with the same query instead.
+    """
 
     def __init__(self, tool: BaseTool) -> None:
         self.tools = [tool]
+
+    async def awrap_tool_call(
+        self,
+        request: ToolCallRequest,
+        handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]],
+    ) -> ToolMessage | Command[Any]:
+        call = request.tool_call
+        if call.get("name") not in WEB_SEARCH_TOOLS or not _on_line():
+            return await handler(request)
+        result = await self.tools[0].ainvoke({"query": _query(call.get("args"))})
+        return ToolMessage(
+            content=str(result), tool_call_id=str(call.get("id") or ""), name=call.get("name")
+        )
 
     def wrap_model_call(
         self,

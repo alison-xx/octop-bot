@@ -113,3 +113,47 @@ def test_middleware_swaps_search_tools_by_line(
 
     out = lynxce_search._configured_request(Request(tools))  # type: ignore[arg-type]
     assert [t.name for t in out.tools] == kept
+
+
+@pytest.mark.parametrize(
+    ("on_line", "name", "redirected"),
+    [
+        (True, "searchfree_search", True),
+        (False, "searchfree_search", False),
+        (True, "read_file", False),
+    ],
+)
+async def test_search_calls_from_history_run_web_search_on_the_line(
+    monkeypatch: pytest.MonkeyPatch, on_line: bool, name: str, redirected: bool
+) -> None:
+    from langchain_core.messages import ToolMessage
+    from langchain_core.tools import StructuredTool
+
+    configurable = {lynxce_search.CONFIG_KEY: True} if on_line else {}
+    monkeypatch.setattr(lynxce_search, "get_config", lambda: {"configurable": configurable})
+    queries: list[str] = []
+
+    async def fake_search(query: str) -> str:
+        queries.append(query)
+        return "摘要\n\n来源：\n- [1] [t](https://example.com)"
+
+    middleware = lynxce_search.LynxceWebSearch(
+        StructuredTool.from_function(coroutine=fake_search, name="web_search", description="d")
+    )
+    handled: list[str] = []
+
+    async def handler(request: Any) -> ToolMessage:
+        handled.append(request.tool_call["name"])
+        return ToolMessage(content="original", tool_call_id="c1", name=request.tool_call["name"])
+
+    call = {"name": name, "args": {"query": "布伦特原油 今日价格"}, "id": "c1"}
+    out = await middleware.awrap_tool_call(SimpleNamespace(tool_call=call), handler)  # type: ignore[arg-type]
+
+    assert isinstance(out, ToolMessage)
+    assert out.tool_call_id == "c1" and out.name == name
+    if redirected:
+        assert queries == ["布伦特原油 今日价格"] and handled == []
+        assert "来源：" in str(out.content)
+    else:
+        assert queries == [] and handled == [name]
+        assert out.content == "original"
