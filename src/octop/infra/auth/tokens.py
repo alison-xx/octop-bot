@@ -8,18 +8,22 @@ from typing import Any, Literal, cast
 
 import jwt
 
-TokenPurpose = Literal["access", "mfa", "reauth", "desktop_remote"]
+TokenPurpose = Literal["access", "mfa", "reauth", "desktop_remote", "agent"]
 
 PURPOSE_ACCESS: TokenPurpose = "access"
 PURPOSE_DESKTOP_REMOTE: TokenPurpose = "desktop_remote"
 PURPOSE_MFA: TokenPurpose = "mfa"
 PURPOSE_REAUTH: TokenPurpose = "reauth"
+# Minted per tool call so an agent can call the API as the conversation's user,
+# inside the boundary in ``octop.infra.auth.agent_access``.
+PURPOSE_AGENT: TokenPurpose = "agent"
 
-_VALID_PURPOSES = frozenset({"access", "mfa", "reauth", "desktop_remote"})
+_VALID_PURPOSES = frozenset({"access", "mfa", "reauth", "desktop_remote", "agent"})
 
 # Short-lived challenge tokens (MFA verify / reauth grant).
 MFA_TOKEN_TTL_SECONDS = 300
 REAUTH_TOKEN_TTL_SECONDS = 300
+AGENT_TOKEN_TTL_SECONDS = 120
 
 
 class InvalidToken(Exception): ...
@@ -42,6 +46,7 @@ def sign_token(
     auth_time: int | None = None,
     amr: str | None = None,
     jti: str | None = None,
+    agent_id: str | None = None,
 ) -> str:
     """Mint a JWT. ``purpose`` is required; missing purpose must fail closed."""
     if purpose not in _VALID_PURPOSES:
@@ -60,6 +65,15 @@ def sign_token(
         payload["password_version"] = int(password_version)
         payload["sv"] = int(session_version)
         payload["auth_time"] = now if auth_time is None else auth_time
+    elif purpose == PURPOSE_AGENT:
+        if not agent_id:
+            raise ValueError("agent tokens require agent_id")
+        payload["mfa_version"] = int(mfa_version)
+        payload["password_version"] = int(password_version)
+        payload["sv"] = int(session_version)
+        payload["auth_time"] = now if auth_time is None else auth_time
+        payload["agent_id"] = agent_id
+        payload["jti"] = jti or secrets.token_urlsafe(16)
     elif purpose == PURPOSE_MFA:
         payload["mfa_version"] = int(mfa_version)
         if amr is None:
@@ -81,6 +95,18 @@ def decode_token(secret: bytes, token: str) -> dict[str, Any]:
         raise TokenExpired() from exc
     except jwt.InvalidTokenError as exc:
         raise InvalidToken(str(exc)) from exc
+
+
+def signed_token_purpose(secret: bytes, token: str) -> TokenPurpose | None:
+    """Purpose of a token whose signature is valid, even if it has expired.
+
+    Returns ``None`` for tokens that do not verify or carry no valid purpose.
+    """
+    try:
+        payload = jwt.decode(token, secret, algorithms=["HS256"], options={"verify_exp": False})
+        return token_purpose(payload)
+    except (jwt.InvalidTokenError, InvalidToken):
+        return None
 
 
 def token_purpose(payload: dict[str, Any]) -> TokenPurpose | None:

@@ -157,6 +157,16 @@ async def test_resume_hitl_binds_thread_scope(manager: AgentManager) -> None:
             yield {}
 
     manager._harness_manager = SimpleNamespace(resume_hitl=fake_resume)
+    manager._history_backfills = {}
+    manager._reclaim_pending = set()
+    manager._reclaim_holds = {}
+    manager._reclaim_task = None
+    manager._reclaim_wake = None
+    manager._invocation_waiters = {}
+    manager._active_invocations = {}
+    manager._archive_tasks = {}
+    manager._thread_execution_locks = {}
+    manager._bootstrap_graph_refresh_pending = set()
 
     chunks = [item async for item in manager.resume_hitl("agt", "thr_live", [{"type": "approve"}])]
     assert chunks == []

@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.bot_cloud import no_cloud_tenant
 from octop.api.common.workspace import (
     coerce_read_content,
@@ -20,6 +21,7 @@ from octop.infra.agents.file_checkpoints import (
     apply_rewind,
     classify_rewind,
     latest_message_id,
+    legacy_checkpoint_root,
     load_turn_state,
     mark_turn_reverted,
     turn_diff,
@@ -33,8 +35,14 @@ router = APIRouter(dependencies=[Depends(no_cloud_tenant)])
 logger = logging.getLogger(__name__)
 
 
-def _turn_state(agent_id: str, thread_id: str, message_id: str) -> dict[str, Any]:
-    return load_turn_state(PathLayout.from_env().root, agent_id, thread_id, message_id)
+def _places(server: Any, agent_id: str) -> tuple[Any, Any]:
+    workspace = resolve_agent_workspace_dir(server, agent_id)
+    legacy = legacy_checkpoint_root(PathLayout.from_env().root, agent_id)
+    return workspace, legacy
+
+
+def _turn_state(workspace: Any, thread_id: str, message_id: str, legacy: Any) -> dict[str, Any]:
+    return load_turn_state(workspace, thread_id, message_id, legacy_root=legacy)
 
 
 class TurnSummaryFileModel(BaseModel):
@@ -120,8 +128,9 @@ async def latest_turn_message(
     await require_agent_workspace(
         agent_id, user=user, server=server, as_user=as_user, owner_only=True
     )
+    workspace, legacy = _places(server, agent_id)
     message_id = await asyncio.to_thread(
-        latest_message_id, PathLayout.from_env().root, agent_id, thread_id
+        latest_message_id, workspace, thread_id, legacy_root=legacy
     )
     return LatestCheckpointModel(message_id=message_id)
 
@@ -145,7 +154,8 @@ async def turn_file_summary(
     )
     # JSON deserialization plus the per-file LCS are CPU-bound; keep them off
     # the event loop.
-    state = await asyncio.to_thread(_turn_state, agent_id, thread_id, message_id)
+    workspace, legacy = _places(server, agent_id)
+    state = await asyncio.to_thread(_turn_state, workspace, thread_id, message_id, legacy)
     summary = await asyncio.to_thread(turn_summary, state["changes"])
     return TurnSummaryModel(
         files=[
@@ -189,7 +199,8 @@ async def turn_file_diff(
         agent_id, user=user, server=server, as_user=as_user, owner_only=True
     )
     rel = workspace_api_path(path)
-    state = await asyncio.to_thread(_turn_state, agent_id, thread_id, message_id)
+    workspace_dir, legacy = _places(server, agent_id)
+    state = await asyncio.to_thread(_turn_state, workspace_dir, thread_id, message_id, legacy)
     diff = await asyncio.to_thread(_diff_sync, state["changes"], rel)
     if diff is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"no checkpoint for {rel!r} in this turn")
@@ -241,7 +252,8 @@ async def rewind_preview(
     workspace = await require_agent_workspace(
         agent_id, user=user, server=server, as_user=as_user, owner_only=True
     )
-    state = await asyncio.to_thread(_turn_state, agent_id, thread_id, message_id)
+    workspace_dir, legacy = _places(server, agent_id)
+    state = await asyncio.to_thread(_turn_state, workspace_dir, thread_id, message_id, legacy)
     return await asyncio.to_thread(_preview_sync, workspace, state["changes"])
 
 
@@ -274,7 +286,8 @@ async def rewind_apply(
     workspace = await require_agent_workspace(
         agent_id, user=user, server=server, as_user=as_user, owner_only=True
     )
-    state = await asyncio.to_thread(_turn_state, agent_id, thread_id, message_id)
+    workspace_dir, legacy = _places(server, agent_id)
+    state = await asyncio.to_thread(_turn_state, workspace_dir, thread_id, message_id, legacy)
     result = await asyncio.to_thread(_rewind_sync, workspace, state["changes"])
     if result.applied:
         # Bookkeeping only: the workspace was already rewound, so a marker
@@ -283,10 +296,10 @@ async def rewind_apply(
         try:
             await asyncio.to_thread(
                 mark_turn_reverted,
-                PathLayout.from_env().root,
-                agent_id,
+                workspace_dir,
                 thread_id,
                 message_id,
+                legacy_root=legacy,
             )
         except Exception:  # noqa: BLE001 - never report a finished rewind as failed
             logger.warning(
