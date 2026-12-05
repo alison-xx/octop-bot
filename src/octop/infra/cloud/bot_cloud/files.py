@@ -570,7 +570,13 @@ def sign_object_url(
     config: FileStoreConfig | None = None,
     client: Any | None = None,
 ) -> str:
-    """Generate a presigned GET URL directly against an existing raw object (zero copy)."""
+    """Generate a presigned GET URL directly against an existing raw object (zero copy).
+
+    ``content_type`` is accepted for callers but not sent: Alibaba Cloud OSS answers a
+    ``response-content-type`` override with 400 "Can not override response header on
+    content-type", and uploads already store the right ``Content-Type``.
+    """
+    del content_type
     store = config or require_config()
     s3 = client or _signing_client(store)
     params: dict[str, Any] = {"Bucket": store.bucket, "Key": key}
@@ -579,8 +585,6 @@ def sign_object_url(
         params["ResponseContentDisposition"] = f"attachment; filename*=UTF-8''{quote(name)}"
     else:
         params["ResponseContentDisposition"] = "inline"
-    if content_type:
-        params["ResponseContentType"] = content_type.split(";", 1)[0].strip()
     url: str = s3.generate_presigned_url("get_object", Params=params, ExpiresIn=ttl)
     return url
 

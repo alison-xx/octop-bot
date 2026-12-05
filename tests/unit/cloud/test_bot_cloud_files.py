@@ -217,3 +217,26 @@ def test_raw_key_mapping_and_same_bucket_copy() -> None:
             "size": 0,
         }
     ]
+
+
+def test_signed_urls_never_override_the_content_type() -> None:
+    """Alibaba Cloud OSS rejects ``response-content-type`` with 400 (issue #234)."""
+    config = files.FileStoreConfig.from_env(ENV)
+    seen: list[dict] = []
+
+    class Signer:
+        def generate_presigned_url(self, op: str, Params: dict, ExpiresIn: int) -> str:  # noqa: N803
+            seen.append(Params)
+            return "https://signed/x"
+
+    for disposition in ("inline", "attachment"):
+        files.sign_object_url(
+            "octop-bot/attachments/2/agents/a/inbound/1_image.png",
+            disposition=disposition,  # type: ignore[arg-type]
+            filename="image.png",
+            content_type="image/png",
+            config=config,
+            client=Signer(),
+        )
+    assert [p["ResponseContentDisposition"][:6] for p in seen] == ["inline", "attach"]
+    assert all("ResponseContentType" not in p for p in seen)
