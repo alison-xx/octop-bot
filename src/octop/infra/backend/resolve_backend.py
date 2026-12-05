@@ -2,6 +2,8 @@
 
 ``tos`` is not a harness builtin. It is replaced with a :class:`TOSBackend`
 instance before ``resolve_backend`` runs, including inside composite routes.
+A cloud Bot's ``s3`` spec (``bot_cloud.files.harness_spec``) likewise becomes a
+``RawRoutedS3Backend`` that also sees its raw media and attachment objects.
 Missing OpenSandbox filesystem helpers are installed on the class first so
 bootstrap, delete, and rename work on the pinned harness.
 """
@@ -14,6 +16,7 @@ from typing import Any
 from octop.infra.backend.docker_spec import omit_docker_volumes
 from octop.infra.backend.opensandbox_mkdir import install_opensandbox_fs
 from octop.infra.backend.tos_backend import tos_backend_from_spec
+from octop.infra.cloud.bot_cloud.files import RAW_ROUTES_KEY
 
 
 def materialize_octop_specs(spec: Any) -> Any:
@@ -23,6 +26,10 @@ def materialize_octop_specs(spec: Any) -> Any:
     kind = str(spec.get("type") or "").lower()
     if kind == "tos":
         return tos_backend_from_spec(spec)
+    if kind == "s3" and isinstance(spec.get(RAW_ROUTES_KEY), dict):
+        from octop.infra.cloud.bot_cloud.store import backend_from_spec  # noqa: PLC0415
+
+        return backend_from_spec(spec)
     if kind != "composite":
         return spec
     out = dict(spec)

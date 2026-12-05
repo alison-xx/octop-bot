@@ -126,6 +126,9 @@ def resolve_agent_backend_spec(
             # Cloud computers configured: the Bot works on its own AGS sandbox.
             from octop_harness.backends import resolve_backend  # noqa: PLC0415
 
+            from octop.infra.backend.resolve_backend import (  # noqa: PLC0415
+                materialize_octop_specs,
+            )
             from octop.infra.cloud.bot_cloud.files import (  # noqa: PLC0415
                 FileStoreConfig,
                 harness_spec,
@@ -134,7 +137,9 @@ def resolve_agent_backend_spec(
 
             # The Bot's context stays in the object store; only real work wakes the computer.
             store = (
-                resolve_backend(harness_spec(spec), _scope_host_artifacts=False)
+                resolve_backend(
+                    materialize_octop_specs(harness_spec(spec)), _scope_host_artifacts=False
+                )
                 if FileStoreConfig.from_env() is not None
                 else None
             )
