@@ -5973,6 +5973,10 @@ class AgentManager:
                         )
                     )
                 )
+        # Last, so the request it repeats already carries the tools the middleware above adds.
+        from octop.infra.agents.middleware.announced_step import AnnouncedStepMiddleware
+
+        agent_middleware.append(AnnouncedStepMiddleware())
         # agent_list / ask_agent: PeerAgentMiddleware (team_enabled=True), not config.tools.
 
         acp_section = cfg.get("acp")
