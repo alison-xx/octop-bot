@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import pytest
 from botocore.exceptions import ClientError
@@ -132,7 +134,8 @@ def test_send_file_to_user_on_a_cloud_computer(tmp_path: Path, backend: RawRoute
     tool = build_send_file_to_user_tool(workspace)
     block = tool.invoke({"file_path": "generated/videos/video-1.mp4"})
     assert block["type"] == "video" and block["path"] == "generated/videos/video-1.mp4"
-    assert Path(block["source"]["url"].removeprefix("file://")).read_bytes().endswith(b"mp42")
+    local = Path(url2pathname(urlsplit(block["source"]["url"]).path))
+    assert local.read_bytes().endswith(b"mp42")
     assert [e["path"] for e in computer.ls("/generated/images").entries or []] == [
         "/generated/images/image-1.png"
     ]
