@@ -564,7 +564,11 @@ async def user_series(
         )
         names = _agent_name_map(server) if split == "agent" else {}
         payload["keys"] = [
-            {**key, "label": names.get(key["key"], key["key"])} for key in payload["keys"]
+            {
+                **{k: v for k, v in key.items() if k != "name"},
+                "label": names.get(key["key"]) or key.get("name") or key["key"],
+            }
+            for key in payload["keys"]
         ]
         payload["window"] = window
         return payload

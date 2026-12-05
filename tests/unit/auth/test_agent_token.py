@@ -75,6 +75,13 @@ async def srv(tmp_path: Path):
         ("PUT", "/api/admin/app-config/raw", False),
         ("PUT", "/api/settings/captcha", False),
         ("PUT", "/api/settings/webauthn", False),
+        # Octop Bot: tokens and the whole Bot client API stay with the person.
+        ("POST", "/api/api-tokens", False),
+        ("GET", "/api/octop-bot/wallet", False),
+        ("POST", "/api/octop-bot/cloud/move/start", False),
+        ("GET", "/api/octop-bot/computers", False),
+        ("GET", "/api/octop-bot/friends", False),
+        ("POST", "/api/me/push-devices", False),
     ],
 )
 def test_agent_request_boundary(method: str, path: str, allowed: bool) -> None:

@@ -72,11 +72,16 @@ function BotLinks({ children }: { children: ReactNode }) {
             : full;
         const target = botCapabilityLink(local, activeAgentId);
         if (target === local) return go(to, state, opts);
+        const [targetPath, targetQuery] = target.split("?", 2);
         go(
           {
             ...path,
-            pathname: prefix + target,
-            search: target.startsWith(BOT_SETTINGS) ? path.search : "",
+            pathname: prefix + targetPath,
+            search: targetQuery
+              ? "?" + targetQuery
+              : target.startsWith(BOT_SETTINGS)
+              ? path.search
+              : "",
           },
           target.startsWith(BOT_SETTINGS)
             ? { ...(state as object), from: here }

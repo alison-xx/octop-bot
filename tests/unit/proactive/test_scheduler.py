@@ -800,3 +800,32 @@ def test_timing_defers_when_agent_has_pending_hitl(
     decision = scheduler._timing_decision(agent_id, config_repo.get(agent_id), "UTC", now)
     assert decision.send is False
     assert decision.retry_at == now + timedelta(minutes=15)
+
+
+def test_latest_human_activity_sql_is_safe_for_psycopg() -> None:
+    """psycopg rejects a bare ``%`` (e.g. ``LIKE 'cron:%'``) once ``?`` becomes ``%s``."""
+    import re
+    from contextlib import contextmanager
+
+    from octop.infra.db.pool import qmark_to_pyformat
+    from octop.infra.db.repos.thread_messages import ThreadMessageRepo
+
+    seen: list[str] = []
+
+    class _Conn:
+        def execute(self, sql: str, params: object) -> _Conn:
+            seen.append(qmark_to_pyformat(sql))
+            return self
+
+        def fetchone(self) -> None:
+            return None
+
+    class _Db:
+        dialect = "postgresql"
+
+        @contextmanager
+        def connect(self):  # type: ignore[no-untyped-def]
+            yield _Conn()
+
+    assert ThreadMessageRepo(_Db()).latest_human_activity("a1") is None  # type: ignore[arg-type]
+    assert seen and not re.search(r"%(?![s%])", seen[0])

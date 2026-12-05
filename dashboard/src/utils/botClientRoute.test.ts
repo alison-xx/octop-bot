@@ -62,6 +62,15 @@ describe("standalone Bot navigation", () => {
       "/octop-bot/settings/knowledge/knowledge",
     );
   });
+  it("keeps the memory page's sub-pages on the settings tab (#234 sweep)", () => {
+    expect(botCapabilityLink("/personalization/memory/library", null)).toBe(
+      "/octop-bot/settings/knowledge/memory?memory=library",
+    );
+    expect(
+      botCapabilityLink("/personalization/memory/settings/global", null),
+    ).toBe("/octop-bot/settings/knowledge/memory?memory=global");
+  });
+
   it("returns to the designated thread once after authentication", () => {
     vi.stubGlobal("octopDesktop", { botOnly: true });
     rememberBotLoginPath("/chat/chief/previous");

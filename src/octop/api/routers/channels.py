@@ -1200,6 +1200,8 @@ async def whatsapp_bridge_qrcode_generate(
 ) -> dict[str, Any]:
     """Fetch or start a login QR code from a self-hosted WAHA or Evolution API bridge."""
     _require_agent_access(agent_id, user=user, as_user=as_user, server=server)
+    if is_cloud_tenant(user):
+        await check_public_endpoints({"bridge_url": body.bridge_url})
     from octop_gateway.channels.whatsapp import fetch_whatsapp_bridge_qr  # noqa: PLC0415
 
     try:
@@ -1226,6 +1228,8 @@ async def whatsapp_bridge_qrcode_poll(
 ) -> dict[str, Any]:
     """Poll the connection status of a self-hosted WAHA or Evolution API WhatsApp session."""
     _require_agent_access(agent_id, user=user, as_user=as_user, server=server)
+    if is_cloud_tenant(user):
+        await check_public_endpoints({"bridge_url": body.bridge_url})
     from octop_gateway.channels.whatsapp import check_whatsapp_bridge_status  # noqa: PLC0415
 
     try:

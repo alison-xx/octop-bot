@@ -1828,9 +1828,10 @@ async def auth_browser_login_start(
     user: Any = Depends(current_user),
 ) -> dict[str, Any]:
     """Start a browser or device-code login session for supported connectors."""
-    del user
     if kind not in WPS_BROWSER_LOGIN_KINDS:
         raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{kind} does not use browser login")
+    if is_cloud_tenant(user):
+        await check_public_endpoints({"base_url": body.base_url})
     try:
         return await start_wps_browser_login(kind, base_url=body.base_url or "")
     except ValueError as exc:
@@ -1849,9 +1850,10 @@ async def auth_browser_login_poll(
     user: Any = Depends(current_user),
 ) -> dict[str, Any]:
     """Poll whether a started browser or device-code login session has completed."""
-    del user
     if kind not in WPS_BROWSER_LOGIN_KINDS:
         raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{kind} does not use browser login")
+    if is_cloud_tenant(user):
+        await check_public_endpoints({"base_url": body.base_url})
     try:
         return await poll_wps_browser_login(
             kind,

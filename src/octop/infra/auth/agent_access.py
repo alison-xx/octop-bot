@@ -26,13 +26,12 @@ _DENIED_PREFIXES = (
     "/api/admin/security",
     "/api/admin/tls",
     "/api/terminal",
-    # Octop Bot: personal API tokens, money, and the Lynxce / cloud sign-in.
+    # Octop Bot: personal API tokens, and the whole Bot client API (money, the Lynxce
+    # and cloud sign-in, cloud moves, computers, devices, friends). Agents act there
+    # through their own tools (Chief tools, group tools), not as the signed-in person.
     "/api/api-tokens",
-    "/api/octop-bot/wallet",
-    "/api/octop-bot/account",
-    "/api/octop-bot/cloud/account",
-    "/api/octop-bot/lynxce",
-    "/api/octop-bot/model-keys",
+    "/api/octop-bot/",
+    "/api/me/push-devices",
 )
 # Path segments that change how someone signs in, wherever they appear
 # (``/api/users/{id}/reset-password``, ``/api/users/{id}/mfa``, …).

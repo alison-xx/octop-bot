@@ -22,8 +22,10 @@ export default function MemoryEntry({ agentId, fill, mcpAccess }: Props) {
   const legacyLibrary =
     path === "/personalization/memory" &&
     new URLSearchParams(window.location.search).get("view") === "focus";
+  // The Bot client keeps the sub-page in ``?memory=`` (see botCapabilityLink).
+  const requested = new URLSearchParams(location.search).get("memory");
   const match = (Object.keys(memoryPaths) as MemoryArea[]).find(
-    (key) => memoryPaths[key] === path,
+    (key) => memoryPaths[key] === path || key === requested,
   );
   const area = !canUseMemory
     ? "global"
