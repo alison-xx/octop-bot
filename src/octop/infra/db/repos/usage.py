@@ -863,6 +863,18 @@ class UsageRepo:
             return 0
         return int(row["input_tokens"] or 0)
 
+    def anonymize_user(self, user_id: int) -> int:
+        """Blank the name snapshots on ``user_id``'s rows; ids, tokens and models stay."""
+        with self._db.transaction() as conn:
+            if not self._supports_snapshot_columns(conn):
+                return 0
+            cursor = conn.execute(
+                "UPDATE usage_log SET username = '', agent_name = '' "
+                "WHERE user_id = ? AND (username <> '' OR agent_name <> '')",
+                (user_id,),
+            )
+        return int(cursor.rowcount or 0)
+
     def total_tokens_for_user(self, user_id: int) -> int:
         """Lifetime ``total_tokens`` for one user (all agents and sources)."""
         with self._db.connect() as conn:

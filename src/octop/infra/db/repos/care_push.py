@@ -260,6 +260,17 @@ class CarePushRepo:
             ).fetchall()
         return {r[0] for r in rows}
 
+    def delete_for_agents(self, agent_ids: Sequence[str]) -> int:
+        """Drop the push records (and their texts) of these agents. Returns rows deleted."""
+        deleted = 0
+        with self._db.transaction() as conn:
+            for agent_id in agent_ids:
+                cursor = conn.execute(
+                    "DELETE FROM care_push_records WHERE agent_id = ?", (agent_id,)
+                )
+                deleted += int(cursor.rowcount or 0)
+        return deleted
+
     def list_messages_for_user(
         self, user_id: int, *, after: int, limit: int = 20
     ) -> list[CareMessage]:

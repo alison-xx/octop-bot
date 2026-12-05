@@ -361,7 +361,10 @@ async def provision(
             and existing.disabled
             and await asyncio.to_thread(users.disabled_reason, existing.id) == DELETION_PENDING
         ):
+            from octop.infra.cloud.bot_cloud import deletion_purge  # noqa: PLC0415
+
             await users.enable(existing.username)
+            await asyncio.to_thread(deletion_purge.clear_deletion, services, existing.id)
         claims: dict[str, Any] = {"name": session.display_name or ""}
         user = await users.resolve_or_create_sso_user(
             provider_id=provider_id, subject=session.account_id, claims=claims
@@ -391,16 +394,22 @@ async def delete_account(services: SharedServices, users: UserManager, user: Use
     Lynxce signs the account out everywhere and erases it after its cooling-off period; the
     local account is disabled (reason :data:`DELETION_PENDING`) and its Lynxce session and
     model key are dropped at once. Signing in again during the cooling-off period re-enables
-    it (see :func:`provision`). Returns the cooling-off days.
+    it (see :func:`provision`). Otherwise the account's data here is purged once the cooling-off
+    period is over (:mod:`.deletion_purge`). Returns the cooling-off days.
     """
+    from octop.infra.cloud.bot_cloud import deletion_purge  # noqa: PLC0415
+
     data = await lynxce_cloud.tenant_call(
         services, user.id, "POST", "/api/user/account/deletion-request", {"confirm": "注销账号"}
     )
+    days = data.get("coolingDays") if isinstance(data, dict) else None
+    if not isinstance(days, int) or isinstance(days, bool) or days < 0:
+        days = deletion_purge.DEFAULT_COOLING_DAYS
     await users.disable(user.username, reason=DELETION_PENDING)
+    await asyncio.to_thread(deletion_purge.record_deletion, services, user.id, user.username, days)
     await asyncio.to_thread(forget_model_key, services, user.id)
     await lynxce_cloud.forget_account_grants(services, user.id)
-    days = data.get("coolingDays") if isinstance(data, dict) else None
-    return days if isinstance(days, int) else 7
+    return days
 
 
 def cloud_model_id() -> str:

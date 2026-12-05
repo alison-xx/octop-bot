@@ -35,6 +35,15 @@ class SettingsRepo:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM settings WHERE key = ?", (key,))
 
+    def delete_with_prefix(self, prefix: str) -> int:
+        """Delete every key starting with ``prefix`` (taken literally). Returns how many."""
+        escaped = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        with self._db.transaction() as conn:
+            cursor = conn.execute(
+                "DELETE FROM settings WHERE key LIKE ? ESCAPE '!'", (escaped + "%",)
+            )
+        return int(cursor.rowcount or 0)
+
     def replace_if_current(self, key: str, expected: str, value: str) -> bool:
         with self._db.transaction() as conn:
             return bool(
