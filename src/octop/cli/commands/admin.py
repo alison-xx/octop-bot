@@ -55,6 +55,20 @@ def audit(actor: str | None, action: str | None, limit: int) -> None:
     Console(file=sys.stdout).print(table)
 
 
+@admin.command("deletions")
+def deletions() -> None:
+    """Count Octop Bot cloud account deletions (read-only; no names).
+
+    ``wait`` / ``due`` / ``held`` / ``cancelled``: requests with a purge marker.
+    ``unmarked_historical``: requested before purge markers existed; never purged automatically.
+    """
+    from octop.cli.support.db import open_cli_services
+    from octop.infra.cloud.bot_cloud.deletion_purge import deletion_overview
+
+    with open_cli_services() as services:
+        click.echo(_json.dumps(deletion_overview(services), indent=2))
+
+
 @admin.group("providers")
 def admin_providers() -> None:
     """Global (admin) providers."""

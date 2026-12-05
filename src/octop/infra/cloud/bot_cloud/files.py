@@ -446,6 +446,82 @@ def delete_raw_object(
             logger.warning("delete_raw_object failed for %s: %s", key, exc)
 
 
+USER_ROOTS = ("users", "media", "attachments", "downloads")
+
+
+def user_prefixes(config: FileStoreConfig, user_id: int) -> list[str]:
+    """Every prefix that holds only ``user_id``'s objects (the layout in the module docstring)."""
+    return [f"{config.prefix}{root}/{int(user_id)}/" for root in USER_ROOTS]
+
+
+def delete_prefix(
+    prefix: str,
+    *,
+    config: FileStoreConfig | None = None,
+    client: Any | None = None,
+) -> int:
+    """Delete every object under ``prefix``, recursively; returns how many were deleted.
+
+    Errors propagate, so a caller can retry: a second run finds only what is left.
+    """
+    store = config or require_config()
+    norm = prefix.lstrip("/")
+    if not norm.endswith("/"):
+        norm += "/"
+    if norm in {"/", store.prefix}:
+        raise ValueError("refusing to delete the whole store")
+    s3 = client or _client(store)
+    deleted = 0
+    token: str | None = None
+    while True:
+        kwargs: dict[str, Any] = {"Bucket": store.bucket, "Prefix": norm, "MaxKeys": 1000}
+        if token:
+            kwargs["ContinuationToken"] = token
+        resp = s3.list_objects_v2(**kwargs)
+        for obj in resp.get("Contents") or ():
+            key = str(obj.get("Key") or "")
+            if key.startswith(norm):
+                s3.delete_object(Bucket=store.bucket, Key=key)
+                deleted += 1
+        token = resp.get("NextContinuationToken") if resp.get("IsTruncated") else None
+        if not token:
+            return deleted
+
+
+def copy_prefix(
+    source: str,
+    target: str,
+    *,
+    config: FileStoreConfig | None = None,
+    client: Any | None = None,
+) -> int:
+    """Server-side copy of every object under ``source`` to the same path under ``target``
+    (metadata kept); returns how many. Overwrites, so a retry is safe; errors propagate."""
+    store = config or require_config()
+    src = source.lstrip("/").rstrip("/") + "/"
+    dst = target.lstrip("/").rstrip("/") + "/"
+    s3 = client or _client(store)
+    copied = 0
+    token: str | None = None
+    while True:
+        kwargs: dict[str, Any] = {"Bucket": store.bucket, "Prefix": src, "MaxKeys": 1000}
+        if token:
+            kwargs["ContinuationToken"] = token
+        resp = s3.list_objects_v2(**kwargs)
+        for obj in resp.get("Contents") or ():
+            key = str(obj.get("Key") or "")
+            if key.startswith(src) and not key.endswith("/"):
+                s3.copy_object(
+                    Bucket=store.bucket,
+                    CopySource={"Bucket": store.bucket, "Key": key},
+                    Key=dst + key[len(src) :],
+                )
+                copied += 1
+        token = resp.get("NextContinuationToken") if resp.get("IsTruncated") else None
+        if not token:
+            return copied
+
+
 def list_raw_prefix(
     prefix: str,
     *,

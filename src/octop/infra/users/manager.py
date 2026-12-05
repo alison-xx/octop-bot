@@ -41,7 +41,8 @@ from octop.infra.utils.locale import normalize_locale
 
 logger = logging.getLogger(__name__)
 _USERNAME_ALLOWED = re.compile(r"[^a-zA-Z0-9_.-]")
-_DISABLED_REASON_KEY = "users.disabled_reason.{}"
+DISABLED_REASON_PREFIX = "users.disabled_reason."
+_DISABLED_REASON_KEY = DISABLED_REASON_PREFIX + "{}"
 _MAX_USERNAME_LENGTH = 64
 
 

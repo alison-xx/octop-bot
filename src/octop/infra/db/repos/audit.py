@@ -106,6 +106,17 @@ class AuditRepo:
             rows = conn.execute(sql, params).fetchall()
         return map_rows(rows, AuditRow)
 
+    def rename_party(self, name: str, replacement: str) -> int:
+        """Replace ``name`` where it is the actor or the target. Returns rows changed."""
+        with self._db.transaction() as conn:
+            changed = conn.execute(
+                "UPDATE audit_log SET actor = ? WHERE actor = ?", (replacement, name)
+            ).rowcount
+            changed += conn.execute(
+                "UPDATE audit_log SET target = ? WHERE target = ?", (replacement, name)
+            ).rowcount
+        return int(changed or 0)
+
     def delete_before(self, cutoff_ts: int) -> int:
         """Delete audit rows older than ``cutoff_ts``. Returns deleted count."""
         with self._db.transaction() as conn:

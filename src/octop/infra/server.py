@@ -750,6 +750,12 @@ class OctopServer:
             self._room_recovery = asyncio.create_task(
                 recover_room_turns(self.services, self.app_runtime)
             )
+            if bot_cloud_enabled():
+                from octop.infra.cloud.bot_cloud.deletion_purge import (  # noqa: PLC0415
+                    install_purge_job,
+                )
+
+                install_purge_job(cron_mgr, lambda: self.services, lambda: self.app_runtime)
         from octop.infra.knowledge.gate import (  # noqa: PLC0415
             warn_if_local_embedding_deps_missing,
         )
