@@ -234,6 +234,21 @@ def raw_key_for_agent_path(
     return None
 
 
+RAW_ROUTES_KEY = "octop_raw_routes"
+
+
+def raw_routes(config: FileStoreConfig, user_id: int, agent_id: str) -> dict[str, str]:
+    """Workspace folders kept as raw objects → their raw key prefix (see ``raw_key_for_agent_path``)."""
+    media = agent_media_prefix(config, user_id, agent_id)
+    attachments = agent_attachments_prefix(config, user_id, agent_id)
+    return {
+        "/generated/images/": f"{media}images/",
+        "/generated/videos/": f"{media}videos/",
+        "/inbound/": f"{attachments}inbound/",
+        "/outbound/": f"{attachments}outbound/",
+    }
+
+
 def group_prefix(config: FileStoreConfig, user_id: int, group_id: str) -> str:
     _validate_entity_id(group_id, "group id")
     return f"{config.prefix}attachments/{int(user_id)}/groups/{group_id}/"
@@ -260,6 +275,9 @@ def harness_spec(spec: Mapping[str, Any], config: FileStoreConfig | None = None)
         "secret_access_key": store.secret_access_key,
         "prefix": agent_prefix(store, user_id, agent_id),
         "addressing_style": store.addressing,
+        # Read by ``store.RawRoutedS3Backend``: generated media and chat attachments live
+        # outside the workspace prefix (see the module docstring).
+        RAW_ROUTES_KEY: raw_routes(store, user_id, agent_id),
     }
     endpoint = store.server_endpoint_url
     if endpoint:
