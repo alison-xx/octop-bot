@@ -35,7 +35,11 @@ def _owner(services: Any, user_id: int, group_id: str) -> int:
 
 def room_root(services: Any, user_id: int, group_id: str) -> Path:
     """The group's shared files, kept under its owner for every member."""
-    owner = _owner(services, user_id, group_id)
+    return owner_room_dir(services, _owner(services, user_id, group_id), group_id)
+
+
+def owner_room_dir(services: Any, owner: int, group_id: str) -> Path:
+    """Where ``owner`` keeps the local files of their group ``group_id``."""
     allowed = effective_workspace_root_dir(
         services.user_policy_repo.get(owner, POLICY_WORKSPACE_ROOT_DIR)
     )

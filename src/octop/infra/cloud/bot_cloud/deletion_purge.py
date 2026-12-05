@@ -17,12 +17,16 @@ The hourly job (:func:`install_purge_job`) purges each due account (:func:`purge
 
 - removed: the user with their Bots, workspaces, memory, checkpoints, threads, messages, cron
   jobs, channels, connectors, sessions, push devices, notifications, API tokens, avatars and
-  every other row that cascades from ``users``; the Bot groups they own (with their timelines);
+  every other row that cascades from ``users``; Bot groups they own where nobody else is left;
   their care push records; their per-user and per-Bot settings and secrets; and every object
   under their object-store prefixes (``users/``, ``media/``, ``attachments/``, ``downloads/``).
-- left: groups other people own. The tenant leaves them, their Bots with them; what they said
-  there stays, as part of the other members' history, and so do files they shared there (stored
-  under the group owner's prefix).
+- handed over: a group they own that other people are in goes to the earliest-joined of them
+  (:func:`~octop.infra.bot_groups.people.successor`), with its timeline and files. Group files
+  live under the owner (``attachments/<owner>/groups/<group_id>/`` and the local room folder),
+  so they are copied to the new owner first, the owner changes, and only then are the old
+  copies deleted with the rest of the tenant's prefix.
+- left: groups other people own (including those just handed over). The tenant leaves them,
+  their Bots with them; what they said there stays, as part of the other members' history.
 - anonymized: ``usage_log`` rows keep ids, models, tokens and times for reconciliation, but
   lose the username and Bot name snapshots; ``audit_log`` rows keep their action and time, with
   the username replaced by ``deleted-user:<id>``. Wallet and credits live at Lynxce.
@@ -35,6 +39,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
@@ -257,6 +262,7 @@ class PurgeResult:
     user_id: int
     agents: int = 0
     groups_owned: int = 0
+    groups_handed_over: int = 0
     groups_left: int = 0
     objects: int = 0
     usage_rows: int = 0
@@ -273,11 +279,73 @@ def _user_of(row: Any) -> User:
     )
 
 
-def _leave_and_drop_groups(services: SharedServices, user: User, result: PurgeResult) -> None:
-    """Leave other people's groups (my Bots leave with me); delete the groups I own."""
-    from octop.infra.bot_groups.people import remove_person  # noqa: PLC0415
+def _copy_room(
+    services: SharedServices,
+    group_id: str,
+    owner: int,
+    heir: int,
+    store: cloud_files.FileStoreConfig | None,
+    client: Any | None,
+) -> None:
+    """Copy a group's files to where ``heir`` keeps them; the originals stay until handed over."""
+    from octop.infra.bot_groups.workspace import owner_room_dir  # noqa: PLC0415
+
+    if store is not None:
+        cloud_files.copy_prefix(
+            cloud_files.group_prefix(store, owner, group_id),
+            cloud_files.group_prefix(store, heir, group_id),
+            config=store,
+            client=client,
+        )
+    local = owner_room_dir(services, owner, group_id)
+    if local.is_dir():
+        shutil.copytree(local, owner_room_dir(services, heir, group_id), dirs_exist_ok=True)
+
+
+def _drop_room(
+    services: SharedServices,
+    group_id: str,
+    owner: int,
+    store: cloud_files.FileStoreConfig | None,
+    client: Any | None,
+) -> None:
+    from octop.infra.bot_groups.workspace import owner_room_dir  # noqa: PLC0415
+
+    if store is not None:
+        cloud_files.delete_prefix(
+            cloud_files.group_prefix(store, owner, group_id), config=store, client=client
+        )
+    shutil.rmtree(owner_room_dir(services, owner, group_id), ignore_errors=True)
+
+
+def _leave_and_drop_groups(
+    services: SharedServices,
+    user: User,
+    result: PurgeResult,
+    store: cloud_files.FileStoreConfig | None = None,
+    client: Any | None = None,
+) -> None:
+    """Hand my groups over to the people still in them, or delete them when nobody is; then
+    leave other people's groups (my Bots leave with me)."""
+    from octop.infra.bot_groups.people import (  # noqa: PLC0415
+        hand_over,
+        remove_person,
+        successor,
+    )
 
     repo = services.repos.bot_group_repo
+    for row in repo.list_by_owner(user.id):
+        group_id = row["group_id"]
+        heir = successor(services, row, user.id)
+        if heir is None:
+            repo.delete(group_id, user.id)
+            _drop_room(services, group_id, user.id, store, client)
+            result.groups_owned += 1
+            continue
+        _copy_room(services, group_id, user.id, heir, store, client)
+        if hand_over(services, row, heir):
+            result.groups_handed_over += 1
+        _drop_room(services, group_id, user.id, store, client)
     for row in repo.list_visible(user.id):
         if int(row["user_id"]) == user.id:
             continue
@@ -285,9 +353,6 @@ def _leave_and_drop_groups(services: SharedServices, user: User, result: PurgeRe
             if person["user_id"] == user.id and person["state"] in {"active", "pending"}:
                 remove_person(services, user, row, person["lynxce_id"])
                 result.groups_left += 1
-    for row in repo.list_by_owner(user.id):
-        repo.delete(row["group_id"], user.id)
-        result.groups_owned += 1
 
 
 def _drop_bot_state(services: SharedServices, user_id: int) -> None:
@@ -358,13 +423,16 @@ async def purge_account(
             # From here a sign-in no longer re-enables the account (see accounts.provision).
             await users.disable(row.username, reason=DELETION_PURGING)
         user = _user_of(row)
-        await asyncio.to_thread(_leave_and_drop_groups, services, user, result)
+        await asyncio.to_thread(_leave_and_drop_groups, services, user, result, store, client)
         await asyncio.to_thread(_drop_bot_state, services, uid)
         result.agents = len(
             await asyncio.to_thread(services.agent_repo.list_by_user, uid, include_shadows=True)
         )
         await users.remove(row.username, agent_manager=agent_manager)
     await asyncio.to_thread(_drop_user_keys, services, uid)
+    await asyncio.to_thread(
+        shutil.rmtree, services.paths.root / "bot-groups" / str(uid), ignore_errors=True
+    )
     result.objects = await asyncio.to_thread(_drop_objects, uid, store, client)
     result.usage_rows = await asyncio.to_thread(services.repos.usage_repo.anonymize_user, uid)
     if username:
@@ -453,11 +521,13 @@ def install_purge_job(
             return
         for done in summary.purged:
             logger.info(
-                "purged deleted account %s: %s Bots, %s owned groups, %s groups left, "
+                "purged deleted account %s: %s Bots, %s owned groups deleted, %s handed over, "
+                "%s groups left, "
                 "%s stored objects, %s usage rows and %s audit rows anonymized",
                 done.user_id,
                 done.agents,
                 done.groups_owned,
+                done.groups_handed_over,
                 done.groups_left,
                 done.objects,
                 done.usage_rows,

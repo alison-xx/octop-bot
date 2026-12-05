@@ -342,6 +342,41 @@ async def add_people(
     return pending
 
 
+def successor(services: SharedServices, row: dict[str, Any], leaving: int) -> int | None:
+    """Who takes over ``leaving``'s group: the earliest-joined person still in it.
+
+    Only people with an enabled account here (no pending invitations, no Bots, not
+    ``leaving``). ``None`` when nobody is left.
+    """
+    owner = int(row["user_id"])
+    for person in sorted(active_people(services, row), key=lambda p: (p["joined_at"], p["id"])):
+        uid = int(person["user_id"])
+        if uid in {leaving, owner}:
+            continue
+        account = services.user_repo.get(uid)
+        if account is not None and not account.disabled:
+            return uid
+    return None
+
+
+def hand_over(services: SharedServices, row: dict[str, Any], to_user: int) -> bool:
+    """Make ``to_user`` the owner. The former owner's Bots leave; if one was the administrator,
+    the group goes to mentions only, as when the administrator is removed. The former owner
+    stays a member until they leave (see :func:`remove_person`)."""
+    owner = int(row["user_id"])
+    keep = [
+        agent_id
+        for agent_id in json.loads(row["member_ids"])
+        if (bot := services.agent_repo.get(agent_id)) is None or bot.user_id != owner
+    ]
+    admin, mode = row["admin_id"], row["reply_mode"]
+    if admin and admin not in keep:
+        admin, mode = "", "mention_only"
+    return services.repos.bot_group_repo.transfer(
+        row["group_id"], owner, to_user, keep, admin, mode
+    )
+
+
 def remove_person(
     services: SharedServices, user: User, row: dict[str, Any], lynxce_id: str
 ) -> None:

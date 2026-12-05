@@ -345,6 +345,32 @@ class BotGroupRepo:
                 "DELETE FROM bot_groups WHERE group_id=? AND user_id=?", (group_id, user_id)
             )
 
+    def transfer(
+        self,
+        group_id: str,
+        from_user: int,
+        to_user: int,
+        member_ids: list[str],
+        admin_id: str,
+        reply_mode: str,
+    ) -> bool:
+        """Give ``from_user``'s group to ``to_user``; False when ``from_user`` no longer owns it.
+
+        The former owner's IM links to the group go with their channels.
+        """
+        with self._db.transaction() as conn:
+            changed = conn.execute(
+                "UPDATE bot_groups SET user_id=?, member_ids=?, admin_id=?, reply_mode=? "
+                "WHERE group_id=? AND user_id=?",
+                (to_user, json.dumps(member_ids), admin_id, reply_mode, group_id, from_user),
+            ).rowcount
+            if changed:
+                conn.execute(
+                    "DELETE FROM settings WHERE (key LIKE ? OR key LIKE ?) AND value = ?",
+                    (f"bot-room-im:{from_user}:%", f"bot-room-im-sent:{from_user}:%", group_id),
+                )
+        return bool(changed)
+
     def im_sessions(self, user_id: int) -> list[dict[str, Any]]:
         """External conversations seen on the user's own channel instances."""
         with self._db.connect() as conn:

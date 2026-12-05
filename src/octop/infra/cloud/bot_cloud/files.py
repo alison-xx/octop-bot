@@ -488,6 +488,40 @@ def delete_prefix(
             return deleted
 
 
+def copy_prefix(
+    source: str,
+    target: str,
+    *,
+    config: FileStoreConfig | None = None,
+    client: Any | None = None,
+) -> int:
+    """Server-side copy of every object under ``source`` to the same path under ``target``
+    (metadata kept); returns how many. Overwrites, so a retry is safe; errors propagate."""
+    store = config or require_config()
+    src = source.lstrip("/").rstrip("/") + "/"
+    dst = target.lstrip("/").rstrip("/") + "/"
+    s3 = client or _client(store)
+    copied = 0
+    token: str | None = None
+    while True:
+        kwargs: dict[str, Any] = {"Bucket": store.bucket, "Prefix": src, "MaxKeys": 1000}
+        if token:
+            kwargs["ContinuationToken"] = token
+        resp = s3.list_objects_v2(**kwargs)
+        for obj in resp.get("Contents") or ():
+            key = str(obj.get("Key") or "")
+            if key.startswith(src) and not key.endswith("/"):
+                s3.copy_object(
+                    Bucket=store.bucket,
+                    CopySource={"Bucket": store.bucket, "Key": key},
+                    Key=dst + key[len(src) :],
+                )
+                copied += 1
+        token = resp.get("NextContinuationToken") if resp.get("IsTruncated") else None
+        if not token:
+            return copied
+
+
 def list_raw_prefix(
     prefix: str,
     *,
