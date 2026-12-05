@@ -8873,6 +8873,7 @@
     "tabEnabled": "Enabled connectors",
     "tabCustom": "Custom connectors",
     "addCustom": "Add custom connector",
+    "customEmpty": "No custom connectors yet",
     "category": {
       "office": "Office",
       "knowledge": "Notes & knowledge",

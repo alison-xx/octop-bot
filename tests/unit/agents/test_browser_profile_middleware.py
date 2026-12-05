@@ -169,3 +169,33 @@ async def test_screenshot_path_is_left_alone_without_a_host_workspace(monkeypatc
     await browser_profile.BrowserProfileMiddleware("A").awrap_tool_call(request, handler)
 
     assert "path" not in handler.await_args.args[0].tool_call["args"]
+
+
+@pytest.mark.asyncio
+async def test_batch_screenshot_moves_into_the_agents_workspace(monkeypatch, tmp_path) -> None:
+    """``batch`` saves its closing capture in octop-browser's own folder; adopt it."""
+    from langchain_core.messages import ToolMessage
+
+    default_dir = tmp_path / "browser-state" / "screenshots"
+    default_dir.mkdir(parents=True)
+    shot = default_dir / "batch-1.jpg"
+    shot.write_bytes(b"jpeg")
+    agent_dir = tmp_path / "agent" / "outbound" / "screenshots"
+    monkeypatch.setattr(browser_profile, "_default_screenshots_dir", lambda: default_dir)
+    monkeypatch.setattr(browser_profile, "get_config", lambda: {"configurable": {"user": "42"}})
+    reply = ToolMessage(content=f'{{"screenshot": {{"path": "{shot}"}}}}', tool_call_id="t1")
+    handler = AsyncMock(return_value=reply)
+    middleware = browser_profile.BrowserProfileMiddleware("A", agent_dir)
+
+    out = await middleware.awrap_tool_call(
+        _request("browser_use", {"action": "batch", "steps": []}), handler
+    )
+    assert (agent_dir / "batch-1.jpg").read_bytes() == b"jpeg"
+    assert str(agent_dir / "batch-1.jpg") in out.content
+    assert str(shot) not in out.content
+    # Other actions are left as they are.
+    handler.return_value = reply
+    same = await middleware.awrap_tool_call(
+        _request("browser_use", {"action": "navigate", "url": "https://x.test"}), handler
+    )
+    assert same is reply

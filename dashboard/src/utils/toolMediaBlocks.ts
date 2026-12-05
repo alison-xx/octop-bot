@@ -940,6 +940,8 @@ export function collectToolMediaFromToolData(
   videos: ToolMediaItem[];
   files: ToolFileItem[];
 } {
+  // Media blocks a tool returned always count; guessing image paths from plain text
+  // (``ls`` / ``execute`` listings name old files) stays with the delivery tools.
   const allowPlainTextInference = isMediaPushTool(toolData?.name);
   const fromOutput = collectToolMediaFromOutput(toolData?.output, agentId, {
     inferPlainTextImage: allowPlainTextInference,

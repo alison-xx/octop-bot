@@ -392,6 +392,35 @@ def test_unbound_turn_keeps_its_own_execute_tool() -> None:
         assert mw._prepare_tools(req) is req
 
 
+@pytest.mark.parametrize("env", ["OCTOP_BOT_CLOUD", "OCTOP_BOT_WEB"])
+def test_octop_bot_hides_execute_unless_the_turn_turns_it_on(
+    env: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Octop Bot keeps the pre-1.0.3b9 default: no shell on an ordinary turn."""
+    mw = TeamFileTargetMiddleware(agent_id="a", lookup=lambda _agent_id: None)
+
+    class _Req:
+        tools = [SimpleNamespace(name="execute"), SimpleNamespace(name="read_file")]
+
+        def override(self, **kwargs: Any) -> Any:
+            return SimpleNamespace(**kwargs)
+
+    def names(configurable: dict[str, Any]) -> list[str]:
+        with patch(
+            "octop.infra.agents.middleware.team_file_target.get_config",
+            return_value={"configurable": configurable},
+        ):
+            out = mw._prepare_tools(_Req())
+        return [t.name for t in (out.tools if hasattr(out, "tools") else _Req.tools)]
+
+    monkeypatch.delenv("OCTOP_BOT_CLOUD", raising=False)
+    monkeypatch.delenv("OCTOP_BOT_WEB", raising=False)
+    assert names({}) == ["execute", "read_file"]  # Octop: upstream default
+    monkeypatch.setenv(env, "1")
+    assert names({}) == ["read_file"]
+    assert names({EXECUTE_KEY: "1"}) == ["execute", "read_file"]
+
+
 def test_execute_is_hidden_and_file_tools_name_the_host_directory() -> None:
     mw = _middleware(_Disk("member"), SimpleNamespace(backend=object(), workspace=object()))
 

@@ -96,6 +96,7 @@ export default function BotTurnView({
           tools: full.tools.filter((m) => !isMediaTool(m.toolData?.name)),
         },
         speakerId,
+        { anyTool: true },
       ),
     [full, speakerId],
   );

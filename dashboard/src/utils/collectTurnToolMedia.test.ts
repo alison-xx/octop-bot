@@ -122,4 +122,29 @@ describe("collectTurnToolMedia", () => {
       "acp.png",
     ]);
   });
+
+  it("shows media blocks from any tool in the Bot client, but no guessed paths", () => {
+    const shot = makeToolMessage({
+      id: "t-browser",
+      name: "browser_use",
+      output: JSON.stringify([
+        { type: "text", text: "done" },
+        {
+          type: "image",
+          path: "outbound/shot.png",
+          source: { type: "url", url: "outbound/shot.png" },
+        },
+      ]),
+    });
+    const listing = makeToolMessage({
+      id: "t-ls",
+      name: "ls",
+      output: "/Users/alice/.octop/agents/A1/inbound/1795000000_old.png",
+    });
+    const split = makeSplit([shot, listing]);
+    expect(collectTurnToolMedia(split, "A1").images).toHaveLength(0);
+    const bot = collectTurnToolMedia(split, "A1", { anyTool: true });
+    expect(bot.images).toHaveLength(1);
+    expect(bot.images[0].url).toContain("shot.png");
+  });
 });
