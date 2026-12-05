@@ -22,8 +22,10 @@ vi.mock("../../../api/modules/octopBot", () => ({
   },
 }));
 vi.mock("react-i18next", () => {
-  const t = (key: string, data?: Record<string, unknown>) =>
-    data && "count" in data ? `${key}:${data.count}` : key;
+  const t = (key: string, data?: Record<string, unknown> | string) =>
+    data && typeof data === "object" && "count" in data
+      ? `${key}:${data.count}`
+      : key;
   return { useTranslation: () => ({ t, i18n: { language: "en" } }) };
 });
 vi.mock("../../Agent/Connectors", () => ({
@@ -35,8 +37,14 @@ vi.mock("../../Agent/Connectors", () => ({
     entry: { name: string } | null;
   }) => (open ? <p>configure {entry?.name}</p> : null),
 }));
-vi.mock("../../Agent/Connectors/CustomMcpTab", () => ({
-  CustomMcpTab: () => <p>custom servers</p>,
+vi.mock("../../Agent/Connectors/CustomMcpDrawer", () => ({
+  CustomMcpDrawer: ({
+    open,
+    serverName,
+  }: {
+    open: boolean;
+    serverName: string | null;
+  }) => (open ? <p>edit custom {serverName ?? "new"}</p> : null),
 }));
 vi.mock("../BotCharacter", () => ({ BotCharacter: () => null }));
 
@@ -140,5 +148,31 @@ describe("settings connectors", () => {
     expect(api.patchInstance).toHaveBeenLastCalledWith("i1", {
       read_only: true,
     });
+  });
+
+  it("adds and edits custom MCP servers in upstream's drawer", async () => {
+    api.listInstances.mockResolvedValue([
+      {
+        instance_id: "c1",
+        kind: "custom-mcp",
+        mcp_server_name: "my-tools",
+        display_name: "My tools",
+        status: "active",
+        off_for_agents: [],
+        read_only: false,
+        can_manage: true,
+      },
+    ]);
+    render(<SettingsConnectors />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /botSettings.connectors.custom/,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /connectors.addCustom/ }),
+    );
+    expect(await screen.findByText("edit custom new")).toBeInTheDocument();
+    expect(await screen.findByText("My tools")).toBeInTheDocument();
   });
 });

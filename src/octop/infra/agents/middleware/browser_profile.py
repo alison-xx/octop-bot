@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
+import shutil
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -32,6 +35,49 @@ _NOT_ENABLED = (
 
 
 _SCREENSHOT_ACTIONS = frozenset({"screenshot", "snapshot"})
+_IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg")
+
+
+def _default_screenshots_dir() -> Path | None:
+    try:
+        from octop_browser.settings import OctopSettings  # noqa: PLC0415
+
+        return Path(OctopSettings().screenshots_dir).expanduser().resolve()
+    except Exception:  # noqa: BLE001 - library layout changed: nothing to move
+        return None
+
+
+def _adopt_default_screenshots(
+    result: ToolMessage | Command[Any], screenshots_dir: Path
+) -> ToolMessage | Command[Any]:
+    """Move screenshots ``batch`` saved in octop-browser's default folder to the agent's.
+
+    ``batch`` takes no screenshot path, so its closing capture lands beside browser
+    logins and the reply's image card would 404. Copy each such file into this agent's
+    ``outbound/screenshots`` and point the result at the copy.
+    """
+    if not isinstance(result, ToolMessage) or not isinstance(result.content, str):
+        return result
+    default_dir = _default_screenshots_dir()
+    if default_dir is None:
+        return result
+    content = result.content
+    pattern = re.compile(re.escape(str(default_dir)) + r"[/\\][^\s\"'\]\)]+")
+    for match in set(pattern.findall(content)):
+        source = Path(match)
+        if source.suffix.lower() not in _IMAGE_SUFFIXES or not source.is_file():
+            continue
+        target = screenshots_dir / source.name
+        try:
+            screenshots_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        except OSError:
+            logger.warning("browser_use: could not adopt batch screenshot %s", source.name)
+            continue
+        content = content.replace(match, str(target))
+    if content == result.content:
+        return result
+    return result.model_copy(update={"content": content})
 
 
 def _screenshot_path(requested: object, screenshots_dir: Path) -> str:
@@ -106,7 +152,7 @@ class BrowserProfileMiddleware(AgentMiddleware[Any, Any]):
         bound = _bind_browser_profile(request, self.agent_id, self.screenshots_dir)
         if isinstance(bound, ToolMessage):
             return bound
-        return handler(bound)
+        return self._adopt(bound, handler(bound))
 
     async def awrap_tool_call(
         self,
@@ -116,7 +162,26 @@ class BrowserProfileMiddleware(AgentMiddleware[Any, Any]):
         bound = _bind_browser_profile(request, self.agent_id, self.screenshots_dir)
         if isinstance(bound, ToolMessage):
             return bound
-        return await handler(bound)
+        result = await handler(bound)
+        if self._is_batch(bound) and self.screenshots_dir is not None:
+            return await asyncio.to_thread(_adopt_default_screenshots, result, self.screenshots_dir)
+        return result
+
+    @staticmethod
+    def _is_batch(request: ToolCallRequest) -> bool:
+        call = request.tool_call
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        return (
+            str(call.get("name") or "") == _BROWSER_TOOL
+            and str(args.get("action") or "").strip().lower() == "batch"
+        )
+
+    def _adopt(
+        self, request: ToolCallRequest, result: ToolMessage | Command[Any]
+    ) -> ToolMessage | Command[Any]:
+        if self._is_batch(request) and self.screenshots_dir is not None:
+            return _adopt_default_screenshots(result, self.screenshots_dir)
+        return result
 
 
 __all__ = ["BrowserProfileMiddleware"]

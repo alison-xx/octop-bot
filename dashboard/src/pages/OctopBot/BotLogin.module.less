@@ -5,6 +5,10 @@
   padding: 18px;
   background: var(--fn-bg-layout);
 }
+/* --fn-bg-layout turned white with the 1.0.3b9 base; keep the light sign-in page grey. */
+:global(html:not([data-theme="dark"])) .page {
+  background: #f5f6f8;
+}
 .modal {
   max-width: calc(100vw - 28px);
   padding-bottom: 0;

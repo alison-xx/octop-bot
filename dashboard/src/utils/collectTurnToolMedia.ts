@@ -13,17 +13,27 @@ export type TurnToolMedia = {
   files: ToolFileItem[];
 };
 
+/**
+ * Media the tools of one turn produced, for the reply area.
+ *
+ * Octop shows only allow-listed delivery tools there (the rest stay in their tool
+ * cards). ``anyTool`` is for the Bot client, which hides tool cards: media blocks any
+ * tool returned (browser screenshots, MCP images, images read back) land in the reply.
+ * Image paths guessed from plain text still come only from delivery tools.
+ */
 export function collectTurnToolMedia(
   split: AssistantTurnSplit,
   agentId?: string | null,
+  options: { anyTool?: boolean } = {},
 ): TurnToolMedia {
   const images: ToolMediaItem[] = [];
   const videos: ToolMediaItem[] = [];
   const files: ToolFileItem[] = [];
+  const anyTool = options.anyTool === true;
 
   for (const msg of split?.tools ?? []) {
     const owner = msg.speakerAgentId?.trim() || agentId;
-    const delivers = toolDeliversMedia(msg.toolData);
+    const delivers = anyTool || toolDeliversMedia(msg.toolData);
     if (!delivers && (!msg.attachments || msg.attachments.length === 0)) {
       continue;
     }

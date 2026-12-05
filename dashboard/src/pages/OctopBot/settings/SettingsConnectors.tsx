@@ -20,7 +20,10 @@ import { octopBotApi, type WorkspaceBot } from "../../../api/modules/octopBot";
 import { message } from "@/utils/antdMessage";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { ConnectorConfigDrawer } from "../../Agent/Connectors";
-import { CustomMcpTab } from "../../Agent/Connectors/CustomMcpTab";
+import { ConnectorInstanceCard } from "../../Agent/Connectors/ConnectorInstanceCard";
+import { CustomMcpDrawer } from "../../Agent/Connectors/CustomMcpDrawer";
+import { notifyConnectorsChanged } from "../../Agent/Connectors/customMcpUtils";
+import { OctopCardGrid } from "../../../components/OctopCard";
 import { ConnectorLogo } from "../../Agent/Connectors/connectorDefs";
 import { connectorCategoryOptions } from "../../Agent/Connectors/connectorCategories";
 import { useConnectorInstances } from "../../Agent/Connectors/useConnectors";
@@ -255,6 +258,11 @@ export default function SettingsConnectors() {
   } | null>(null);
   const [managing, setManaging] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
+  // Upstream's custom MCP editor: sharing lives in its form.
+  const [customDrawer, setCustomDrawer] = useState<{
+    serverName: string | null;
+    avatarUrl: string | null;
+  } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -316,6 +324,11 @@ export default function SettingsConnectors() {
       onManage={() => setManaging(entry.kind)}
     />
   );
+  const customInstances = byKind.get("custom-mcp") ?? [];
+  const afterCustomSaved = async () => {
+    await refresh();
+    notifyConnectorsChanged();
+  };
   const managedEntry = catalog.find((e) => e.kind === managing) ?? null;
   const managedInstances = managing ? byKind.get(managing) ?? [] : [];
 
@@ -332,7 +345,47 @@ export default function SettingsConnectors() {
         >
           {t("botSettings.connectors.backToCatalog")}
         </Button>
-        <CustomMcpTab />
+        <div className={styles.connectorToolbar}>
+          <Button
+            type="primary"
+            icon={<Plus size={15} />}
+            onClick={() =>
+              setCustomDrawer({ serverName: null, avatarUrl: null })
+            }
+          >
+            {t("connectors.addCustom")}
+          </Button>
+        </div>
+        {customInstances.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={t("connectors.customEmpty")}
+          />
+        ) : (
+          <OctopCardGrid>
+            {customInstances.map((instance) => (
+              <ConnectorInstanceCard
+                key={instance.instance_id}
+                instance={instance}
+                catalogEntry={undefined}
+                onEdit={(item) =>
+                  setCustomDrawer({
+                    serverName: item.mcp_server_name,
+                    avatarUrl: item.avatar_url ?? null,
+                  })
+                }
+                onChanged={afterCustomSaved}
+              />
+            ))}
+          </OctopCardGrid>
+        )}
+        <CustomMcpDrawer
+          open={customDrawer !== null}
+          serverName={customDrawer?.serverName ?? null}
+          avatarUrl={customDrawer?.avatarUrl ?? null}
+          onClose={() => setCustomDrawer(null)}
+          onSaved={afterCustomSaved}
+        />
       </div>
     );
 

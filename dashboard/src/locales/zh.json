@@ -8873,6 +8873,7 @@
     "tabEnabled": "已启用连接器",
     "tabCustom": "自定义连接器",
     "addCustom": "添加自定义连接器",
+    "customEmpty": "还没有自定义连接器",
     "category": {
       "office": "办公协作",
       "knowledge": "笔记与知识",

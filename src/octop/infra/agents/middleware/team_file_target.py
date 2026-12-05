@@ -70,6 +70,17 @@ def _tool_name(tool: BaseTool | dict[str, Any]) -> str:
     return str(getattr(tool, "name", "") or "")
 
 
+def _bot_product() -> bool:
+    """Octop Bot editions: the desktop Bot app, the Bot web/NAS build, the Bot cloud."""
+    from octop.infra.desktop import (  # noqa: PLC0415
+        bot_cloud_enabled,
+        bot_desktop_enabled,
+        bot_web_enabled,
+    )
+
+    return bot_cloud_enabled() or bot_desktop_enabled() or bot_web_enabled()
+
+
 def _base(name: str) -> str:
     return name.rsplit("/", 1)[-1]
 
@@ -178,7 +189,9 @@ class TeamFileTargetMiddleware(AgentMiddleware[Any, Any]):
         has_target = bool(configurable.get(HOST_KEY)) or (
             isinstance(bridge_id, str) and bool(bridge_id.strip())
         )
-        if has_target and not capability_enabled(configurable, "execute"):
+        # Octop Bot keeps the pre-1.0.3b9 rule everywhere: no shell unless the turn
+        # turned it on (on the cloud every execute wakes a billed cloud computer).
+        if (has_target or _bot_product()) and not capability_enabled(configurable, "execute"):
             tools = [tool for tool in tools if _base(_tool_name(tool)) != _EXECUTE]
         directory = configurable.get(DIR_KEY)
         if isinstance(directory, str) and directory.strip():
