@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from octop_gateway.channel import BaseChannel, MessageProcessor
@@ -38,6 +40,9 @@ logger = logging.getLogger(__name__)
 
 WS_CHANNEL_ID = "octop-dashboard"
 
+# (user_id, agent_id, thread_id, reply text, waiting for the user's answer)
+UnwatchedReply = Callable[[int, str, str, bool], Coroutine[Any, Any, None]]
+
 
 class WebSocketChannel(BaseChannel):
     """Routes chat turns through GlobalProcessor.iter_turn_chunks → WebSocket hub."""
@@ -51,10 +56,14 @@ class WebSocketChannel(BaseChannel):
         hub: WebSocketHub,
         steer: SteerCoordinator | None = None,
         channel_id: str = WS_CHANNEL_ID,
+        on_unwatched_reply: UnwatchedReply | None = None,
     ) -> None:
         super().__init__(processor, channel_id=channel_id, debounce_seconds=0.0)
         self._hub = hub
         self._steer = steer or SteerCoordinator()
+        # Told when a turn ends after every socket on its thread left (the phone went away mid-reply).
+        self._on_unwatched_reply = on_unwatched_reply
+        self._notifying: set[asyncio.Task[None]] = set()
 
     def _default_constraints(self) -> ChannelConstraints:
         return ChannelConstraints(
@@ -172,6 +181,7 @@ class WebSocketChannel(BaseChannel):
         self._hub.mark_turn_active(thread_id)
         failed = False
         stream = None
+        reply_text = ""
         try:
             await self._hub.push_to_thread(
                 thread_id,
@@ -232,6 +242,8 @@ class WebSocketChannel(BaseChannel):
                             "websocket push failed thread=%s (turn continues)",
                             thread_id,
                         )
+                    if chunk_type == "token":
+                        reply_text += str(chunk.get("content") or "")
                     if chunk_type == "error":
                         failed = True
                         break
@@ -363,6 +375,33 @@ class WebSocketChannel(BaseChannel):
                 )
             except Exception:
                 logger.exception("websocket failed to deliver turn.ended thread=%s", thread_id)
+            self._notify_if_unwatched(
+                starter,
+                str(message.tenant_id or ""),
+                thread_id,
+                reply_text,
+                failed=failed,
+                waiting=hitl_parked,
+            )
+
+    def _notify_if_unwatched(
+        self,
+        user_id: int,
+        agent_id: str,
+        thread_id: str,
+        text: str,
+        *,
+        failed: bool,
+        waiting: bool,
+    ) -> None:
+        notify = self._on_unwatched_reply
+        if notify is None or failed or user_id <= 0 or not agent_id:
+            return
+        if self._hub.has_subscribers(thread_id) or not (text.strip() or waiting):
+            return
+        task = asyncio.create_task(notify(user_id, agent_id, thread_id, waiting))
+        self._notifying.add(task)
+        task.add_done_callback(self._notifying.discard)
 
     async def _send_text(self, subject: ChannelSubject, text: str) -> None:
         if not text:

@@ -252,3 +252,103 @@ extension ChatBackend {
 
     func openPause(in conversation: ConversationSummary) -> HitlPause? { nil }
 }
+
+/// The owner's directory sections and pins (`sections` / `pinned` of `/api/octop-bot/workspace`), the same
+/// layout the web app's sidebar shows. Entries are keyed `bot:<id>` and `group:<id>`.
+struct DirectoryLayout: Equatable {
+    struct Section: Equatable {
+        var name: String
+        var items: [String]
+        var collapsed = false
+        /// blue, orange, green, purple or pink.
+        var color: String?
+    }
+
+    var sections: [Section] = []
+    var pinned: [String] = []
+    var revision = 0
+
+    init(sections: [Section] = [], pinned: [String] = [], revision: Int = 0) {
+        self.sections = sections
+        self.pinned = pinned
+        self.revision = revision
+    }
+
+    init(workspace: [String: Any]) {
+        sections = (workspace["sections"] as? [[String: Any]] ?? []).compactMap { row in
+            guard let name = row["name"] as? String else { return nil }
+            return Section(
+                name: name, items: row["items"] as? [String] ?? [],
+                collapsed: row["collapsed"] as? Bool ?? false, color: row["color"] as? String
+            )
+        }
+        pinned = workspace["pinned"] as? [String] ?? []
+        revision = workspace["revision"] as? Int ?? 0
+    }
+
+    /// Body for `PUT /api/octop-bot/layout`.
+    var body: [String: Any] {
+        [
+            "revision": revision,
+            "pinned": pinned,
+            "sections": sections.map { section -> [String: Any] in
+                var row: [String: Any] = ["name": section.name, "items": section.items, "collapsed": section.collapsed]
+                if let color = section.color { row["color"] = color }
+                return row
+            },
+        ]
+    }
+
+    /// One Bot or group in the drawer.
+    enum Entry: Identifiable, Hashable {
+        case bot(BotProfile)
+        case group(GroupSummary)
+
+        var id: String {
+            switch self {
+            case .bot(let bot): "bot:" + bot.id
+            case .group(let group): "group:" + group.id
+            }
+        }
+    }
+
+    /// A drawer heading and what sits under it.
+    struct Block: Identifiable, Equatable {
+        enum Kind { case pinned, groups, section, bots }
+        var kind: Kind
+        /// The section's own name; empty for the fixed blocks.
+        var name = ""
+        var color: String?
+        var collapsed = false
+        var entries: [Entry]
+
+        var id: String { kind == .section ? "section:" + name : "\(kind)" }
+    }
+
+    /// The web sidebar's order: pinned, groups, each section, then Bots in no section. `bots` excludes Chief and
+    /// is already in the drawer's order; pinned entries lead every block. Blocks with nothing to show are
+    /// left out. While `searching`, sections stay open so every match is visible.
+    func blocks(bots: [BotProfile], groups: [GroupSummary], searching: Bool = false) -> [Block] {
+        let pins = Set(pinned)
+        let assigned = Set(sections.flatMap(\.items))
+        func pinnedFirst(_ entries: [Entry]) -> [Entry] {
+            entries.filter { pins.contains($0.id) } + entries.filter { !pins.contains($0.id) }
+        }
+        let loose = groups.map(Entry.group) + bots.map(Entry.bot)
+        var blocks = [
+            Block(kind: .pinned, entries: loose.filter { pins.contains($0.id) && !assigned.contains($0.id) }),
+            Block(kind: .groups, entries: groups.map(Entry.group).filter { !pins.contains($0.id) && !assigned.contains($0.id) }),
+        ]
+        for section in sections {
+            let members = Set(section.items)
+            // Group chats first, then Bots, each in the drawer's order.
+            let entries = loose.filter { members.contains($0.id) }
+            blocks.append(Block(
+                kind: .section, name: section.name, color: section.color,
+                collapsed: section.collapsed && !searching, entries: pinnedFirst(entries)
+            ))
+        }
+        blocks.append(Block(kind: .bots, entries: bots.map(Entry.bot).filter { !pins.contains($0.id) && !assigned.contains($0.id) }))
+        return blocks.filter { !$0.entries.isEmpty }
+    }
+}

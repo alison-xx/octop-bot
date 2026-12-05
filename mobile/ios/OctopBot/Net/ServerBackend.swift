@@ -352,7 +352,17 @@ final class ServerBackend: ChatBackend {
         let rows = workspace["bots"] as? [[String: Any]] ?? []
         directory = rows.compactMap(Self.bot)
         groupRows = workspace["groups"] as? [[String: Any]] ?? []
+        layout = DirectoryLayout(workspace: workspace)
         return directory
+    }
+
+    /// The sections and pins from the last `bots()`, shared with the web sidebar.
+    private(set) var layout = DirectoryLayout()
+
+    /// Saves sections and pins; returns the new revision (HTTP 409 when another device changed them first).
+    func saveLayout(_ layout: DirectoryLayout) async throws -> Int {
+        let saved = try await json(.put, "/api/octop-bot/layout", json: layout.body) as? [String: Any]
+        return saved?["revision"] as? Int ?? layout.revision
     }
 
     static func bot(_ row: [String: Any]) -> BotProfile? {

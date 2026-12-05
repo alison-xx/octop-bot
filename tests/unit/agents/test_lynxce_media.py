@@ -353,6 +353,19 @@ def test_tencent_line_answers_directly_unless_reasoning_is_explicit(
     assert key not in kind(1, "conn", "other").request(request)["configurable"]
 
 
+@pytest.mark.parametrize("cloud", [True, False], ids=["cloud", "desktop"])
+def test_deepseek_line_turns_on_lynxce_web_search(cloud: bool) -> None:
+    from octop.infra.agents.providers.lynxce import AccountModel, CloudAccountModel
+    from octop.infra.agents.providers.lynxce_search import CONFIG_KEY
+
+    kind = CloudAccountModel if cloud else AccountModel
+    for model_id in ("tencent/deepseek-v4.1-flash-1017", "tencent/auto"):
+        assert kind(1, "conn", model_id).request({})["configurable"][CONFIG_KEY] is True
+    # Other models keep Octop's own search tools.
+    for model_id in ("tencent/glm-5.3", "openai/gpt-5.4"):
+        assert CONFIG_KEY not in kind(1, "conn", model_id).request({})["configurable"]
+
+
 def test_final_media_receipt_preserves_followups_and_compound_tasks() -> None:
     from langchain_core.messages import HumanMessage, ToolMessage
 

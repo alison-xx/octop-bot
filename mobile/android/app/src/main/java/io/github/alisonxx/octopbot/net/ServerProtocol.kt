@@ -4,6 +4,7 @@ import io.github.alisonxx.octopbot.device.DeviceCatalog
 import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.model.ChatMessage
 import io.github.alisonxx.octopbot.model.ConversationSummary
+import io.github.alisonxx.octopbot.model.DirectoryLayout
 import io.github.alisonxx.octopbot.model.FileAttachment
 import io.github.alisonxx.octopbot.model.FileCards
 import io.github.alisonxx.octopbot.model.GroupActivity
@@ -192,6 +193,39 @@ object ServerProtocol {
             .mapNotNull(::bot)
             .sortedByDescending { it.isChief }
         return bots to groups(obj["groups"] ?: JsonNull)
+    }
+
+    /** The workspace's `sections`, `pinned` and `revision`: the web sidebar's layout. */
+    fun layout(body: JsonElement): DirectoryLayout {
+        val obj = body.asObject() ?: return DirectoryLayout()
+        return DirectoryLayout(
+            sections = obj.arr("sections")?.objects().orEmpty().mapNotNull { row ->
+                DirectoryLayout.Section(
+                    name = row.str("name") ?: return@mapNotNull null,
+                    items = row.arr("items")?.mapNotNull { it.asString() }.orEmpty(),
+                    collapsed = row.bool("collapsed") ?: false,
+                    color = row.str("color"),
+                )
+            },
+            pinned = obj.arr("pinned")?.mapNotNull { it.asString() }.orEmpty(),
+            revision = obj.long("revision") ?: 0,
+        )
+    }
+
+    /** Body for `PUT /api/octop-bot/layout`. */
+    fun layoutBody(layout: DirectoryLayout): JsonObject = buildJsonObject {
+        put("revision", layout.revision)
+        putJsonArray("pinned") { layout.pinned.forEach { add(JsonPrimitive(it)) } }
+        putJsonArray("sections") {
+            layout.sections.forEach { section ->
+                addJsonObject {
+                    put("name", section.name)
+                    putJsonArray("items") { section.items.forEach { add(JsonPrimitive(it)) } }
+                    put("collapsed", section.collapsed)
+                    section.color?.let { put("color", it) }
+                }
+            }
+        }
     }
 
     fun groups(body: JsonElement): List<GroupSummary> = body.asArray()?.objects().orEmpty().mapNotNull { row ->

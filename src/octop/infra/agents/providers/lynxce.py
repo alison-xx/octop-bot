@@ -44,6 +44,9 @@ def lynxce_chat_models(catalog: object) -> list[dict[str, str]]:
     return list(models.values())
 
 
+GATEWAY_WEB_SEARCH_MODELS = frozenset({"tencent/deepseek-v4.1-flash-1017", "tencent/auto"})
+
+
 def lynxce_headers(bot_id: str | None = None) -> dict[str, str]:
     """Headers on every Lynxce model or media request made for a Bot."""
     return {**LYNXCE_APP_HEADERS, **({BOT_ID_HEADER: bot_id} if bot_id else {})}
@@ -127,6 +130,12 @@ class AccountModel:
             routed["configurable"].setdefault(
                 "octop_reasoning_overrides", {"extra_body": {"thinking": {"type": "disabled"}}}
             )
+        # On this line the model searches through the web_search tool (a short request with
+        # Tencent's web search on) instead of Octop's other search tools.
+        if self.model_id in GATEWAY_WEB_SEARCH_MODELS:
+            from octop.infra.agents.providers.lynxce_search import CONFIG_KEY  # noqa: PLC0415
+
+            routed["configurable"][CONFIG_KEY] = True
         return routed
 
 

@@ -30,7 +30,8 @@ _WEB_SEARCH_TOOLS: frozenset[str] = frozenset(
         "searchfree_search",
     }
 )
-_MEDIA_TOOLS: frozenset[str] = frozenset({"generate_image", "generate_video"})
+WEB_SEARCH_TOOLS = _WEB_SEARCH_TOOLS
+_MEDIA_TOOLS: frozenset[str] = frozenset({"generate_image", "generate_video", "generate_3d"})
 _MEMORY_TOOLS: frozenset[str] = frozenset({"memory_search", "memory_get", "memory_save"})
 _MOBILE_TOOLS: frozenset[str] = frozenset(
     {
@@ -103,6 +104,7 @@ BUILTIN_TOOL_CATALOG: tuple[BuiltinToolEntry, ...] = (
     BuiltinToolEntry("searchfree_search", "web"),
     BuiltinToolEntry("generate_image", "media"),
     BuiltinToolEntry("generate_video", "media"),
+    BuiltinToolEntry("generate_3d", "media"),
     BuiltinToolEntry("memory_search", "memory"),
     BuiltinToolEntry("memory_get", "memory"),
     BuiltinToolEntry("memory_save", "memory"),
@@ -115,6 +117,7 @@ BUILTIN_TOOL_CATALOG: tuple[BuiltinToolEntry, ...] = (
     BuiltinToolEntry("cronjob_delete", "cron"),
     BuiltinToolEntry("cronjob_run_now", "cron"),
     BuiltinToolEntry("search_knowledge", "knowledge"),
+    BuiltinToolEntry("octop_api", "misc"),
     BuiltinToolEntry("mobile_screenshot", "mobile"),
     BuiltinToolEntry("mobile_tap", "mobile"),
     BuiltinToolEntry("mobile_swipe", "mobile"),
@@ -257,6 +260,7 @@ def builtin_tool_available(
 
 
 __all__ = [
+    "WEB_SEARCH_TOOLS",
     "BUILTIN_TOOL_CATALOG",
     "MANAGED_AGENT_TOOLS",
     "MANAGED_BUILTIN_TOOLS",

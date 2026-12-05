@@ -302,17 +302,27 @@ export function LowCreditsBanner() {
   const { recharge, opening } = useRecharge();
   const key = dismissKey(credits);
   const low = isLowCredits(credits);
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    if (!key) return;
+  // The key dismissed on this page (also covers private mode, where storage throws).
+  const [dismissedKey, setDismissedKey] = useState("");
+  // Read the stored dismissal while rendering so a dismissed banner never flashes.
+  let stored = false;
+  if (key && low) {
     try {
-      if (!low) localStorage.removeItem(key);
-      setDismissed(low && localStorage.getItem(key) === "1");
+      stored = localStorage.getItem(key) === "1";
     } catch {
-      setDismissed(false);
+      stored = false;
     }
+  }
+  useEffect(() => {
+    if (!key || low) return;
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* Private mode: nothing stored. */
+    }
+    setDismissedKey("");
   }, [key, low]);
-  if (!low || dismissed || !credits.wallet) return null;
+  if (!low || stored || dismissedKey === key || !credits.wallet) return null;
   return (
     <div className={styles.banner} role="status">
       <Coins size={15} aria-hidden />
@@ -342,7 +352,7 @@ export function LowCreditsBanner() {
           } catch {
             /* Private mode: hide for this page only. */
           }
-          setDismissed(true);
+          setDismissedKey(key);
         }}
       />
     </div>

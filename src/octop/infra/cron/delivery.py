@@ -18,11 +18,13 @@ from octop.infra.cloud.computers.handoff import (
     BackgroundComputerTurn,
     background_computer_turn,
 )
+from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.script_run import ScriptRunError, run_cron_script
 from octop.infra.cron.session_target import pinned_thread_id
 from octop.infra.cron.task_type import CronTaskType, normalize_cron_task_type
 from octop.infra.db.repos.threads import ThreadRow
 from octop.infra.desktop import bot_cloud_enabled
+from octop.infra.errors import OctopError
 from octop.infra.gateway.hitl.coordinator import HitlChannelCoordinator, HitlStreamContext
 from octop.infra.gateway.hitl.format import (
     needs_owner_decision,
@@ -271,6 +273,14 @@ class CronDeliveryService:
             user_id=session.user_id,
             channel_type=session.channel_type,
         )
+        try:
+            assert_cron_script_allowed(
+                self._repos,
+                agent_id=command.agent_id,
+                user_id=command.user_id,
+            )
+        except OctopError as exc:
+            raise RuntimeError(exc.localized_message(locale)) from exc
         workspace = self._agent_manager.workspace_for_agent(command.agent_id)
         if workspace is None:
             raise RuntimeError(tr("cron.script.unreadable", locale, path=command.script_path or ""))
@@ -325,6 +335,8 @@ class CronDeliveryService:
         command: CronDeliveryCommand,
     ) -> str:
         runtime = command.script_lang or exc.detail or ""
+        if exc.code == "backend_unsupported":
+            return tr("cron.script.backend_unsupported", locale)
         if exc.code == "interpreter_missing":
             return tr("cron.script.interpreter_missing", locale, runtime=runtime)
         if exc.code == "timeout":
@@ -391,6 +403,13 @@ class CronDeliveryService:
             self._project_best_effort(session.thread_id, tracker.inputs)
             self._remember_thread_title(session, command)
         if usage.usage is not None:
+            agent_row = self._repos.agent_repo.get(command.agent_id)
+            user_row = self._repos.user_repo.get(session.user_id)
+            agent = self._agent_manager.get_agent(command.agent_id)
+            cfg = getattr(agent, "config", None) if agent is not None else None
+            resolved_ref = command.model or (
+                getattr(cfg, "default_model", None) if cfg is not None else None
+            )
             record_turn_usage(
                 self._repos.usage_repo,
                 agent_id=command.agent_id,
@@ -398,6 +417,9 @@ class CronDeliveryService:
                 thread_id=session.thread_id,
                 usage=usage.usage,
                 source="cron",
+                model_ref=str(resolved_ref) if resolved_ref else None,
+                agent_name=str(getattr(agent_row, "name", "") or ""),
+                username=str(getattr(user_row, "username", "") or ""),
             )
         await self._gateway.push_session_text(
             session,
@@ -479,7 +501,7 @@ class CronDeliveryService:
             )
         if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:
             # The card itself is already in the conversation; a notification points at it.
-            await self._notify_best_effort(session, command.agent_id, text)
+            await self._notify_best_effort(session, command.agent_id, text, waiting=True)
         else:
             try:
                 await self._gateway.push_session_text(
@@ -652,11 +674,26 @@ class CronDeliveryService:
                 exc_info=True,
             )
 
+    async def notify_failure(self, user_id: int, agent_id: str) -> None:
+        """Tell the owner's phones a scheduled task did not finish; the Bot's tasks show the error."""
+        try:
+            await push_service().notify(
+                self._repos,
+                user_id,
+                Notification(kind="cron_failed", agent_id=agent_id, thread_id=""),
+            )
+        except Exception:
+            logger.warning(
+                "failed to notify phones of cron failure agent=%s", agent_id, exc_info=True
+            )
+
     async def _notify_best_effort(
         self,
         session: SessionRow,
         agent_id: str,
         text: str,
+        *,
+        waiting: bool = False,
     ) -> None:
         if session.channel_type != ThreadRegistry.CHANNEL_DASHBOARD:
             return
@@ -669,17 +706,14 @@ class CronDeliveryService:
                 exc_info=True,
             )
         try:
-            row = self._agent_manager.get_row(agent_id)
-            name = str(getattr(row, "name", "") or "").strip() or agent_id
             await push_service().notify(
                 self._repos,
                 session.user_id,
                 Notification(
                     kind="cron",
-                    title=name,
-                    body=text,
                     agent_id=agent_id,
                     thread_id=session.thread_id,
+                    waiting=waiting,
                 ),
             )
         except Exception:

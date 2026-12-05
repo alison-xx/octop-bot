@@ -8,37 +8,45 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
+from octop.i18n import tr
 from octop.infra.auth import lynxce_cloud
 from octop.infra.db.repos.push_devices import PushDevice
 from octop.infra.db.services import RepoBundle, SharedServices
 from octop.infra.push.senders import ApnsSender, PushMessage, PushSender, UmengSender
+from octop.infra.utils.locale import Locale, resolve_user_locale
 
 logger = logging.getLogger(__name__)
 
-BODY_CHARS = 160
 PLATFORMS = ("ios", "android")
 
 
 @dataclass(frozen=True)
 class Notification:
-    kind: str  # "cron" | "cron_waiting"
-    title: str
-    body: str
+    kind: Literal["cron", "cron_failed", "reply"]
     agent_id: str
     thread_id: str
+    waiting: bool = False
 
 
-def preview(text: str) -> str:
-    """The first non-empty line, without Markdown emphasis, cut to fit a banner."""
-    for line in text.splitlines():
-        line = re.sub(r"[*_`#>]+", "", line).strip()
-        if line:
-            return line if len(line) <= BODY_CHARS else line[: BODY_CHARS - 1] + "…"
-    return ""
+def notification_copy(
+    kind: str, locale: Locale, *, waiting: bool | None = False
+) -> tuple[str, str]:
+    """Build phone notification copy without conversation text or user-defined names."""
+    if waiting is None and kind in ("reply", "cron"):
+        event = "activity_ready"
+    elif kind == "reply":
+        event = "reply_waiting" if waiting else "reply_ready"
+    elif kind == "cron":
+        event = "cron_waiting" if waiting else "cron_ready"
+    elif kind == "cron_failed":
+        event = "cron_failed"
+    else:
+        event = "activity_ready"
+    return tr("octop_bot.push.title", locale), tr(f"octop_bot.push.{event}", locale)
 
 
 class PushService:
@@ -61,20 +69,21 @@ class PushService:
         return self._sender(device) is not None
 
     async def notify(self, repos: RepoBundle, user_id: int, note: Notification) -> None:
-        body = preview(note.body)
-        if not body:
-            return
+        locale = await asyncio.to_thread(
+            resolve_user_locale, user_repo=repos.user_repo, user_id=user_id
+        )
+        title, body = notification_copy(note.kind, locale, waiting=note.waiting)
         data = {"kind": note.kind, "agent_id": note.agent_id, "thread_id": note.thread_id}
         notification_id = await asyncio.to_thread(
             repos.user_notification_repo.add,
             user_id,
             kind=note.kind,
-            title=note.title,
+            title=title,
             body=body,
-            data=data,
+            data={**data, "waiting": "true" if note.waiting else "false"},
         )
         message = PushMessage(
-            title=note.title,
+            title=title,
             body=body,
             data={**data, "notification_id": str(notification_id)},
             thread=f"{note.agent_id}:{note.thread_id}",

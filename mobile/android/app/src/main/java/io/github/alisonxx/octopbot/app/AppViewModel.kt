@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.device.DeviceConnectors
 import io.github.alisonxx.octopbot.model.BotProfile
+import io.github.alisonxx.octopbot.model.DirectoryLayout
 import io.github.alisonxx.octopbot.model.shouldPollBots
 import io.github.alisonxx.octopbot.model.FileAttachment
 import io.github.alisonxx.octopbot.model.FileCards
@@ -30,6 +31,7 @@ import io.github.alisonxx.octopbot.net.ServerModelKeys
 import io.github.alisonxx.octopbot.net.LynxceBackend
 import io.github.alisonxx.octopbot.net.LynxceProtocol
 import io.github.alisonxx.octopbot.net.ServerBackend
+import io.github.alisonxx.octopbot.notify.ReplyHaptics
 import io.github.alisonxx.octopbot.notify.UmengPush
 import io.github.alisonxx.octopbot.net.ServerProtocol
 import androidx.appcompat.app.AppCompatDelegate
@@ -97,6 +99,7 @@ data class UsageState(
 /** App-wide state for the single activity: the signed-in backend, the Bot directory and every Bot's chat. */
 class AppViewModel(application: Application) : AndroidViewModel(application), ChatHost {
     private val app = application as OctopApplication
+    private val replyHaptics = ReplyHaptics(application)
     private val store = app.store
     private val resources get() = AppLocale.resources(app)
 
@@ -113,6 +116,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
     private val _groupActivity = MutableStateFlow<Map<String, GroupActivity>>(emptyMap())
     /** Server mode: each group's unread, @me and latest message (empty on servers without activity). */
     val groupActivity: StateFlow<Map<String, GroupActivity>> = _groupActivity
+    private val _layout = MutableStateFlow(DirectoryLayout())
+    /** Server mode: the drawer's sections and pins, as on the web. */
+    val layout: StateFlow<DirectoryLayout> = _layout
+    private var layoutSave: Job? = null
     /** Lynxce friends and friend chats (server mode, when the account has a Lynxce session). */
     val friends = FriendsStore(viewModelScope)
     private val _replying = MutableStateFlow<Set<String>>(emptySet())
@@ -374,6 +381,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _bots.value = cached?.bots.orEmpty()
         _groups.value = cached?.groups.orEmpty()
         _groupActivity.value = emptyMap()
+        _layout.value = DirectoryLayout()
         _lastBotId.value = store.lastBot()
         _session.value = SessionState.Ready(backend)
         if (backend is ServerBackend) viewModelScope.launch { app.healthSync.appActive(backend) }
@@ -468,6 +476,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
                 val groups = if (backend is ServerBackend) backend.groups() else emptyList()
                 _bots.value = bots
                 _groups.value = groups
+                _layout.value = (backend as? ServerBackend)?.layout ?: DirectoryLayout()
                 _directoryError.value = null
                 store.setDirectory(DirectoryCache(bots, groups))
                 if (backend is ServerBackend) refreshGroupActivity(backend)
@@ -728,7 +737,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
     suspend fun openNotification(botId: String, threadId: String?): Boolean {
         val current = (session.value as? SessionState.Ready)?.backend ?: return false
         val bot = _bots.value.firstOrNull { it.id == botId } ?: return false
-        if (threadId != null) {
+        // A failed scheduled task has no thread: the Bot's chat opens as it is.
+        if (!threadId.isNullOrEmpty()) {
             val target = current.conversations(bot).firstOrNull { it.id == threadId } ?: return false
             if ((session.value as? SessionState.Ready)?.backend !== current) return false
             chat(botId).open(target)
@@ -777,6 +787,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             _bots.value = backend.bots()
             id
         }.onFailure(::failed).getOrNull()
+    }
+
+    /** Opens or folds a drawer section here and on the web (the layout is saved on the server). */
+    fun toggleSection(name: String) {
+        val server = (session.value as? SessionState.Ready)?.backend as? ServerBackend ?: return
+        _layout.update { layout ->
+            layout.copy(sections = layout.sections.map { if (it.name == name) it.copy(collapsed = !it.collapsed) else it })
+        }
+        val previous = layoutSave
+        layoutSave = viewModelScope.launch {
+            previous?.join()
+            if ((session.value as? SessionState.Ready)?.backend !== server) return@launch
+            try {
+                val revision = server.saveLayout(_layout.value)
+                _layout.update { it.copy(revision = revision) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Changed elsewhere (409) or offline: show the server's layout again.
+                refreshDirectory()
+            }
+        }
     }
 
     private suspend fun refreshGroupActivity(server: ServerBackend) {
@@ -907,6 +939,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _replying.update { it + botId }
     }
 
+    override fun replyTextStarted(botId: String) {
+        if (chatOnScreen != botId || !app.notifier.isInForeground) return
+        viewModelScope.launch { if (settings.first().haptics) replyHaptics.started() }
+    }
+
+    override fun replyNeedsAnswer(botId: String) {
+        if (!app.notifier.isInForeground) return
+        viewModelScope.launch { if (settings.first().haptics) replyHaptics.arrived(needsAnswer = true) }
+    }
+
     override fun replyEnded(bot: BotProfile, messageId: String, text: String?) {
         _replying.update { it - bot.id }
         // Every finished reply (even a failed one) may have spent credits.
@@ -917,7 +959,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         viewModelScope.launch {
             store.updatePreviews { Previews.replyFinished(it, bot.id, text, System.currentTimeMillis(), onScreen) }
             val settings = settings.first()
-            if (settings.notifications) app.notifier.replyFinished(bot.id, thread, bot.name, text)
+            val foreground = app.notifier.isInForeground
+            // A reply paused on a question already buzzed when it asked.
+            if (foreground && settings.haptics && chats[bot.id]?.state?.value?.hitl == null) replyHaptics.arrived()
+            // Shown unless the user is reading this chat right now (another chat or the background still get it).
+            if (settings.notifications && !(onScreen && foreground)) app.notifier.replyFinished(bot.id, thread, bot.name, text)
             // Voice mode reads its own replies.
             if (settings.readAloud && voiceBotId != bot.id && app.notifier.isInForeground) readAloud(messageId, text)
         }

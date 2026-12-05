@@ -17,14 +17,42 @@ export interface ChartSeries {
 }
 
 export const OTHER = "__other__";
-const TICKS = 5;
+/** At most this many date labels under the bars. */
+const TICKS = 6;
+/** Fewest buckets left after dropping leading empty ones. */
+const MIN_BUCKETS = 7;
+
+/**
+ * Drop the empty buckets before the first use (a new account's first weeks)
+ * so the bars fill the plot, but keep at least ``MIN_BUCKETS`` so one busy
+ * day does not become a single wide block.
+ */
+export function trimLeadingEmpty<T extends { total_tokens: number }>(
+  points: T[],
+): T[] {
+  const first = points.findIndex((p) => p.total_tokens > 0);
+  if (first <= 0) return points;
+  return points.slice(
+    Math.min(first, Math.max(0, points.length - MIN_BUCKETS)),
+  );
+}
+
+/** Evenly spaced label positions counted back from the latest bucket. */
+export function tickIndexes(count: number): number[] {
+  if (count <= MIN_BUCKETS + 1)
+    return Array.from({ length: count }, (_, i) => i);
+  const step = Math.ceil((count - 1) / (TICKS - 1));
+  const out: number[] = [];
+  for (let i = count - 1; i >= 0; i -= step) out.unshift(i);
+  return out;
+}
 
 /**
  * Stacked bars with a y axis, a hover/keyboard tooltip that breaks a bucket
  * down by series, and a rise-in animation whenever the data changes.
  */
 export default function UsageChart({
-  points,
+  points: allPoints,
   series,
   bucket,
 }: {
@@ -36,6 +64,7 @@ export default function UsageChart({
   const language = i18n.language;
   const [active, setActive] = useState<number | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const points = trimLeadingEmpty(allPoints);
 
   const named = new Set(
     series.filter((s) => s.key !== OTHER).map((s) => s.key),
@@ -49,12 +78,6 @@ export default function UsageChart({
       : point.values[key] ?? 0;
 
   const top = niceCeil(Math.max(0, ...points.map((p) => p.total_tokens)));
-  const tickIndexes =
-    points.length <= TICKS
-      ? points.map((_, i) => i)
-      : Array.from({ length: TICKS }, (_, i) =>
-          Math.round((i * (points.length - 1)) / (TICKS - 1)),
-        );
   const at = (index: number) => ((index + 0.5) / points.length) * 100;
 
   const shown = active === null ? null : points[active];
@@ -186,7 +209,7 @@ export default function UsageChart({
         </div>
       </div>
       <div className={styles.chartTicks} aria-hidden="true">
-        {tickIndexes.map((index) => (
+        {tickIndexes(points.length).map((index) => (
           <span
             key={index}
             data-active={active === index || undefined}

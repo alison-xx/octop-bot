@@ -150,6 +150,15 @@
         "other": "do something",
         "click": "click"
       }
+    },
+    "push": {
+      "reply_waiting": "Waiting for your answer.",
+      "title": "Octop Bot",
+      "reply_ready": "Your Bot reply is ready.",
+      "cron_ready": "Scheduled task completed.",
+      "cron_waiting": "A scheduled task is waiting for your input.",
+      "cron_failed": "A scheduled task did not finish. Open the Bot for details.",
+      "activity_ready": "Open Octop Bot to view the update."
     }
   },
   "slash": {
@@ -544,7 +553,8 @@
       "cli_missing": "Ask an administrator to install DingTalk CLI (dws) first.",
       "refresh_failed": "Could not refresh authorization. Authorize again.",
       "logout_failed": "Could not log out. Try again."
-    }
+    },
+    "probe_failed": "Connector probe failed. Check the server logs for details."
   },
   "errors": {
     "BOT_CLOUD_ACCOUNT_REQUIRED": "Sign in to Lynxce Cloud. If you switched accounts, reopen this action.",
@@ -638,6 +648,7 @@
     "PROVIDER_REFERENCED": "Provider is in use and cannot be removed.",
     "PROVIDER_LOCAL_PROTECTED": "Local runtime providers cannot be deleted.",
     "CODEX_OAUTH_START_FAILED": "Could not start ChatGPT sign-in. Check the server connection to auth.openai.com and try again.",
+    "MEMORY_SERVICE_CONFLICT": "Memory service conflict. Check the space binding or token state.",
     "STORAGE_BACKEND_NAME_TAKEN": "Storage backend name is already in use.",
     "RESOURCE_NOT_ALLOWED": "You do not have access to this resource.",
     "STORAGE_BACKEND_REFERENCED": "Storage backend is in use and cannot be removed.",
@@ -727,6 +738,7 @@
     "KNOWLEDGE_NAME_TAKEN": "You already have a knowledge base with this name.",
     "KNOWLEDGE_GRAPH_NOT_READY": "Choose an available chat model for the knowledge graph in knowledge-base settings first.",
     "KNOWLEDGE_NAME_INVALID": "Invalid name.",
+    "KNOWLEDGE_PATH_INVALID": "Invalid path.",
     "KNOWLEDGE_MOVE_INVALID": "A folder cannot be moved into itself or one of its subfolders.",
     "KNOWLEDGE_MOVE_NAME_TAKEN": "The target folder already has an item with this name.",
     "KNOWLEDGE_RERANK_NOT_READY": "The selected rerank model is not available. Choose an enabled provider that offers a rerank model.",
@@ -761,6 +773,7 @@
     "BOT_GROUP_RATE_LIMITED": "You are sending messages too fast in this group. Wait a moment and try again.",
     "BOT_GROUP_PEOPLE_LIMIT": "A group can have up to {limit} people, and each person can bring up to {bots} Bots.",
     "BACKEND_TYPE_NOT_ALLOWED": "This account cannot use backend type {types}.",
+    "CRON_SCRIPT_BACKEND_UNSUPPORTED": "This expert's storage backend cannot run script scheduled tasks. Switch to a local shell or sandbox backend that supports command execution.",
     "CAPTCHA_REQUIRED": "This server requires a captcha token to sign in.",
     "CAPTCHA_FAILED": "Captcha verification failed. Try again.",
     "CONFIG_FILE_CORRUPT": "Cannot update {path}: the file is not valid JSON ({detail}). Fix the syntax and retry — no settings were changed.",
@@ -879,6 +892,7 @@
     "kimi_search": "Kimi web search",
     "yuanbao_search": "Yuanbao web search",
     "searchfree_search": "AI web search",
+    "web_search": "Web search",
     "cronjob_list": "List cron jobs",
     "cronjob_get": "Get cron job",
     "cronjob_create": "Create cron job",
@@ -886,6 +900,7 @@
     "cronjob_delete": "Delete cron job",
     "cronjob_run_now": "Run cron job now",
     "search_knowledge": "Search knowledge base",
+    "octop_api": "Call Octop API",
     "agent_list": "List experts",
     "ask_agent": "Ask expert",
     "call_agent": "Call expert",
@@ -907,6 +922,7 @@
     "cloud_attachment_zip": "Process ZIP attachment",
     "generate_image": "Generate image",
     "generate_video": "Generate video",
+    "generate_3d": "Generate 3D model",
     "bilibili_search_anime": "Search Bilibili anime",
     "search_arxiv": "Search arXiv papers",
     "device_health_summary": "Read health data",
@@ -947,6 +963,7 @@
   "channel": {
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
+    "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
@@ -968,7 +985,10 @@
         "ak": "AK",
         "sk": "SK",
         "agent_id": "Agent ID",
-        "host": "Broker Host"
+        "host": "Broker Host",
+        "access_token": "Access Token",
+        "phone_number_id": "Phone Number ID",
+        "bridge_url": "Bridge URL"
       },
       "discord_invalid_token": "Discord rejected the Bot Token. Reset it on the Bot page and update the configuration.",
       "discord_intents_required": "Enable Message Content Intent on the Discord application Bot page.",
@@ -1013,7 +1033,8 @@
       "timeout": "The script ran longer than {seconds} seconds.",
       "failed": "Script failed (exit {code}): {detail}",
       "unreadable": "Could not read workspace script {path}.",
-      "needs_cloud_computer": "This Bot has no cloud computer yet, so the script cannot run."
+      "needs_cloud_computer": "This Bot has no cloud computer yet, so the script cannot run.",
+      "backend_unsupported": "This expert's backend cannot execute scripts, or its remote sandbox is not running."
     },
     "schedule": {
       "daily": "Daily at {what}",
@@ -1092,7 +1113,8 @@
     "model_call_failed": "The model call failed after several retries. Wait a moment and retry. If it keeps failing, check the model settings or switch models.",
     "model_call_failed_detail": "The model call failed: {detail}",
     "model_retry_prompt": "The model API request failed. Do not pretend the task succeeded.\n\nWhat happened: {guidance}\n\nExplain this to the user in their language and suggest the next step. Do not retry the same failing request unchanged.\n\nTechnical detail: {detail}",
-    "path_outside_root": "The file path is outside this expert's storage root, so it cannot be read or written. Use a path under the storage root, or widen the storage root in expert settings (on Windows, set an explicit drive path such as D:/octop-data)."
+    "path_outside_root": "The file path is outside this expert's storage root, so it cannot be read or written. Use a path under the storage root, or widen the storage root in expert settings (on Windows, set an explicit drive path such as D:/octop-data).",
+    "database_corrupt": "A local SQLite database file appears corrupted (database disk image is malformed). This is not a model configuration issue. Stop Octop and run `octop doctor db` to locate the damaged file, then run `octop doctor db --fix` to repair it (see logs/octop.log for details)."
   },
   "attachment": {
     "header": "[Attachment] {filename}",
@@ -1102,7 +1124,8 @@
     "extracted_header": "[Attachment text: {filename}]",
     "empty_message": "[empty message]",
     "empty_image": "User sent an image.",
-    "image_unavailable": "[Attachment] Image could not be loaded for the model."
+    "image_unavailable": "[Attachment] Image could not be loaded for the model.",
+    "image_rejected": "[Image could not be processed and was omitted]"
   },
   "knowledge": {
     "invalid_advanced_settings": "Check the allowed ranges for chunking and retrieval settings. Chunk overlap must be smaller than chunk size.",
@@ -1184,7 +1207,8 @@
     "col_key": "Key",
     "row_total": "Total",
     "axis_tokens": "Tokens",
-    "filename_prefix": "token-usage"
+    "filename_prefix": "token-usage",
+    "truncated_notice": "Note: exported only the latest {exported} detail rows out of {total} matching rows."
   },
   "voice": {
     "probe": {
@@ -1295,7 +1319,9 @@
     "local_directory_relative": "The local directory must be an absolute path on this Octop machine.",
     "local_directory_missing": "The local directory does not exist, or is not a folder.",
     "local_file_target": "Read and write files in the local directory the user selected: {directory}. That directory is on the Octop that started this chat, not in your private workspace. If an earlier instruction names a different working directory, use this one for this turn. ls, read_file, write_file, edit_file, glob, grep, delete, and send_file_to_user all apply there, and relative paths resolve from that directory. Your skills, memory, and connectors stay your own.",
-    "local_file_target_managed": "For this turn, use only the file and shell tools on the MCP server octop-team-workspace. Their directory is {directory}, on the Octop that started this chat. If an earlier instruction names a different working directory, use this one for this turn. Relative paths resolve from that directory. The runner's own write and shell tools are rejected. If one still runs, it writes the runner workspace, not this directory. Your skills, memory, and connectors stay your own."
+    "local_file_target_managed": "For this turn, use only the file and shell tools on the MCP server octop-team-workspace. Their directory is {directory}, on the Octop that started this chat. If an earlier instruction names a different working directory, use this one for this turn. Relative paths resolve from that directory. The runner's own write and shell tools are rejected. If one still runs, it writes the runner workspace, not this directory. Your skills, memory, and connectors stay your own.",
+    "inbound_display_name": "{name}'s Octop",
+    "inbound_default_notes": "Opened by the peer. You can only change the display name, icon, and description. Chat history stays on the expert’s side."
   },
   "conversation_mode": {
     "plan_ready": "Plan saved at `{path}`. Reply “execute the plan” to run it, or keep editing in Plan mode.",
@@ -1359,7 +1385,8 @@
     "error_health": "Laya did not become ready in time. Copy the log and send it to Octop.",
     "error_exited": "laya-serve exited before it was ready.",
     "error_not_installed": "Laya is not installed yet.",
-    "error_stalled": "The install produced no result for too long and was stopped."
+    "error_stalled": "The install produced no result for too long and was stopped.",
+    "error_failed": "The install failed unexpectedly. Check the server logs for details."
   },
   "text_assist": {
     "kinds": {
@@ -1499,6 +1526,47 @@
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
   },
+  "cnb": {
+    "invalid_base_url": "CNB API URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid CNB Personal Access Token is required.",
+    "http_error": "CNB request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach CNB. Check the API URL and network connection.",
+    "invalid_response": "CNB returned an invalid API response.",
+    "invalid_repo": "A valid CNB repository path (e.g. org/repo or org/group/repo) is required.",
+    "invalid_number": "A valid issue or pull request number is required.",
+    "invalid_path": "A valid repository file path is required.",
+    "body_required": "Comment text must not be empty.",
+    "unknown_tool": "Unknown CNB tool: {name}"
+  },
+  "wps_knowledgebase": {
+    "invalid_base_url": "WPS Knowledge Base URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid WPS Knowledge Base access token (X-Kwiki-Auth) is required.",
+    "invalid_kuids": "Knowledge base KUIDs must be a comma-separated string or list containing only letters, digits, underscores, and hyphens.",
+    "http_error": "WPS Knowledge Base request failed: HTTP {status}. {reason}",
+    "api_error": "WPS Knowledge Base request failed (code {code}): {reason}",
+    "network_error": "Unable to reach WPS Knowledge Base. Check the service URL and network connection.",
+    "invalid_response": "WPS Knowledge Base returned an invalid API response.",
+    "empty_ask_response": "WPS Knowledge Base returned an empty answer stream.",
+    "invalid_id": "A valid {field} is required.",
+    "field_required": "{field} is required.",
+    "kuid_or_name_required": "Provide at least one of kuid or name.",
+    "invalid_filename": "A valid file name without path separators is required.",
+    "upload_content_required": "Provide either content (UTF-8 text) or content_base64 (not both).",
+    "upload_too_large": "Uploaded file exceeds the 5 MiB size limit.",
+    "invalid_base64": "content_base64 is not valid base64 data.",
+    "unknown_tool": "Unknown WPS Knowledge Base tool: {name}"
+  },
+  "eastmoney_mxds": {
+    "api_key_required": "A valid Eastmoney Miaoxiang API Key (MX_APIKEY) is required.",
+    "auth_error": "Eastmoney Miaoxiang API Key is invalid or expired: {reason}",
+    "quota_exceeded": "Eastmoney Miaoxiang daily request quota exceeded: {reason}",
+    "http_error": "Eastmoney Miaoxiang request failed: HTTP {status}. {reason}",
+    "api_error": "Eastmoney Miaoxiang API error (code {code}): {reason}",
+    "network_error": "Unable to reach Eastmoney Miaoxiang service. Check your network connection.",
+    "invalid_response": "Eastmoney Miaoxiang returned an invalid API response.",
+    "field_required": "{field} is required.",
+    "unknown_tool": "Unknown Eastmoney Miaoxiang tool: {name}"
+  },
   "migrate": {
     "not_found": "No {source} installation was found. Pass its directory with --from.",
     "nothing": "Nothing to migrate was found in {home}.",
@@ -1550,8 +1618,55 @@
     "dry_run_hint": "Dry run: nothing was written. Run again without --dry-run to apply.",
     "restart_hint": "If `octop run` is running, restart it to load the migrated providers and channels."
   },
+  "workspace_archive": {
+    "skipped_sqlite_shm": "Skipped {count} SQLite shared-memory file(s). SQLite rebuilds them from the database and WAL."
+  },
   "computer_reclaim": {
     "idle": "Your cloud computer has been idle. In 7 days, on {date}, this computer and the files on its disk will be removed. Your Bot, chats, and files kept in cloud storage (generated/, outbound/, and its context) stay. Use the computer to cancel.",
     "unpaid": "Your cloud computer disk fees are unpaid. In 7 days, on {date}, this computer and the files on its disk will be removed. Your Bot, chats, and files kept in cloud storage (generated/, outbound/, and its context) stay. Use the computer or pay to cancel."
+  },
+  "cls_cli": {
+    "environment_incomplete": "Check the region, Trace Topic ID, access type and Tencent Cloud credentials in the Octop server environment.",
+    "saved_incomplete": "Complete the saved CLS settings with octop cls configure before testing.",
+    "token_required": "Set OCTOP_ACCESS_TOKEN to an Octop access token with observability permission.",
+    "token": "Octop access token",
+    "connection": "Could not reach the Octop server ({reason}).",
+    "invalid_response": "Expected a JSON object from the Octop server.",
+    "unchecked": "unverified",
+    "yes": "yes",
+    "no": "no",
+    "active_backend": "Active tracing backend",
+    "source": "CLS configuration source",
+    "enabled": "Enabled",
+    "region": "Region",
+    "topic_id": "Trace Topic ID",
+    "application_id": "Application ID",
+    "application_name": "Application name",
+    "access_type": "Access type",
+    "use_internal_endpoint": "Internal endpoint",
+    "mask_content": "Mask trace content",
+    "secret_id_masked": "SecretId (masked)",
+    "secret_id_set": "SecretId set",
+    "secret_key_set": "SecretKey set",
+    "configured": "Configuration complete and enabled",
+    "endpoint": "Trace endpoint",
+    "ok": "Connection test passed",
+    "api_ok": "Management API accessible",
+    "otlp_ok": "Trace endpoint accepted probe",
+    "error": "Error",
+    "pair_required": "Set both TENCENTCLOUD_SECRET_ID and TENCENTCLOUD_SECRET_KEY, or enter the credentials interactively.",
+    "sts": "For STS credentials, configure the Octop server environment including TENCENTCLOUD_TOKEN. Saved CLS settings require a long-lived key pair.",
+    "replace_keys": "Replace the saved Tencent Cloud credentials ({masked})?",
+    "no_apps": "No applications with a Trace Topic in this region. You can supply --topic-id directly.",
+    "select_app": "Choose an application number",
+    "mode_conflict": "Choose one of --new and --existing.",
+    "topic_conflict": "Use --existing with --topic-id.",
+    "mode": "Create an application (new) or bind a topic (existing)",
+    "binding": "Enter a Topic ID (topic) or select an application (list)",
+    "topic_required": "Supply --topic-id to bind an existing Trace Topic.",
+    "switch_backend": "Saving this configuration switches the active tracing backend from Langfuse to CLS.",
+    "bound": "Bound Trace Topic {topic} in {region}. CLS tracing is enabled.",
+    "created": "Created {name} in {region}. CLS tracing is enabled for Topic {topic}.",
+    "reused": "Reused {name} in {region}. CLS tracing is enabled for Topic {topic}."
   }
 }

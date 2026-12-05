@@ -137,6 +137,7 @@ async def test_run_records_error_on_failure(setup) -> None:
     cron_repo, audit, cid, session_key = setup
     delivery = MagicMock()
     delivery.deliver = AsyncMock(side_effect=RuntimeError("nope"))
+    delivery.notify_failure = AsyncMock()
 
     job = _job(
         cron_repo=cron_repo,
@@ -151,6 +152,10 @@ async def test_run_records_error_on_failure(setup) -> None:
     assert row.last_error == "nope"
     rows = audit.query(action="cron.run_failed")
     assert rows
+    delivery.notify_failure.assert_awaited_once()
+    # A job that keeps failing tells the phone only once.
+    await job.run()
+    delivery.notify_failure.assert_awaited_once()
 
 
 @pytest.mark.asyncio

@@ -410,12 +410,18 @@ channels). Self-hosted servers usually have neither, so their phones poll.
 |--------|------|-------|
 | `POST` | `/api/me/push-devices` | `{platform: ios\|android, token, bundle_id, environment: production\|sandbox, app_version?, device_name?}` → `{push}`. `push: false`: this server cannot push to the phone; poll instead. A token another user had moves to the caller. |
 | `DELETE` | `/api/me/push-devices/{token}` | 204; on sign-out. |
-| `GET` | `/api/me/notifications?after=` | `{notifications: [{id, kind: "cron", title, body, data: {agent_id, thread_id}, created_at}], latest_id}`; ids increase, oldest first, ≤ 20. |
+| `GET` | `/api/me/notifications?after=` | `{notifications: [{id, kind, title, body, data: {kind, agent_id, thread_id}, created_at}], latest_id}`; ids increase, oldest first, ≤ 20. |
 
 - **Push payload.** APNs: `{aps: {alert: {title, body}, sound, thread-id}, kind, agent_id,
-  thread_id, notification_id}`. Umeng: the same fields as string `extra`. Tapping opens the Bot's chat
-  at `thread_id`, as for reply notifications. On iOS a `kind: cron` notification shows a banner even
-  while the app is open.
+  thread_id, notification_id}`. Umeng: the same fields as string `extra`. Server alerts and the
+  polling inbox use generic localized text, without reply text, scheduled results, or custom
+  Bot/task names. Tapping opens the signed-in Bot's chat
+  at `thread_id` (an empty `thread_id` opens the Bot's chat as it is). Kinds:
+  - `cron`: a scheduled task's result, or a question it waits on.
+  - `cron_failed`: a scheduled task did not finish (only the first failure in a row; no thread).
+  - `reply`: a 1:1 chat reply finished, or paused on a question, after every socket on its thread
+    closed (the phone left mid-reply). While the app is open the phone posts its own reply notices.
+  On iOS these show a banner while the app is open, except a `reply` for the chat on screen.
 - **Polling.** On a new account the first poll only stores `latest_id` (nothing old notifies). Then
   each background refresh (iOS `BGAppRefreshTask` `cn.lynxce.octopbot.notifications`, Android
   WorkManager every 15 minutes) fetches `after=<last id>` and posts one local notification each.

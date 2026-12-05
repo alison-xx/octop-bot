@@ -143,6 +143,7 @@ class CronJob:
             METRICS.inc("cron_errors_total")
             logger.exception("cron job %s failed", self._cron_id)
             err = str(exc)
+            previous = self._cron_repo.get(self._cron_id)
             recorded = self._record(
                 ts,
                 "error",
@@ -159,6 +160,9 @@ class CronJob:
                 target=self._cron_id,
                 payload=err,
             )
+            # Only the first failure in a row reaches the phone, so a broken job cannot buzz every run.
+            if self._user_id > 0 and (previous is None or previous.last_status != "error"):
+                await self._delivery_service.notify_failure(self._user_id, self._agent_id)
             if raise_on_error:
                 raise
             return True

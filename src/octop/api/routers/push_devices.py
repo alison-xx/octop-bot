@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server
 from octop.infra.db.repos.push_devices import PushDevice
-from octop.infra.push.service import register_device, unregister_device
+from octop.infra.push.service import notification_copy, register_device, unregister_device
+from octop.infra.utils.locale import locale_from_user_row
 
 router = APIRouter()
 
@@ -114,17 +115,25 @@ async def list_notifications(
     repo = server.services.user_notification_repo
     rows = await asyncio.to_thread(repo.list_after, user.id, after)
     latest = await asyncio.to_thread(repo.latest_id, user.id)
-    return NotificationsResult(
-        notifications=[
+    locale = locale_from_user_row(user)
+    notifications = []
+    for row in rows:
+        # Older versions stored content previews. Do not re-expose them through polling.
+        pending = row.data.get("waiting")
+        waiting = None if pending is None else pending == "true"
+        title, body = notification_copy(row.kind, locale, waiting=waiting)
+        notifications.append(
             NotificationItem(
-                id=r.id,
-                kind=r.kind,
-                title=r.title,
-                body=r.body,
-                data=r.data,
-                created_at=r.created_at,
+                id=row.id,
+                kind=row.kind,
+                title=title,
+                body=body,
+                data={
+                    key: row.data[key]
+                    for key in ("kind", "agent_id", "thread_id")
+                    if key in row.data
+                },
+                created_at=row.created_at,
             )
-            for r in rows
-        ],
-        latest_id=latest,
-    )
+        )
+    return NotificationsResult(notifications=notifications, latest_id=latest)

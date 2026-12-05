@@ -2592,3 +2592,74 @@ final class FriendsTests: XCTestCase {
         XCTAssertNil(try FriendsAPI.decoder.decode(FriendPerson?.self, from: Data("null".utf8)))
     }
 }
+
+@MainActor
+final class NotificationInboxKindTests: XCTestCase {
+    func testInboxKeepsTheKind() {
+        let parsed = NotificationInbox.parse([
+            "latest_id": 3,
+            "notifications": [
+                ["id": 2, "kind": "cron_failed", "title": "Chief", "body": "Task didn't finish", "data": ["agent_id": "a1", "thread_id": ""]],
+                ["id": 3, "title": "Chief", "body": "Done", "data": ["agent_id": "a1", "thread_id": "t1"]],
+            ],
+        ])
+        XCTAssertEqual(parsed.items.map(\.kind), ["cron_failed", "cron"])
+        XCTAssertEqual(parsed.items.first?.threadId, "")
+        XCTAssertEqual(parsed.latest, 3)
+    }
+}
+
+@MainActor
+final class DirectoryLayoutTests: XCTestCase {
+    private func bot(_ id: String) -> BotProfile { BotProfile(id: id, name: id, look: .fallback, isChief: false) }
+    private func group(_ id: String) -> GroupSummary { GroupSummary(id: id, name: id, members: []) }
+
+    func testBlocksFollowTheWebSidebar() {
+        let layout = DirectoryLayout(workspace: [
+            "revision": 4,
+            "pinned": ["bot:p", "bot:s2"],
+            "sections": [
+                ["name": "Shop", "items": ["bot:s1", "group:team", "bot:s2", "bot:gone"], "color": "orange"],
+                ["name": "Trade", "items": ["bot:t1"], "collapsed": true],
+                ["name": "Empty", "items": []],
+            ],
+        ])
+        XCTAssertEqual(layout.revision, 4)
+        let blocks = layout.blocks(
+            bots: [bot("s1"), bot("loose"), bot("p"), bot("s2"), bot("t1")],
+            groups: [group("team"), group("trip")]
+        )
+        XCTAssertEqual(blocks.map(\.id), ["pinned", "groups", "section:Shop", "section:Trade", "bots"])
+        XCTAssertEqual(blocks[0].entries.map(\.id), ["bot:p"])
+        XCTAssertEqual(blocks[1].entries.map(\.id), ["group:trip"])
+        // Pinned first, then group chats, then Bots; a stale key is ignored.
+        XCTAssertEqual(blocks[2].entries.map(\.id), ["bot:s2", "group:team", "bot:s1"])
+        XCTAssertEqual(blocks[2].color, "orange")
+        XCTAssertTrue(blocks[3].collapsed)
+        XCTAssertEqual(blocks[4].entries.map(\.id), ["bot:loose"])
+    }
+
+    func testSearchKeepsSectionsOpenAndDropsEmptyOnes() {
+        let layout = DirectoryLayout(sections: [.init(name: "Trade", items: ["bot:t1"], collapsed: true)])
+        let found = layout.blocks(bots: [bot("t1")], groups: [], searching: true)
+        XCTAssertEqual(found.map(\.id), ["section:Trade"])
+        XCTAssertFalse(found[0].collapsed)
+        XCTAssertTrue(layout.blocks(bots: [], groups: [], searching: true).isEmpty)
+    }
+
+    func testNoLayoutKeepsGroupsThenBots() {
+        let blocks = DirectoryLayout().blocks(bots: [bot("a")], groups: [group("g")])
+        XCTAssertEqual(blocks.map(\.id), ["groups", "bots"])
+    }
+
+    func testLayoutBodyRoundTrips() throws {
+        var layout = DirectoryLayout(
+            sections: [.init(name: "Shop", items: ["bot:a"], collapsed: true, color: "pink")], pinned: ["group:g"], revision: 2
+        )
+        let data = try JSONSerialization.data(withJSONObject: layout.body)
+        let decoded = DirectoryLayout(workspace: try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]))
+        XCTAssertEqual(decoded, layout)
+        layout.sections[0].color = nil
+        XCTAssertNil((layout.body["sections"] as? [[String: Any]])?.first?["color"])
+    }
+}

@@ -69,7 +69,7 @@ object UmengPush {
         })
     }
 
-    /** A tap: the Bot chat for a scheduled task (`agent_id` + `thread_id`), else just the app. */
+    /** A tap: that Bot's chat (`agent_id`, plus `thread_id` for a reply or task result), else just the app. */
     fun open(context: Context, extra: Map<String, String>) {
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

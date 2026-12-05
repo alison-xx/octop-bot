@@ -574,6 +574,10 @@
     <string name="onboarding_own_model_short">Your own API key or a local model. Chats stay on this phone.</string>
     <string name="onboarding_server_short">Your Octop Bot web or NAS build.</string>
     <string name="home_bots">Your Bots</string>
+    <string name="home_pinned">Pinned</string>
+    <string name="home_team_chat">Team chat</string>
+    <string name="home_section_collapsed">Collapsed</string>
+    <string name="home_section_expanded">Expanded</string>
     <string name="chat_placeholder_to">Message %1$s</string>
     <string name="settings_connections">Connections</string>
     <string name="connectors_body">Accounts your Bots can use in chats. They belong to your account, so every Bot shares them.</string>

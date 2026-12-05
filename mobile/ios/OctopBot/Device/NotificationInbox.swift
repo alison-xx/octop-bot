@@ -15,6 +15,8 @@ final class NotificationInbox {
 
     struct Item: Equatable {
         let id: Int
+        /// cron, cron_failed or reply.
+        var kind = "cron"
         let title: String
         let body: String
         let agentId: String
@@ -91,6 +93,7 @@ final class NotificationInbox {
                   let body = row["body"] as? String, !body.isEmpty else { return nil }
             return Item(
                 id: id,
+                kind: row["kind"] as? String ?? "cron",
                 title: row["title"] as? String ?? "Octop Bot",
                 body: body,
                 agentId: data["agent_id"] as? String ?? "",
@@ -107,7 +110,7 @@ final class NotificationInbox {
         content.body = item.body
         content.sound = .default
         content.threadIdentifier = item.agentId + ":" + item.threadId
-        content.userInfo = ["kind": "cron", "agent_id": item.agentId, "thread_id": item.threadId]
+        content.userInfo = ["kind": item.kind, "agent_id": item.agentId, "thread_id": item.threadId]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "octop.n.\(item.id)", content: content, trigger: nil))
     }
 

@@ -23,6 +23,9 @@ final class AppModel {
     var groups: [GroupSummary] = []
     /// Unread and @-me counts and the last line of each group, by group id (server mode).
     var groupActivity: [String: GroupActivity] = [:]
+    /// Server mode: the drawer's sections and pins, as on the web.
+    var layout = DirectoryLayout()
+    private var layoutSave: Task<Void, Never>?
     /// The Bot opened most recently; voice mode talks to it.
     var lastBotId: String? {
         didSet { UserDefaults.standard.set(lastBotId, forKey: "chat.bot") }
@@ -54,7 +57,10 @@ final class AppModel {
     var isLoading = false
     private(set) var previews: [String: Preview]
     /// Bots with a reply the user hasn't seen yet.
-    private(set) var unread: Set<String>
+    private(set) var unread: Set<String> {
+        // The app icon counts the chats with unread replies.
+        didSet { UNUserNotificationCenter.current().setBadgeCount(unread.count) }
+    }
     /// Bots whose chat (or voice mode) is on screen; their replies are seen as they land.
     private var onScreen: [String: Int] = [:]
     /// Set by "Switch account or server" so the first screen reopens the server sheet.
@@ -469,6 +475,7 @@ final class AppModel {
             // Chief first, then the directory's order.
             bots = loaded.filter(\.isChief) + loaded.filter { !$0.isChief }
             for bot in bots { sessions[bot.id]?.bot = bot }
+            layout = server?.layout ?? DirectoryLayout()
             loadError = nil
             Task { [server, bots] in await HealthSync.shared.appActive(server, bots: bots) }
             Task { [server] in await NotificationInbox.shared.appActive(server) }
@@ -491,6 +498,23 @@ final class AppModel {
         models = refreshedModels ?? []
         await refreshServerKeys()
         await refreshBalance()
+    }
+
+    /// Opens or folds a drawer section here and on the web (the layout is saved on the server).
+    func toggleSection(_ name: String) {
+        guard let server, let index = layout.sections.firstIndex(where: { $0.name == name }) else { return }
+        layout.sections[index].collapsed.toggle()
+        let previous = layoutSave
+        layoutSave = Task { [weak self] in
+            await previous?.value
+            guard let self, self.backend === server else { return }
+            do {
+                self.layout.revision = try await server.saveLayout(self.layout)
+            } catch {
+                // Changed elsewhere (409) or offline: show the server's layout again.
+                await self.refresh()
+            }
+        }
     }
 
     func refreshPreparingBots() async {
@@ -541,6 +565,11 @@ final class AppModel {
     func showing(_ bot: BotProfile) {
         onScreen[bot.id, default: 0] += 1
         markRead(bot)
+    }
+
+    /// The Bot's chat is on screen right now.
+    func isShowing(_ botId: String) -> Bool {
+        (onScreen[botId] ?? 0) > 0 && UIApplication.shared.applicationState == .active
     }
 
     func hiding(_ bot: BotProfile) {
@@ -652,6 +681,7 @@ final class AppModel {
         bots = []
         groups = []
         groupActivity = [:]
+        layout = DirectoryLayout()
         serverKeys = nil
         balance = nil
         walletAccount = nil
@@ -689,12 +719,12 @@ enum Notifier {
         }
     }
 
-    /// Tell the user a reply landed while they were away.
+    /// Tell the user a reply landed while they were away or in another chat (shown as a banner then too).
     static func replyFinished(bot: BotProfile, threadId: String?, text: String) {
-        guard UIApplication.shared.applicationState != .active else { return }
         let content = UNMutableNotificationContent()
         content.title = bot.name
-        if let threadId { content.userInfo = ["agent_id": bot.id, "thread_id": threadId] }
+        content.threadIdentifier = "bot." + bot.id
+        content.userInfo = threadId.map { ["agent_id": bot.id, "thread_id": $0, "kind": "reply"] } ?? ["kind": "reply"]
         content.body = String(Speaker.plain(text).split(separator: "\n").first ?? "").prefix(160).description
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)

@@ -560,6 +560,39 @@ export async function requestBlob(
 }
 
 /**
+ * Authenticated GET returning both the response Blob and response Headers
+ * (e.g. for reading export truncation metadata headers).
+ */
+export async function requestBlobWithHeaders(
+  path: string,
+  options: RequestInit = {},
+): Promise<{ blob: Blob; headers: Headers }> {
+  assertNotSetupLocked(path);
+  const sentToken = getAuthToken();
+
+  const url = getApiUrl(path);
+  const headers = buildAuthHeaders(path);
+  const response = await fetch(url, {
+    ...options,
+    headers: { ...headers, ...(options.headers as Record<string, string>) },
+  });
+
+  if (await check503ForSetupRequired(path, response)) {
+    throw new SetupRequiredError();
+  }
+
+  await throwIfUnauthorized(path, response, sentToken);
+  applyRenewedAccessToken(response, sentToken);
+
+  if (!response.ok) {
+    throw await responseError(response);
+  }
+
+  const blob = await response.blob();
+  return { blob, headers: response.headers };
+}
+
+/**
  * Authenticated GET that only checks success — cancels the body without
  * buffering it (existence probes for large workspace files).
  */

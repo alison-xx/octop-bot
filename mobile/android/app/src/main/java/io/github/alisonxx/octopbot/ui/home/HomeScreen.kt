@@ -1,5 +1,11 @@
 package io.github.alisonxx.octopbot.ui.home
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -91,6 +97,7 @@ import io.github.alisonxx.octopbot.character.BotCharacter
 import io.github.alisonxx.octopbot.character.GroupCharacter
 import io.github.alisonxx.octopbot.model.BotMotion
 import io.github.alisonxx.octopbot.model.BotProfile
+import io.github.alisonxx.octopbot.model.DirectoryLayout
 import io.github.alisonxx.octopbot.model.GroupActivity
 import io.github.alisonxx.octopbot.model.GroupSummary
 import io.github.alisonxx.octopbot.model.Look
@@ -141,6 +148,8 @@ data class DirectoryState(
     val selected: String? = null,
     /** Server mode: each group's @me count and latest message. */
     val groupActivity: Map<String, GroupActivity> = emptyMap(),
+    /** Server mode: the web sidebar's sections and pins. */
+    val layout: DirectoryLayout = DirectoryLayout(),
 )
 
 data class UpdateBanner(val version: String, val versionCode: Int, val urgent: Boolean, val phase: UpdatePhase)
@@ -167,6 +176,7 @@ fun HomeScreen(
     val bots by model.bots.collectAsStateWithLifecycle()
     val groups by model.groups.collectAsStateWithLifecycle()
     val groupActivity by model.groupActivity.collectAsStateWithLifecycle()
+    val layout by model.layout.collectAsStateWithLifecycle()
     val previews by model.previews.collectAsStateWithLifecycle()
     val replying by model.replying.collectAsStateWithLifecycle()
     val lastBot by model.lastBotId.collectAsStateWithLifecycle()
@@ -225,7 +235,9 @@ fun HomeScreen(
                         balance = balance,
                         selected = shown,
                         groupActivity = groupActivity,
+                        layout = layout,
                     ),
+                    onToggleSection = model::toggleSection,
                     refreshing = refreshing,
                     onRefresh = {
                         model.refreshDirectory()
@@ -357,6 +369,8 @@ fun Directory(
     onDismissUpdate: (Int) -> Unit = {},
     onRetryBalance: () -> Unit = {},
     onRetryBot: (BotProfile) -> Unit = {},
+    /** Opens or folds one of the owner's sections. */
+    onToggleSection: (String) -> Unit = {},
     /** The red count on the 好友 switch; null hides the switch (no friends on this account). */
     friendsBadge: Int? = null,
     friendsTab: Boolean = false,
@@ -444,42 +458,77 @@ fun Directory(
                         }
                     }
                 }
-                if (state.showGroups && (groups.isNotEmpty() || query.isBlank())) {
-                    item(key = "groups-header") { DrawerSection(stringResource(R.string.groups_title), state.groups.size) }
-                    if (state.groups.isEmpty() && query.isBlank()) {
-                        item(key = "groups-empty") {
-                            Text(
-                                stringResource(R.string.groups_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.secondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                    items(groups, key = { "group-" + it.id }) { group ->
-                        val members = group.memberIds.mapNotNull { id -> state.bots.firstOrNull { it.id == id } }
-                        GroupRow(
-                            group,
-                            members,
-                            state.groupActivity[group.id],
-                            selected = state.selected == "group:" + group.id,
-                            onClick = { onOpenGroup(group.id) },
+                if (state.showGroups && state.groups.isEmpty() && query.isBlank()) {
+                    item(key = "groups-header") { DrawerSection(stringResource(R.string.groups_title), 0) }
+                    item(key = "groups-empty") {
+                        Text(
+                            stringResource(R.string.groups_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.secondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
                 }
-                if (others.isNotEmpty()) {
-                    item(key = "bots-header") { DrawerSection(stringResource(R.string.home_bots), others.size) }
-                }
-                items(others, key = { it.id }) { bot ->
-                    BotRow(
-                        bot = bot,
-                        preview = state.previews[bot.id],
-                        replying = bot.id in state.replying,
-                        selected = state.selected == "bot:" + bot.id,
-                        onClick = { onOpenBot(bot.id) },
-                        onRetry = { onRetryBot(bot) },
-                        menu = { dismiss -> BotMenu(bot, state, dismiss, onEditBot, onVoice) { deleting = it } },
-                    )
+                // Pinned, groups, the owner's sections, then Bots in none, as on the web.
+                val blocks = state.layout.blocks(others, if (state.showGroups) groups else emptyList(), searching = trimmedQuery.isNotEmpty())
+                for (block in blocks) {
+                    item(key = "header-" + block.key) {
+                        when (block.kind) {
+                            DirectoryLayout.Kind.Pinned -> DrawerSection(stringResource(R.string.home_pinned), block.entries.size)
+                            DirectoryLayout.Kind.Groups -> DrawerSection(stringResource(R.string.groups_title), block.entries.size)
+                            DirectoryLayout.Kind.Bots -> DrawerSection(stringResource(R.string.home_bots), block.entries.size)
+                            DirectoryLayout.Kind.Section -> SectionHeader(
+                                block,
+                                // Up to three of its Bots, counting the members of its groups.
+                                faces = block.entries.flatMap { entry ->
+                                    when (entry) {
+                                        is DirectoryLayout.Entry.Bot -> listOf(entry.bot)
+                                        is DirectoryLayout.Entry.Group -> entry.group.memberIds.mapNotNull { id -> state.bots.firstOrNull { it.id == id } }
+                                    }
+                                }.distinctBy { it.id }.take(3).map { it.id to it.look },
+                                unread = block.entries.count { entry ->
+                                    when (entry) {
+                                        is DirectoryLayout.Entry.Bot -> state.previews[entry.bot.id]?.unread == true
+                                        is DirectoryLayout.Entry.Group -> (state.groupActivity[entry.group.id]?.unread ?: 0) > 0
+                                    }
+                                },
+                                folding = trimmedQuery.isEmpty(),
+                                onToggle = { onToggleSection(block.name) },
+                            )
+                        }
+                    }
+                    if (!block.collapsed) items(block.entries, key = { block.key + "/" + it.key }) { entry ->
+                        when (entry) {
+                            is DirectoryLayout.Entry.Group -> {
+                                val group = entry.group
+                                GroupRow(
+                                    group,
+                                    group.memberIds.mapNotNull { id -> state.bots.firstOrNull { it.id == id } },
+                                    state.groupActivity[group.id],
+                                    selected = state.selected == "group:" + group.id,
+                                    onClick = { onOpenGroup(group.id) },
+                                    // A team's own chat under the team's heading: don't repeat the name.
+                                    title = if (block.kind == DirectoryLayout.Kind.Section && group.name == block.name) {
+                                        stringResource(R.string.home_team_chat)
+                                    } else {
+                                        group.name
+                                    },
+                                )
+                            }
+                            is DirectoryLayout.Entry.Bot -> {
+                                val bot = entry.bot
+                                BotRow(
+                                    bot = bot,
+                                    preview = state.previews[bot.id],
+                                    replying = bot.id in state.replying,
+                                    selected = state.selected == "bot:" + bot.id,
+                                    onClick = { onOpenBot(bot.id) },
+                                    onRetry = { onRetryBot(bot) },
+                                    menu = { dismiss -> BotMenu(bot, state, dismiss, onEditBot, onVoice) { deleting = it } },
+                                )
+                            }
+                        }
+                    }
                 }
                 if (query.isNotBlank() && bots.isEmpty() && (!state.showGroups || groups.isEmpty())) {
                     item {
@@ -541,11 +590,92 @@ private fun AccountRow(state: DirectoryState, onSettings: () -> Unit, onRetryBal
 
 @Composable
 private fun DrawerSection(title: String, count: Int) {
-    Row(Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.secondary)
+    Row(Modifier.padding(start = 10.dp, top = 16.dp, bottom = 4.dp).semantics(mergeDescendants = true) { heading() }) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.text)
         Spacer(Modifier.width(6.dp))
-        Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.secondary)
+        Text(count.toString(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.secondary)
     }
+}
+
+/**
+ * One of the owner's sections (a team, a project): tap to fold it, here and on the web. Folded, it shows a few of its
+ * Bots ([faces]) and how many entries are unread. [folding] is false while searching: every match stays visible.
+ */
+@Composable
+private fun SectionHeader(
+    block: DirectoryLayout.Block,
+    faces: List<Pair<String, Look>>,
+    unread: Int,
+    folding: Boolean,
+    onToggle: () -> Unit,
+) {
+    val palette = LocalPalette.current
+    val state = stringResource(if (block.collapsed) R.string.home_section_collapsed else R.string.home_section_expanded)
+    val rotation by animateFloatAsState(if (block.collapsed) 0f else 90f, label = "chevron")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = folding, onClick = onToggle)
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 6.dp)
+            .semantics(mergeDescendants = true) {
+                heading()
+                stateDescription = state
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = palette.secondary.copy(alpha = if (folding) 1f else 0.4f),
+            modifier = Modifier.size(20.dp).rotate(rotation),
+        )
+        Spacer(Modifier.width(6.dp))
+        sectionTint(block.color)?.let { tint ->
+            Box(Modifier.size(8.dp).background(tint, CircleShape))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            block.name,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(block.entries.size.toString(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.secondary)
+        Spacer(Modifier.weight(1f))
+        if (block.collapsed) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                faces.forEach { (id, look) -> BotCharacter(look, 20.dp, seed = id) }
+            }
+            if (unread > 0) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (unread > 99) "99+" else unread.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.onAccent,
+                    modifier = Modifier.background(palette.accent, CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+    }
+}
+
+/** The web's section colors. */
+private fun sectionTint(name: String?): Color? = when (name) {
+    "blue" -> Color(0xFF3879D9)
+    "orange" -> Color(0xFFD98032)
+    "green" -> Color(0xFF28865D)
+    "purple" -> Color(0xFF8E57C9)
+    "pink" -> Color(0xFFCD5988)
+    else -> null
 }
 
 /** Long-press on a Bot: mark read, edit, voice, delete. */
@@ -699,7 +829,14 @@ private fun BotRow(
 }
 
 @Composable
-private fun GroupRow(group: GroupSummary, members: List<BotProfile>, activity: GroupActivity?, selected: Boolean, onClick: () -> Unit) {
+private fun GroupRow(
+    group: GroupSummary,
+    members: List<BotProfile>,
+    activity: GroupActivity?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    title: String = group.name,
+) {
     val palette = LocalPalette.current
     Row(
         Modifier
@@ -713,7 +850,7 @@ private fun GroupRow(group: GroupSummary, members: List<BotProfile>, activity: G
         GroupCharacter(members.map { it.id to it.look }, 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(group.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val preview = activity?.lastText ?: if (members.isNotEmpty()) {
                 members.joinToString(" · ") { it.name }
             } else {
