@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from octop.api.common.agent import assert_agent_access_row
+from octop.api.common.bot_cloud import no_cloud_tenant
 from octop.api.deps import current_user, get_server, require_permission
 from octop.api.routers.memory_sharing import memory_client_base, require_loaded_session
 from octop.infra.agents import codex_memory_review, memory_sharing
@@ -24,6 +25,9 @@ router = APIRouter(
     dependencies=[
         Depends(require_permission("memory")),
         Depends(require_loaded_session),
+        # Octop Bot cloud: tenants get no shared-memory tokens (the Codex review they
+        # unlock runs on the operator's models).
+        Depends(no_cloud_tenant),
     ],
 )
 

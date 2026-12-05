@@ -916,3 +916,38 @@ async def test_usage_analytics_endpoints(env: Any) -> None:
     ):
         r_admin = await c.get(path, headers=admin_auth)
         assert r_admin.status_code == 200, (path, r_admin.text)
+
+
+async def test_series_counts_chat_turns_and_labels_deleted_bots(env: Any) -> None:
+    """Series agrees with summary: turns are chat turns; a deleted Bot keeps its name."""
+    c, srv, _admin_auth, alice_auth, ctx = env
+    repo = srv.services.usage_repo
+    now = int(time.time())
+    alice = ctx["alice_id"]
+    repo.record(
+        agent_id="gone-bot",
+        user_id=alice,
+        model="m1",
+        input_tokens=0,
+        output_tokens=10,
+        agent_name="Old Writer",
+        ts=now - 3600,
+    )
+    repo.record(
+        agent_id="gone-bot",
+        user_id=alice,
+        model="m1",
+        input_tokens=0,
+        output_tokens=5,
+        source="memory_extract",
+        agent_name="Old Writer",
+        ts=now - 3500,
+    )
+    r = await c.get("/api/usage/series?window=last_7d&split=agent", headers=alice_auth)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["totals"]["turns"] == 1
+    assert body["totals"]["total_tokens"] == 15
+    assert body["keys"][0]["key"] == "gone-bot"
+    assert body["keys"][0]["label"] == "Old Writer"
+    assert "name" not in body["keys"][0]

@@ -150,7 +150,8 @@ class ThreadMessageRepo:
                 "JOIN threads t ON t.thread_id = tm.thread_id "
                 "WHERE t.agent_id = ? "
                 "AND tm.role IN ('human', 'user') "
-                "AND (tm.message_id IS NULL OR tm.message_id NOT LIKE 'cron:%')",
+                # substr, not LIKE 'cron:%': psycopg reads a bare % as a placeholder.
+                "AND (tm.message_id IS NULL OR substr(tm.message_id, 1, 5) <> 'cron:')",
                 (agent_id,),
             ).fetchone()
         if row is None or row[0] is None:

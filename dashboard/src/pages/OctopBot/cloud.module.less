@@ -134,7 +134,10 @@
       color 0.14s ease;
     &:hover,
     &[aria-current="page"] {
-      background: var(--fn-bg-container-hover, var(--fn-bg-layout));
+      background: var(
+        --fn-bg-container-hover,
+        color-mix(in srgb, var(--fn-text-primary) 6%, transparent)
+      );
     }
     &[aria-current="page"] {
       font-weight: 500;
@@ -267,7 +270,8 @@
   }
   &[data-role="user"] {
     align-self: flex-end;
-    background: var(--fn-bg-layout);
+    /* --fn-bg-layout turned white with the 1.0.3b9 base; a tint reads on any card. */
+    background: color-mix(in srgb, var(--fn-text-primary) 6%, transparent);
     border-radius: 15px 15px 3px 15px;
     padding: 10px 14px;
   }
@@ -398,11 +402,13 @@
   }
   &[data-state="paused"] {
     color: var(--fn-text-secondary);
-    background: var(--fn-bg-layout);
+    /* --fn-bg-layout turned white with the 1.0.3b9 base; a tint reads on any card. */
+    background: color-mix(in srgb, var(--fn-text-primary) 6%, transparent);
   }
   &[data-state="ended"] {
     color: var(--fn-text-tertiary, var(--fn-text-secondary));
-    background: var(--fn-bg-layout);
+    /* --fn-bg-layout turned white with the 1.0.3b9 base; a tint reads on any card. */
+    background: color-mix(in srgb, var(--fn-text-primary) 6%, transparent);
   }
 }
 :global(html[data-theme="dark"]) .jobStatus[data-state="active"] {

@@ -5645,7 +5645,8 @@ class AgentManager:
             knowledge_tools = build_knowledge_tools(KnowledgeToolServices(self))
 
         api_tools: list[Any] = []
-        if not team_host:
+        # A group guest's turn acts for someone other than the Bot's owner: no API calls.
+        if not team_host and not guest:
             from octop.infra.agents.octop_api import build_octop_api_tool  # noqa: PLC0415
 
             api_tools = [build_octop_api_tool(self._repos)]

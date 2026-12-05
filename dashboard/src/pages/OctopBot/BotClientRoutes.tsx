@@ -13,7 +13,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { ConfigProvider, type ThemeConfig } from "antd";
+import { ConfigProvider, theme as antdTheme, type ThemeConfig } from "antd";
 import BrandLoading from "../../components/BrandLoading";
 import { useTheme } from "../../context/ThemeContext";
 import {
@@ -113,6 +113,44 @@ function neutralTheme(isDark: boolean): ThemeConfig {
   };
 }
 /**
+ * The app shell pins Button, Switch and Tabs to black/off-white with component
+ * tokens, which win over a nested ``token.colorPrimary``. Re-derive them from the
+ * Bot client's primary (neutral, or the accent chosen in Appearance).
+ */
+function accentComponents(
+  token: NonNullable<ThemeConfig["token"]>,
+  isDark: boolean,
+): NonNullable<ThemeConfig["components"]> {
+  const d = antdTheme.getDesignToken({
+    algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    token: { colorPrimary: token.colorPrimary },
+  });
+  const primary = d.colorPrimary;
+  const ink = token.colorTextLightSolid ?? d.colorTextLightSolid;
+  return {
+    Button: {
+      colorPrimary: primary,
+      colorPrimaryHover: d.colorPrimaryHover,
+      colorPrimaryActive: d.colorPrimaryActive,
+      primaryColor: ink,
+      primaryShadow: "none",
+    },
+    Switch: {
+      colorPrimary: primary,
+      colorPrimaryHover: d.colorPrimaryHover,
+      handleBg: "#ffffff",
+    },
+    Tabs: {
+      itemColor: d.colorText,
+      itemSelectedColor: primary,
+      itemHoverColor: d.colorPrimaryHover,
+      itemActiveColor: d.colorPrimaryActive,
+      inkBarColor: primary,
+    },
+  };
+}
+
+/**
  * Neutral accents, the html marker the Bot client styles key off, and the
  * account's chosen look. ``sync`` loads that look once signed in.
  */
@@ -136,7 +174,12 @@ function BotClientTheme({
   }, [sync]);
   const theme = useMemo(() => {
     const base = neutralTheme(isDark);
-    return { ...base, token: { ...base.token, ...lookTokens(look, isDark) } };
+    const token = { ...base.token, ...lookTokens(look, isDark) };
+    return {
+      ...base,
+      token,
+      components: { ...base.components, ...accentComponents(token, isDark) },
+    };
   }, [isDark, look]);
   // Dropdowns grow to fit their options instead of clipping to the field width.
   return (

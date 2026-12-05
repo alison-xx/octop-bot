@@ -436,10 +436,21 @@
   gap: 0 5px;
   align-items: end;
   min-width: 0;
+  /* Octop's composer card is at least 140px tall; the Bot composer is one row. */
+  min-height: 0;
   max-width: 780px;
   margin: 0 auto;
   padding: 6px 7px;
   border-radius: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+/* Octop's composer card restyles its hover and focus (darker border, elevated
+   background, shadow); the Bot composer keeps its own. */
+.composer .composerShell:hover,
+.composer .composerShell:focus-within {
+  border-color: var(--bot-line, var(--fn-border-primary));
+  border-radius: 24px;
+  background: var(--bot-card, var(--fn-bg-elevated));
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 .composer .composerShell:focus-within {
@@ -478,6 +489,12 @@
 .composer .leading button {
   background: var(--bot-incoming, var(--fn-bg-secondary));
   color: var(--bot-muted, var(--fn-text-secondary));
+  border: 0;
+}
+/* Octop's composer icons are dark with a thin ring; the Bot ones stay muted. */
+.composer .trailing button:not(.model):not(.send) {
+  color: var(--bot-muted, var(--fn-text-secondary));
+  border: 0;
 }
 .inputText.inputText {
   box-sizing: border-box;

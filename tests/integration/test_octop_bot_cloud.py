@@ -1345,6 +1345,28 @@ async def test_tenant_connector_and_channel_addresses_are_public(
         assert channel.status_code == 400, channel.text
         assert channel.json()["error"]["code"] == "ENDPOINT_NOT_ALLOWED"
 
+        # Routes from the 1.0.3b9 upstream base reach a caller-supplied address too.
+        for path in ("generate", "poll"):
+            got = await client.post(
+                f"/api/agents/{bot.agent_id}/channels/whatsapp/qrcode/{path}",
+                headers=auth,
+                json={"bridge_url": "http://10.0.0.1:3000", "provider": "waha"},
+            )
+            assert got.status_code == 400, (path, got.text)
+            assert got.json()["error"]["code"] == "ENDPOINT_NOT_ALLOWED"
+        for path, body in (
+            ("start", {"base_url": "http://169.254.169.254"}),
+            ("poll", {"code": "cnb_dc_12345678", "base_url": "http://169.254.169.254"}),
+        ):
+            got = await client.post(
+                f"/api/connectors/auth/cnb/browser-login/{path}", headers=auth, json=body
+            )
+            assert got.status_code == 400, (path, got.text)
+            assert got.json()["error"]["code"] == "ENDPOINT_NOT_ALLOWED"
+        # Shared-memory tokens unlock reviews on the operator's models.
+        for path in ("/api/memory-mcp/tokens", "/api/memory-sharing/session"):
+            assert (await client.get(path, headers=auth)).status_code in (403, 404)
+
 
 async def test_tenant_group_member_builds_in_its_room(
     tmp_octop_home: Path, upstream: Upstream, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

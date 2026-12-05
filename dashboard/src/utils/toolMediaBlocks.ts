@@ -597,6 +597,7 @@ export const MEDIA_PUSH_TOOL_BASES = new Set([
   "mobile_screenshot",
   "generate_image",
   "generate_video",
+  "generate_3d",
 ]);
 
 export function toolNameBase(name: string | undefined | null): string {

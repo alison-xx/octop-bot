@@ -1,3 +1,4 @@
+import { memoryPaths, type MemoryArea } from "../routes/memoryPaths";
 import { isBotClient } from "./desktopBridge";
 
 export const BOT_HOME = "/octop-bot";
@@ -182,8 +183,20 @@ export function botClientDestination(path: string): string {
  * ``/chat`` opens the Bot the page is scoped to rather than the Chief.
  */
 export function botCapabilityLink(path: string, botId: string | null): string {
-  if (path.replace(/(.)\/$/, "$1") === "/chat")
+  const trimmed = path.replace(/(.)\/$/, "$1");
+  if (trimmed === "/chat")
     return botId ? BOT_HOME + "/bots/" + encodeURIComponent(botId) : BOT_HOME;
+  // The memory page routes its sub-pages (overview, library…); in the Bot client they
+  // stay on the settings tab, with the sub-page in ``?memory=``.
+  const memoryArea = (Object.keys(memoryPaths) as MemoryArea[]).find(
+    (area) => memoryPaths[area] === trimmed,
+  );
+  if (memoryArea)
+    return (
+      botSettingsPath(...BOT_CAPABILITY_SETTINGS.memory) +
+      "?memory=" +
+      memoryArea
+    );
   return botClientDestination(path);
 }
 

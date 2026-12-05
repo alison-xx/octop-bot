@@ -891,7 +891,9 @@ class UsageRepo:
                     COALESCE(SUM(output_tokens), 0) AS output_tokens,
                     COALESCE(SUM(total_tokens), 0) AS total_tokens,
                     COALESCE(SUM(model_calls), 0) AS model_calls,
-                    COUNT(*) AS turns
+                    -- Turns are chat turns, as in summary(): background memory,
+                    -- compaction and care rows carry tokens but are not turns.
+                    COALESCE(SUM(CASE WHEN source = 'chat' THEN 1 ELSE 0 END), 0) AS turns
                 FROM usage_log WHERE {where}
                 """,
                 params,
@@ -926,13 +928,19 @@ class UsageRepo:
         }[split]
         where, params = self._range_filter(start=start, end=end, user_id=user_id, agent_id=agent_id)
         with self._db.connect() as conn:
+            # The name written with each row keeps a deleted Bot labelled (migration 035).
+            name_expr = (
+                ", MAX(NULLIF(agent_name, '')) AS agent_name"
+                if split == "agent" and self._supports_snapshot_columns(conn)
+                else ""
+            )
             rows = conn.execute(
                 f"""
                 SELECT
                     (ts / {_SLOT_S}) * {_SLOT_S} AS slot,
                     {split_expr} AS split_key,
                     SUM(total_tokens) AS total_tokens,
-                    SUM(model_calls) AS model_calls
+                    SUM(model_calls) AS model_calls{name_expr}
                 FROM usage_log WHERE {where}
                 GROUP BY slot, split_key
                 """,
@@ -945,6 +953,7 @@ class UsageRepo:
             for key, ts in buckets
         ]
         ranking: dict[str, dict[str, int]] = {}
+        snapshots: dict[str, str] = {}
         for r in rows:
             moment = datetime.fromtimestamp(int(r["slot"]), tz=tz)
             i = index.get(_bucket_key(_bucket_start(moment, bucket), bucket))
@@ -959,10 +968,12 @@ class UsageRepo:
                 name = str(r["split_key"])
                 point["values"][name] = point["values"].get(name, 0) + tokens
                 entry = ranking.setdefault(name, {"total_tokens": 0, "model_calls": 0})
+                if name_expr and r["agent_name"]:
+                    snapshots[name] = str(r["agent_name"])
                 entry["total_tokens"] += tokens
                 entry["model_calls"] += calls
         keys = [
-            {"key": name, **values}
+            {"key": name, **values, **({"name": snapshots[name]} if name in snapshots else {})}
             for name, values in sorted(ranking.items(), key=lambda item: -item[1]["total_tokens"])
         ]
         return {

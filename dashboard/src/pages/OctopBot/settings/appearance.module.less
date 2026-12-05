@@ -22,9 +22,20 @@
   --fn-text-secondary: @muted;
   --fn-border-primary: @line;
   --fn-border-secondary: @line;
+  // The shell's dark input override paints inputs with these.
+  --fn-bg-primary: @card;
+  --fn-border-input: @line;
 }
 
 :global {
+  // The shell's dark-mode input override (layout.css) would give borderless
+  // inputs, such as the directory search, a dark band and a ring.
+  html[data-bot-client][data-theme="dark"] .octop-input.octop-input-borderless,
+  html[data-bot-client][data-theme="dark"]
+    .octop-input-affix-wrapper.octop-input-affix-wrapper-borderless {
+    background-color: transparent !important;
+    border-color: transparent !important;
+  }
   html[data-bot-client][data-bot-theme="paper"] {
     .palette(#f7f3ea, #efe9dc, #e2d9c6, #2b2620, #7c7264, #ede5d5, #3b3128, #fbf7ef, #fffdf8);
   }
