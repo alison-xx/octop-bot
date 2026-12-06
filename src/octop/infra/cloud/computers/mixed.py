@@ -17,6 +17,23 @@ def is_cvm_instance(instance_id: str) -> bool:
     return instance_id.startswith("ins-")
 
 
+def billing_provider(driver: Any, instance_id: str | None) -> str | None:
+    """Which cloud a computer runs on, as Lynxce's compute billing names it (shown in its ledger).
+
+    An existing instance is judged by its id; a computer that is about to start goes to the
+    driver's primary (CVM for the mixed driver). ``None`` for drivers Lynxce does not know.
+    """
+    from octop.infra.cloud.computers.cvm import CvmDriver  # noqa: PLC0415
+
+    if instance_id:
+        return "tencent_cvm" if is_cvm_instance(instance_id) else "tencent_ags"
+    if isinstance(driver, (MixedDriver, CvmDriver)):
+        return "tencent_cvm"
+    if isinstance(driver, AgsDriver):
+        return "tencent_ags"
+    return None
+
+
 class MixedDriver:
     def __init__(self, cvm: Any, ags: AgsDriver) -> None:
         self._cvm = cvm
