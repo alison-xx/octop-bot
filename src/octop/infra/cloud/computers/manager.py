@@ -281,8 +281,16 @@ def _settle_refused(exc: Exception) -> bool:
 class Billing:
     """Lynxce compute billing for one tenant, through their stored Lynxce session."""
 
-    def __init__(self, services: SharedServices) -> None:
+    def __init__(self, services: SharedServices, driver: ComputerDriver | None = None) -> None:
         self._services = services
+        # Set by the manager; only used to tell Lynxce which cloud the computer runs on.
+        self.driver = driver
+
+    def _provider(self, record: ComputerRecord) -> dict[str, str]:
+        from octop.infra.cloud.computers.mixed import billing_provider  # noqa: PLC0415
+
+        provider = billing_provider(self.driver, record.instance_id)
+        return {"provider": provider} if provider else {}
 
     def reserve(self, record: ComputerRecord, minutes: int) -> Reservation:
         from octop.infra.auth import lynxce_cloud  # noqa: PLC0415
@@ -298,6 +306,7 @@ class Billing:
                     "spec": record.spec,
                     "minutes": minutes,
                     "idempotencyKey": uuid.uuid4().hex,
+                    **self._provider(record),
                 },
             )
         )
@@ -329,7 +338,12 @@ class Billing:
                 record.user_id,
                 "POST",
                 "/api/billing/octop-bot/compute/disk/charge",
-                {"computerId": record.agent_id, "day": day, "sizeGb": size_gb},
+                {
+                    "computerId": record.agent_id,
+                    "day": day,
+                    "sizeGb": size_gb,
+                    **self._provider(record),
+                },
             )
         )
 
@@ -403,6 +417,8 @@ class ComputerManager:
         self._services = services
         self._driver = driver
         self._billing = billing or Billing(services)
+        if isinstance(self._billing, Billing) and self._billing.driver is None:
+            self._billing.driver = driver
         self._clock = clock
         self._controller = controller
         self._exclusive_wakes: dict[str, tuple[BackgroundComputerTurn, str]] = {}

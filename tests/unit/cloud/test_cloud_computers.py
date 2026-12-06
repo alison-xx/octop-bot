@@ -1460,10 +1460,41 @@ def test_billing_charges_the_disk_as_the_tenant(monkeypatch: pytest.MonkeyPatch)
             7,
             "POST",
             "/api/billing/octop-bot/compute/disk/charge",
-            {"computerId": "bot1", "day": "2026-11-24", "sizeGb": 40},
+            {"computerId": "bot1", "day": "2026-11-24", "sizeGb": 40, "provider": "tencent_cvm"},
         )
     ]
     computers.FreeBilling().charge_disk(record, "2026-11-24", 40)  # self-hosted: nothing to pay
+
+
+def test_billing_tells_lynxce_which_cloud_the_computer_runs_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.infra.auth import lynxce_cloud
+    from octop.infra.cloud.computers.cvm import CvmDriver
+    from octop.infra.cloud.computers.driver import AgsDriver
+    from octop.infra.cloud.computers.mixed import MixedDriver, billing_provider
+
+    sent: list[Any] = []
+
+    async def tenant_call(
+        services: Any, user_id: int, method: str, path: str, json: Any = None
+    ) -> Any:
+        sent.append(json)
+        return {"reservationId": "r1"}
+
+    monkeypatch.setattr(lynxce_cloud, "tenant_call", tenant_call)
+    mixed = MixedDriver(object.__new__(CvmDriver), object.__new__(AgsDriver))
+    billing = computers.Billing(Services(), driver=mixed)  # type: ignore[arg-type]
+    billing.reserve(computers.ComputerRecord(agent_id="bot1", user_id=7, instance_id="ins-9"), 5)
+    billing.reserve(computers.ComputerRecord(agent_id="bot2", user_id=7, instance_id="ags-old"), 5)
+    billing.reserve(computers.ComputerRecord(agent_id="bot3", user_id=7), 5)  # starts on CVM
+    assert [body["provider"] for body in sent] == ["tencent_cvm", "tencent_ags", "tencent_cvm"]
+    # A driver Lynxce does not know (tests, self-hosted): nothing is sent, the field stays optional.
+    sent.clear()
+    computers.Billing(Services()).reserve(computers.ComputerRecord(agent_id="b", user_id=7), 5)  # type: ignore[arg-type]
+    assert "provider" not in sent[0]
+    assert billing_provider(object.__new__(AgsDriver), None) == "tencent_ags"
+    assert billing_provider(object.__new__(CvmDriver), None) == "tencent_cvm"
 
 
 def test_a_disk_the_provider_already_deleted_is_not_billed(setup: Any) -> None:
