@@ -596,10 +596,12 @@ final class LynxceBackend: ChatBackend {
         return Wallet(credits: credits, accountId: grant.accountId)
     }
 
-    /// The wallet balance from `/api/user/quota`, the figure a recharge adds to. (`effectiveCreditsRemaining`
-    /// can instead be an enterprise member's monthly allowance, so it is not shown next to "Recharge".)
+    /// What Octop Bot can spend, from `/api/user/quota`: `availableCredits` is the wallet plus the Octop-only
+    /// membership and trial credits; older servers only send the wallet in `creditsRemaining`.
+    /// (`effectiveCreditsRemaining` can instead be an enterprise member's monthly allowance, so it is not shown.)
     static func credits(inQuota data: Any) -> Double? {
-        ((data as? [String: Any])?["creditsRemaining"] as? NSNumber)?.doubleValue
+        let quota = data as? [String: Any]
+        return ((quota?["availableCredits"] ?? quota?["creditsRemaining"]) as? NSNumber)?.doubleValue
     }
 
     /// Credits have a cent quantum. Grouped whole numbers, with two decimals only below 1,000 and only

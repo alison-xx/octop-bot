@@ -1399,6 +1399,7 @@ final class CreditTests: XCTestCase {
     func testBalanceIsTheWalletNotAMemberAllowance() {
         XCTAssertEqual(LynxceBackend.credits(inQuota: ["creditsRemaining": 1280.5, "effectiveCreditsRemaining": 10]), 1280.5)
         XCTAssertNil(LynxceBackend.credits(inQuota: ["balance": 3]))
+        XCTAssertEqual(LynxceBackend.credits(inQuota: ["creditsRemaining": 0, "availableCredits": 7700]), 7700)
         XCTAssertEqual(LynxceBackend.formatCredits(12800), "12,800")
         XCTAssertEqual(LynxceBackend.formatCredits(12.5), "12.50")
         XCTAssertEqual(LynxceBackend.formatCredits(12), "12")

@@ -84,11 +84,15 @@ async def balance(services: SharedServices, user_id: int, source: WalletSource) 
         data = await lynxce_cloud.request_cloud(
             services, user_id, "GET", "/api/user/quota", expected_account_id=account.account_id
         )
+        # availableCredits (sent for X-Lynxce-App: octopbot) adds the Octop-only membership
+        # and trial credits to the shared wallet in creditsRemaining. Older servers omit it.
         # effectiveCreditsRemaining may instead reflect an enterprise member's monthly limit.
+        quota = data if isinstance(data, dict) else {}
+        available = quota.get("availableCredits")
         return WalletBalance(
             source=source,
             account_id=account.account_id,
-            credits=_credits(data.get("creditsRemaining") if isinstance(data, dict) else None),
+            credits=_credits(quota.get("creditsRemaining") if available is None else available),
         )
     grant = await asyncio.to_thread(lynxce.connection_id, services, user_id)
     if not grant:
