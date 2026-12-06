@@ -78,6 +78,8 @@ async def test_cloud_checkout_only_mints_for_displayed_wallet(
             data = {"code": "x" * 43}
         elif req.url.path == "/api/user/quota":
             data = {"creditsRemaining": -1.25, "effectiveCreditsRemaining": 0}
+            if account == "second":  # Octop-only membership credits come on top of the wallet
+                data["availableCredits"] = 7698.75
         elif req.url.path == "/api/user/personal-api-keys":  # desktop sign-in's chat key
             data = {"id": "key-" + account, "secret": "sk-" + account}
         else:
@@ -127,6 +129,8 @@ async def test_cloud_checkout_only_mints_for_displayed_wallet(
         "recharge_mode": "ticket",
     }
     assert "no-store" in wallet.headers["cache-control"]
+    member = await client.get(API, params={"source": "cloud"}, headers=alice)
+    assert member.json()["credits"] == 7698.75
     body = {"source": "cloud", "expected_account_id": "first"}
     good = await client.post(API + "/recharge", headers=admin, json=body)
     assert "no-store" in good.headers["cache-control"]

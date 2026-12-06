@@ -294,10 +294,12 @@ object LynxceProtocol {
     }
 
     /**
-     * The wallet balance from `/api/user/quota`, the figure a recharge adds to. (`effectiveCreditsRemaining`
-     * can instead be an enterprise member's monthly allowance, so it is not shown next to "Recharge".)
+     * What Octop Bot can spend, from `/api/user/quota`: `availableCredits` is the wallet plus the Octop-only
+     * membership and trial credits; older servers only send the wallet in `creditsRemaining`.
+     * (`effectiveCreditsRemaining` can instead be an enterprise member's monthly allowance, so it is not shown.)
      */
-    fun balance(data: JsonElement): Double? = data.asObject()?.double("creditsRemaining")
+    fun balance(data: JsonElement): Double? =
+        data.asObject()?.let { it.double("availableCredits") ?: it.double("creditsRemaining") }
 
     /**
      * Credits as every client shows them: grouped integers ("4,454,029"), and two decimals only below 1,000

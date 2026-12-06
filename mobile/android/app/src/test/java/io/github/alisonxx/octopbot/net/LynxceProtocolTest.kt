@@ -167,6 +167,8 @@ class LynxceProtocolTest {
         // The wallet, not an enterprise member's monthly allowance.
         assertEquals(12800.5, LynxceProtocol.balance(Http.parse("""{"creditsRemaining":12800.5,"effectiveCreditsRemaining":3}""")))
         assertNull(LynxceProtocol.balance(Http.parse("""{"plan":"free","credits":12}""")))
+        // Membership credits only Octop Bot can spend are part of what it shows.
+        assertEquals(7700.0, LynxceProtocol.balance(Http.parse("""{"creditsRemaining":0,"availableCredits":7700}""")))
     }
 
     @Test
