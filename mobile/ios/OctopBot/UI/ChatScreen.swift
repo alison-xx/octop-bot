@@ -14,6 +14,10 @@ struct ChatScreen: View {
     @State private var editing = false
     /// Octop Bot cloud only: the Bot's cloud computer floating over the chat.
     @State private var cloudFloat: CloudFloat?
+    /// Server Bots only: whether this Bot can take a voice call (nil until known, or on servers without calls).
+    @State private var callSettings: CallSettings?
+    @State private var call: CallSession?
+    @State private var callUnavailable: String?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -40,6 +44,22 @@ struct ChatScreen: View {
         .sheet(isPresented: $showHistory) { HistorySheet(chat: chat) }
         .sheet(isPresented: $editing) { BotEditor(bot: chat.bot) }
         .fullScreenCover(isPresented: $showVoice) { VoiceModeView(chat: chat) }
+        .fullScreenCover(item: $call) { call in
+            CallView(call: call) { thread in
+                // A DEBUG call to another test server's Bot leaves no thread here.
+                guard let thread, model.server?.callAgent(chat.bot.id) == chat.bot.id else { return }
+                Task { await chat.openThread(thread) }
+            }
+        }
+        .alert(Text("call.unavailable"), isPresented: Binding(get: { callUnavailable != nil }, set: { if !$0 { callUnavailable = nil } })) {
+            Button("common.done") { callUnavailable = nil }
+        } message: {
+            Text(verbatim: callUnavailable ?? "")
+        }
+        .task(id: chat.bot.id) {
+            guard !chat.bot.isLocal, let server = model.server else { return }
+            callSettings = try? await server.callSettings(agent: chat.bot.id)
+        }
         .onAppear {
             model.lastBotId = chat.bot.id
             model.showing(chat.bot)
@@ -95,6 +115,14 @@ struct ChatScreen: View {
                 if let cloudFloat, cloudFloat.available {
                     CloudFloatToggle(float: cloudFloat)
                 }
+                if let callSettings {
+                    Button(action: startCall) {
+                        Image(systemName: "phone").font(Self.barIcon).frame(width: 40, height: 44)
+                            .foregroundStyle(callSettings.available && chat.bot.canSend ? Palette.text : Palette.secondary.opacity(0.5))
+                    }
+                    .accessibilityLabel(Text("call.start"))
+                    .accessibilityIdentifier("callButton")
+                }
                 Button { showHistory = true } label: {
                     Image(systemName: "clock.arrow.circlepath").font(Self.barIcon).frame(width: 40, height: 44)
                 }
@@ -115,6 +143,25 @@ struct ChatScreen: View {
         .padding(.bottom, 2)
         .background(Palette.background)
         .zIndex(1)
+    }
+
+    /// Dial at once; a Bot that can't take calls says why.
+    private func startCall() {
+        guard let server = model.server, call == nil else { return }
+        Haptics.tap()
+        Task {
+            let settings = (try? await server.callSettings(agent: chat.bot.id)) ?? callSettings
+            if let settings { callSettings = settings }
+            guard let settings, settings.available else {
+                callUnavailable = CallView.reason(settings?.unavailableCode ?? "VOICE_CALL_UNAVAILABLE")
+                return
+            }
+            guard chat.bot.canSend else {
+                callUnavailable = L("call.code.AGENT_NOT_RUNNING")
+                return
+            }
+            call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: settings)
+        }
     }
 
     private var botPill: some View {

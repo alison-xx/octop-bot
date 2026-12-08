@@ -53,8 +53,11 @@
 	<string>Octop Bot checks your reminders and, after you confirm, adds the to-dos your Bots find for you.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Octop Bot turns what you say into text when your account has no speech service.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
