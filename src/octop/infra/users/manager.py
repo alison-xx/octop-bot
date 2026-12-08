@@ -179,6 +179,9 @@ class UserManager:
                     ErrorCode.EMAIL_TAKEN,
                     f"email {normalized_email!r} already exists",
                 )
+            from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+
+            ensure_seat_available(self._services)
             try:
                 uid = self._services.user_repo.create(
                     username=username,
@@ -276,7 +279,9 @@ class UserManager:
 
             if row is None:
                 from octop.infra.db.repos.user_roles import seeded_user_role_assignment
+                from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
 
+                ensure_seat_available(self._services)
                 assignment = seeded_user_role_assignment(self._services.db)
                 sso_role_id = assignment[0] if assignment else Role.USER
                 sso_role_name = assignment[1] if assignment else None
@@ -867,6 +872,10 @@ class UserManager:
         row = self._services.user_repo.get_by_username(username)
         if row is None:
             raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+        if row.disabled:
+            from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+
+            ensure_seat_available(self._services)
         self._services.user_repo.set_disabled(row.id, False)
         self._services.settings_repo.delete(_DISABLED_REASON_KEY.format(row.id))
         user = User(

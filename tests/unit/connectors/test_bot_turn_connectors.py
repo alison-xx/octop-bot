@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
 from octop.config import OctopConfig
 from octop.infra.agents.manager import AgentManager
@@ -18,6 +19,7 @@ from octop.infra.connectors.crypto import encrypt_credentials
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.services import build_shared_services
+from octop.infra.gateway.process.message_keys import is_owner_turn
 from octop.infra.utils.paths import PathLayout
 from octop.infra.utils.ulid import new_ulid
 
@@ -98,6 +100,7 @@ async def _resolve(
     explicit: list[str] | None,
     *,
     apply_defaults: bool | None = False,
+    owner_turn: bool = True,
 ) -> Any:
     return await resolve_turn_mcp(
         manager,
@@ -105,6 +108,7 @@ async def _resolve(
         user_id=uid,
         explicit=explicit,
         apply_defaults=apply_defaults,
+        owner_turn=owner_turn,
     )
 
 
@@ -179,6 +183,55 @@ async def test_bot_turn_only_for_the_bots_owner(manager: AgentManager) -> None:
         )
         guest = int(conn.execute("SELECT id FROM users WHERE username = 'guest'").fetchone()["id"])
     assert manager.bot_turn_mcp_servers(ALLOWED, guest) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("bot_edition")
+async def test_turns_the_owner_did_not_write_keep_pick_and_default_open_rules(
+    manager: AgentManager,
+) -> None:
+    """IM senders and group guests resolve to the owner's id but get no implicit connectors."""
+    uid = _owner(manager)
+    news = _connector(manager, uid)
+    opened = _connector(manager, uid, default_open=True)
+
+    resolved = await _resolve(manager, ALLOWED, uid, None, apply_defaults=True, owner_turn=False)
+    assert resolved is not None
+    assert resolved.harness == [opened]
+    assert await _resolve(manager, ALLOWED, uid, [], owner_turn=False) is None
+    resolved = await _resolve(manager, ALLOWED, uid, [news], owner_turn=False)
+    assert resolved is not None
+    assert resolved.harness == [news]
+
+
+def _inbound(channel_type: str, subject_id: str) -> InboundMessage:
+    return InboundMessage(
+        channel_type=channel_type,
+        channel_id="c1",
+        channel_subject=ChannelSubject(subject_id=subject_id),
+        content=[TextContent(text="hi")],
+        text="hi",
+    )
+
+
+@pytest.mark.parametrize(
+    ("channel_type", "subject_id", "expected"),
+    [
+        ("dashboard", "7", True),
+        ("cli", "7", True),
+        ("mcp", "7", True),
+        ("octop_bot_group", "7", True),
+        # Someone else on the dashboard, a group guest, and IM senders (numeric ids included).
+        ("dashboard", "8", False),
+        ("octop_bot_group", "8", False),
+        ("telegram", "7", False),
+        ("wecom", "openid-7", False),
+    ],
+)
+def test_is_owner_turn(channel_type: str, subject_id: str, expected: bool) -> None:
+    msg = _inbound(channel_type, subject_id)
+    assert is_owner_turn(msg, agent_owner_id=7) is expected
+    assert is_owner_turn(msg, agent_owner_id=None) is False
 
 
 @pytest.mark.asyncio

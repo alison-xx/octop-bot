@@ -6,85 +6,16 @@ from dataclasses import dataclass
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
+from octop.infra.utils.audit_categories import category_for
 
 ACTOR_SYSTEM = "_system"
 ACTOR_ADMIN = "_admin"
 
-# Audit categories (``docs/octop-bot-enterprise.md`` §7.8). Every row gets one when it is
-# written, derived from its action name, so callers need not pass it. Migration 038 backfills
-# older rows with the same rules (``tests/unit/db/test_audit_categories.py`` keeps them in step).
-AUTH = "auth"
-MEMBERS = "members"
-PERMISSIONS = "permissions"
-RESOURCE = "resource"
-MODELS = "models"
-BOTS = "bots"
-KNOWLEDGE = "knowledge"
-CONNECTORS = "connectors"
-SECURITY = "security"
-BOT_ACTION = "bot_action"
-SYSTEM = "system"
-OTHER = "other"
-
-CATEGORIES: tuple[str, ...] = (
-    AUTH,
-    MEMBERS,
-    PERMISSIONS,
-    RESOURCE,
-    MODELS,
-    BOTS,
-    KNOWLEDGE,
-    CONNECTORS,
-    SECURITY,
-    BOT_ACTION,
-    SYSTEM,
-    OTHER,
+# The users row an actor names: its username, or ``user:<id>`` as API-token events write it.
+_ACTOR_USER = (
+    "SELECT u.department_id FROM users u "
+    "WHERE u.username = ? OR 'user:' || CAST(u.id AS TEXT) = ? LIMIT 1"
 )
-
-_EXACT = {
-    "user.set_permissions": PERMISSIONS,
-    "user.set_role": PERMISSIONS,
-    "bot.tool": BOT_ACTION,
-}
-
-# First match wins, so a longer prefix goes before a shorter one it starts with.
-_PREFIXES: tuple[tuple[str, str], ...] = (
-    ("user_role.", PERMISSIONS),
-    ("auth.", AUTH),
-    ("user.", MEMBERS),
-    ("invite.", MEMBERS),
-    ("api_token.", MEMBERS),
-    ("admin.", MEMBERS),
-    ("enterprise.directory.", MEMBERS),
-    ("enterprise.", RESOURCE),
-    ("provider.", MODELS),
-    ("model.", MODELS),
-    ("agent.", BOTS),
-    ("cron.", BOTS),
-    ("expert.", BOTS),
-    ("skill_package.", BOTS),
-    ("knowledge.", KNOWLEDGE),
-    ("connector.", CONNECTORS),
-    ("security.", SECURITY),
-    ("webauthn.", SECURITY),
-    ("captcha.", SECURITY),
-    ("sso.", SECURITY),
-    ("backup.", SYSTEM),
-    ("cloud.", SYSTEM),
-    ("ops.", SYSTEM),
-    ("computer.", SYSTEM),
-)
-
-
-def category_for(action: str) -> str:
-    """The audit category of an action name such as ``auth.login`` or ``user_role.update``."""
-    exact = _EXACT.get(action)
-    if exact is not None:
-        return exact
-    for prefix, category in _PREFIXES:
-        if action.startswith(prefix):
-            return category
-    return OTHER
 
 
 @dataclass(frozen=True)
@@ -130,8 +61,7 @@ class AuditRepo:
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO audit_log(ts, actor, action, target, payload, category, department_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, "
-                "(SELECT u.department_id FROM users u WHERE u.username = ?))",
+                f"VALUES (?, ?, ?, ?, ?, ?, ({_ACTOR_USER}))",
                 (
                     now_ts(),
                     actor,
@@ -139,6 +69,7 @@ class AuditRepo:
                     target,
                     payload or None,
                     category or category_for(action),
+                    actor,
                     actor,
                 ),
             )
@@ -183,8 +114,9 @@ class AuditRepo:
         before_id: int | None = None,
         limit: int = 100,
     ) -> list[AuditRow]:
-        """Newest first. ``department_path`` is an ``org_departments.path`` ("/a/b/"): rows of
-        that department and every department under it. ``before_id`` pages backwards."""
+        """Newest first, in write order (``id``), so ``before_id`` pages without gaps even when
+        clocks disagree. ``department_path`` is an ``org_departments.path`` ("/a/b/"): rows of
+        that department and every department under it."""
         conditions: list[str] = []
         params: list[object] = []
         if since is not None:
@@ -194,8 +126,12 @@ class AuditRepo:
             conditions.append("a.ts < ?")
             params.append(until)
         if actor is not None:
-            conditions.append("a.actor = ?")
-            params.append(actor)
+            # A member's rows: by username, and the ``user:<id>`` API-token events write.
+            conditions.append(
+                "(a.actor = ? OR a.actor IN (SELECT 'user:' || CAST(u.id AS TEXT) "
+                "FROM users u WHERE u.username = ?))"
+            )
+            params.extend([actor, actor])
         if action is not None:
             conditions.append("a.action = ?")
             params.append(action)
@@ -214,7 +150,7 @@ class AuditRepo:
         sql = "SELECT a.* FROM audit_log a"
         if conditions:
             sql += " WHERE " + " AND ".join(conditions)
-        sql += " ORDER BY a.ts DESC, a.id DESC LIMIT ?"
+        sql += " ORDER BY a.id DESC LIMIT ?"
         params.append(limit)
         with self._db.connect() as conn:
             rows = conn.execute(sql, params).fetchall()

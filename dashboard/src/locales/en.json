@@ -1189,6 +1189,9 @@
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "Allowed storage root cannot be set while Octop is running in a container.",
     "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({{used}}/{{quota}}).",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({{used}}/{{quota}}).",
+    "ENTERPRISE_SEATS_FULL": "Every seat on this company's license is taken ({{used}}/{{seats}}). Ask an administrator to free a seat or add seats.",
+    "ENTERPRISE_LICENSE_EXPIRED": "This company's Octop Bot license has expired or can't be verified. Ask an administrator to install a new license.",
+    "ENTERPRISE_LICENSE_INVALID": "This license can't be used: {{reason}}.",
     "BOT_COUNT_LIMIT": "This account can have up to {{limit}} Bots and has reached that. Delete Bots you no longer use, then try again.",
     "BOT_GROUP_COUNT_LIMIT": "This account can have up to {{limit}} group chats and has reached that. Delete group chats you no longer use, then try again.",
     "BOT_GROUP_OWNER_ONLY": "Only the group owner can do this.",
@@ -10704,6 +10707,24 @@
         }
       },
       "manageTitle": "Organization",
+      "license": {
+        "title": "License",
+        "state": {
+          "unlicensed": "No license installed",
+          "invalid": "The installed license can't be verified",
+          "valid": "{{customer}} · License active",
+          "grace": "{{customer}} · License expired, in grace period",
+          "expired": "{{customer}} · License expired"
+        },
+        "seats": "{{used}} of {{limit}} seats in use.",
+        "seatsFull": "Every seat is taken; new employees can't join yet.",
+        "expires": "Valid until {{date}}, then {{days}} days of grace.",
+        "graceEnds": "The grace period ends on {{date}}. After that, employees can't sign in.",
+        "perpetual": "Perpetual license.",
+        "paste": "Paste a new license",
+        "install": "Install license",
+        "installed": "License installed."
+      },
       "menu": "Get Enterprise",
       "description": "Your company sets up models, expert Bots and knowledge bases once; everyone opens Octop Bot and starts working.",
       "inactive": "{{organization}}'s enterprise plan is not active",
@@ -10734,7 +10755,8 @@
       "tabs": {
         "members": "Members",
         "models": "Models",
-        "audit": "Audit"
+        "audit": "Audit",
+        "license": "License"
       },
       "models": {
         "title": "Company models",

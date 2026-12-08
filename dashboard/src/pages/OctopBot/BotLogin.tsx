@@ -4,21 +4,25 @@ import { ArrowRight, Cloud, MonitorSmartphone, UsersRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authApi } from "../../api/modules/auth";
+import { botCloudComputerApi } from "../../api/modules/botCloudComputer";
 import { setAuthToken } from "../../api/request";
 import { BOT_HOME, loginDestination } from "../../utils/botClientRoute";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
 import mascot from "../../assets/avatars/octop-mascot.webp";
 import { BotLoginBind, useBotLoginSocial } from "./BotLoginSocial";
+import LoginPage from "../Login";
 import LynxceSignInForm from "./LynxceSignInForm";
 import BotLoginPreview from "./BotLoginPreview";
 import { CrewTicker, LoginMascot } from "./BotStartHero";
 import styles from "./BotLogin.module.less";
 
-type Mode = "loading" | "lynxce" | "unavailable";
+type Mode = "loading" | "lynxce" | "password" | "unavailable";
 
 /**
- * Bot web build sign-in: Lynxce accounts only. An instance set up earlier with a local
+ * Bot web build sign-in: Lynxce accounts. An instance set up earlier with a local
  * password asks for that password once, to bind the Lynxce account to its owner.
+ * A private enterprise deployment has no Lynxce sign-in: its accounts use a password,
+ * the company directory (LDAP) or single sign-on, through the standard sign-in form.
  */
 export default function BotLogin() {
   const { t } = useTranslation();
@@ -36,15 +40,23 @@ export default function BotLogin() {
   useEffect(() => {
     let mounted = true;
     Promise.all([authApi.getAuthStatus(), authApi.getLynxceIdentityStatus()])
-      .then(([status, lynxce]) => {
+      .then(async ([status, lynxce]) => {
         if (!mounted) return;
         if (status.setup_required) {
           navigate("/setup", { replace: true });
           return;
         }
-        setCloud(lynxce.enabled && lynxce.cloud === true);
+        if (!lynxce.enabled) {
+          const info = await botCloudComputerApi.serverInfo().catch(() => null);
+          if (mounted)
+            setMode(
+              info?.sign_in.includes("password") ? "password" : "unavailable",
+            );
+          return;
+        }
+        setCloud(lynxce.cloud === true);
         setLegacy(lynxce.legacy_owner === true);
-        setMode(lynxce.enabled ? "lynxce" : "unavailable");
+        setMode("lynxce");
       })
       .catch(() => mounted && setMode("unavailable"));
     return () => {
@@ -58,6 +70,7 @@ export default function BotLogin() {
         <Spin aria-label={t("common.loading")} />
       </main>
     );
+  if (mode === "password") return <LoginPage />;
   const card = <LoginCard mode={mode} legacy={legacy} cloud={cloud} />;
   if (!cloud) return <main className={styles.page}>{card}</main>;
 
@@ -103,7 +116,7 @@ function LoginCard({
   legacy,
   cloud,
 }: {
-  mode: Exclude<Mode, "loading">;
+  mode: Exclude<Mode, "loading" | "password">;
   legacy: boolean;
   cloud: boolean;
 }) {

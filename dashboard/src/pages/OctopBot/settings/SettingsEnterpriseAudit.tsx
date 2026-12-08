@@ -1,6 +1,6 @@
 import { Button, Select, Spin } from "antd";
 import { Download } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   enterpriseApi,
@@ -79,16 +79,22 @@ export default function SettingsEnterpriseAudit() {
     enterpriseApi.members().then(setMembers, () => undefined);
   }, []);
 
+  // Only the latest request may touch the list: a slow answer for older filters is dropped.
+  const generation = useRef(0);
+
   const load = useCallback(
     async (beforeId?: number) => {
+      const mine = ++generation.current;
       setLoading(true);
       try {
         const page = await enterpriseAuditApi.list(filters, beforeId);
+        if (mine !== generation.current) return;
         setItems((current) =>
           beforeId && current ? [...current, ...page.items] : page.items,
         );
         setNext(page.next_before_id);
       } catch (error) {
+        if (mine !== generation.current) return;
         message.error(
           apiErrorMessage(
             error,
@@ -98,7 +104,7 @@ export default function SettingsEnterpriseAudit() {
         );
         if (!beforeId) setItems([]);
       } finally {
-        setLoading(false);
+        if (mine === generation.current) setLoading(false);
       }
     },
     [filters, t],

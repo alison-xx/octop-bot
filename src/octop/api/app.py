@@ -222,6 +222,7 @@ def build_app(server: OctopServer) -> FastAPI:
         desktop,
         enterprise,
         enterprise_audit,
+        enterprise_onprem,
         envs,
         experts,
         file_checkpoints,
@@ -358,6 +359,8 @@ def build_app(server: OctopServer) -> FastAPI:
                 else [_RouterMount(bot_computers.session_router, "/api/octop-bot", ["teams"])]
             ),
             _RouterMount(bot_workspace.router, "/api", ["teams"]),
+            _RouterMount(enterprise_onprem.license_router, "/api/enterprise", ["enterprise"]),
+            _RouterMount(enterprise_onprem.code_router, "/api/octop-bot", ["enterprise"]),
             _RouterMount(bot_groups.router, "/api", ["teams"]),
             _RouterMount(managed.router, "/api", ["agents"]),
             _RouterMount(text_assist.router, "/api", ["text-assist"]),

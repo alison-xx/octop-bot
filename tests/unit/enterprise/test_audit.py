@@ -10,10 +10,11 @@ from pathlib import Path
 
 from octop.api.routers.enterprise_audit import AuditCategory
 from octop.infra.db.migrate import _discover
-from octop.infra.db.repos.audit import BOT_ACTION, CATEGORIES, AuditRow, category_for
+from octop.infra.db.repos.audit import AuditRow
 from octop.infra.db.repos.org_departments import OrgDepartmentRow
 from octop.infra.db.services import RepoBundle
 from octop.infra.enterprise.audit import csv_lines, json_lines
+from octop.infra.utils.audit_categories import BOT_ACTION, CATEGORIES, category_for
 
 _SQL = next(p for v, p in _discover("sqlite") if v == 38).read_text(encoding="utf-8")
 
@@ -208,3 +209,63 @@ def test_old_sqlite_database_gains_the_columns(tmp_path: Path) -> None:
     run_migrations(pool)  # 038 again on a database that already has the columns
     with pool.connect() as conn:
         assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 38
+
+
+def test_paging_follows_write_order_when_clocks_disagree(repos: RepoBundle) -> None:
+    for _ in range(3):
+        repos.audit_repo.write(actor="amy", action="auth.login")
+    ids = sorted(r.id for r in repos.audit_repo.query(limit=10))
+    with repos.db.transaction() as conn:
+        for row_id, ts in zip(ids, (200, 100, 300), strict=True):
+            conn.execute("UPDATE audit_log SET ts = ? WHERE id = ?", (ts, row_id))
+    first = repos.audit_repo.query(limit=2)
+    rest = repos.audit_repo.query(before_id=first[-1].id, limit=2)
+    assert [r.id for r in first + rest] == ids[::-1]
+
+
+def test_api_token_actor_is_the_member(repos: RepoBundle) -> None:
+    repos.org_department_repo.replace_all(
+        [
+            OrgDepartmentRow(
+                department_id="d_sales",
+                parent_id=None,
+                name="Sales",
+                path="/d_sales/",
+                external_id="1",
+            )
+        ]
+    )
+    uid = repos.user_repo.create(username="amy", password_hash="x", role="user")
+    repos.user_repo.set_directory_fields(uid, department_id="d_sales", employment_status="active")
+    repos.audit_repo.write(actor=f"user:{uid}", action="api_token.create", target="t1")
+    row = repos.audit_repo.query(limit=1)[0]
+    assert row.category == "members" and row.department_id == "d_sales"
+    assert [r.id for r in repos.audit_repo.query(actor="amy", limit=5)] == [row.id]
+    assert [r.id for r in repos.audit_repo.query(department_path="/d_sales/", limit=5)] == [row.id]
+
+
+def test_a_skipped_038_is_repaired(repos: RepoBundle) -> None:
+    """A database whose recorded version already passed 038 still gets its columns."""
+    from octop.infra.db.migrate import _max_discovered_version, _table_columns, run_migrations
+
+    db = repos.db
+    uid = repos.user_repo.create(username="amy", password_hash="x", role="user")
+    repos.user_repo.set_directory_fields(uid, department_id="d_sales", employment_status="active")
+    with db.transaction() as conn:
+        conn.execute("DROP INDEX IF EXISTS idx_audit_category")
+        conn.execute("ALTER TABLE audit_log DROP COLUMN category")
+        conn.execute("ALTER TABLE audit_log DROP COLUMN department_id")
+        conn.execute(
+            "INSERT INTO audit_log(ts, actor, action) VALUES (1, ?, 'api_token.create')",
+            (f"user:{uid}",),
+        )
+        conn.execute("UPDATE _schema_version SET version = 999")
+    run_migrations(db)
+    assert {"category", "department_id"} <= _table_columns(db, "audit_log")
+    row = repos.audit_repo.query(limit=1)[0]
+    assert row.category == "members" and row.department_id == "d_sales"
+    with db.connect() as conn:
+        version = conn.execute("SELECT version FROM _schema_version").fetchone()
+    assert (version["version"] if hasattr(version, "keys") else version[0]) == (
+        _max_discovered_version(db.dialect)
+    )

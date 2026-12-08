@@ -428,6 +428,11 @@ async def purge_account(
         result.agents = len(
             await asyncio.to_thread(services.agent_repo.list_by_user, uid, include_shadows=True)
         )
+        # Group folders follow the user's workspace-root policy, which goes with the user.
+        from octop.infra.bot_groups.workspace import owner_rooms_dir  # noqa: PLC0415
+
+        rooms = await asyncio.to_thread(owner_rooms_dir, services, uid)
+        await asyncio.to_thread(shutil.rmtree, rooms, ignore_errors=True)
         await users.remove(row.username, agent_manager=agent_manager)
     await asyncio.to_thread(_drop_user_keys, services, uid)
     await asyncio.to_thread(

@@ -68,6 +68,18 @@
   },
   "octop_bot": {
     "media_delivered": "Generated files available to open or download in this chat ({count}).",
+    "web_search": {
+      "empty_query": "Web search failed: the search query is empty.",
+      "unauthorized": "Web search failed: the Lynxce sign-in has expired. Sign in to Lynxce again and retry.",
+      "no_credits": "Web search failed: not enough Lynxce credits (about 3.6 credits per search). Top up and retry.",
+      "http_error": "Web search failed: the Lynxce gateway returned HTTP {status}. Try again later.",
+      "unreachable": "Web search failed: could not reach the Lynxce gateway. Try again later.",
+      "bad_response": "Web search failed: the Lynxce gateway returned a result that could not be read.",
+      "no_results": "Web search found no relevant pages (no search fee was charged). Try a more specific query.",
+      "off_line": "web_search is not available on this model, so nothing was searched or charged. Answer without it or use the search tools offered.",
+      "sources": "Sources:",
+      "cite": "When you answer the user, end with a separate \"Sources:\" paragraph listing the sources you used as \"- [n] [title](link)\"."
+    },
     "lynxce": {
       "callback_connected": "Connected to Lynxce",
       "callback_return": "Return to Octop Bot and choose a chat model to start your conversation.",
@@ -767,6 +779,9 @@
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "Allowed storage root cannot be set while Octop is running in a container.",
     "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({used}/{quota}).",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({used}/{quota}).",
+    "ENTERPRISE_SEATS_FULL": "Every seat on this company's license is taken ({used}/{seats}). Ask an administrator to free a seat or add seats.",
+    "ENTERPRISE_LICENSE_EXPIRED": "This company's Octop Bot license has expired or can't be verified. Ask an administrator to install a new license.",
+    "ENTERPRISE_LICENSE_INVALID": "This license can't be used: {reason}.",
     "BOT_COUNT_LIMIT": "This account can have up to {limit} Bots and has reached that. Delete Bots you no longer use, then try again.",
     "BOT_GROUP_COUNT_LIMIT": "This account can have up to {limit} group chats and has reached that. Delete group chats you no longer use, then try again.",
     "BOT_GROUP_OWNER_ONLY": "Only the group owner can do this.",

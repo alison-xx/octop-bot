@@ -151,8 +151,13 @@ export default function BotClientSettings() {
     botAccountName(user, t("botClient.account.lynxceUser"));
   const { recharge, opening } = useRecharge();
   const lynxceSignedIn = web || Boolean(cloudAccount);
+  // A private enterprise deployment is a web build without Lynxce sign-in: its admin runs users,
+  // directory sign-in and security from here.
+  const privateEnterprise =
+    serverInfo?.capabilities?.enterprise_license === true;
   const adminItems =
-    !lynxceSignedIn && (edition === "desktop" || edition === "server")
+    (!lynxceSignedIn && (edition === "desktop" || edition === "server")) ||
+    privateEnterprise
       ? buildNavSections(user)
           .find((group) => group.id === "admin")
           ?.items.filter((item) => LOCAL_ADMIN_PATHS.includes(item.path)) ?? []
@@ -263,8 +268,12 @@ export default function BotClientSettings() {
   // A model chosen on the account (Lynxce or one of my keys) wins over this
   // computer's configured services until "use local models" clears it.
   const accountModel = ownModel || personalModel || null;
+  // Cloud lists no host services; the account's own choice is the model.
   const currentModel =
-    accountModel || (cloudEdition ? null : models?.[0]?.model ?? null);
+    accountModel ||
+    (cloudEdition
+      ? ownKeys?.selected_model ?? null
+      : models?.[0]?.model ?? null);
   const ready = cloudEdition || Boolean(accountModel || models?.length);
   const returnToChat = () =>
     navigate(back, {
@@ -398,6 +407,7 @@ export default function BotClientSettings() {
               ) : section === "enterprise" ? (
                 <SettingsEnterprise
                   mode={enterpriseSectionMode(scope) ?? "offer"}
+                  license={privateEnterprise}
                 />
               ) : section === "general" ? (
                 <div className={settings.page}>

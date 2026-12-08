@@ -1,9 +1,10 @@
 -- Schema v38: audit categories (docs/octop-bot-enterprise.md §7.8).
 -- ``category`` groups actions for the enterprise audit page (auth, members, permissions,
 -- resource, models, bots, knowledge, connectors, security, bot_action, system, other); new rows
--- get it from ``octop.infra.enterprise.audit.category_for``, which this backfill mirrors.
+-- get it from ``octop.infra.utils.audit_categories.category_for``, which this backfill mirrors.
 -- ``department_id`` is the actor's main department when the row was written, so a member
--- who moves keeps their history where it happened.
+-- who moves keeps their history where it happened. The actor is a username, or ``user:<id>``
+-- as API-token events write it.
 
 ALTER TABLE audit_log ADD COLUMN category TEXT;
 ALTER TABLE audit_log ADD COLUMN department_id TEXT;
@@ -40,10 +41,12 @@ END
 WHERE category IS NULL;
 
 UPDATE audit_log SET department_id = (
-  SELECT u.department_id FROM users u WHERE u.username = audit_log.actor
+  SELECT u.department_id FROM users u
+  WHERE u.username = audit_log.actor OR 'user:' || CAST(u.id AS TEXT) = audit_log.actor
+  LIMIT 1
 )
 WHERE department_id IS NULL;
 
-CREATE INDEX IF NOT EXISTS idx_audit_category ON audit_log(category, ts);
+CREATE INDEX IF NOT EXISTS idx_audit_category ON audit_log(category, id);
 
 UPDATE _schema_version SET version = 38;

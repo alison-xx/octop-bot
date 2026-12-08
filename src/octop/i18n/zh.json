@@ -68,6 +68,18 @@
   },
   "octop_bot": {
     "media_delivered": "已交付 {count} 个生成文件，可在会话中打开或下载。",
+    "web_search": {
+      "empty_query": "联网搜索失败：搜索词为空。",
+      "unauthorized": "联网搜索失败：灵策账号登录已失效，请重新登录灵策后再试。",
+      "no_credits": "联网搜索失败：灵策积分不足（每次搜索约 3.6 积分），请充值后再试。",
+      "http_error": "联网搜索失败：灵策网关返回 HTTP {status}，请稍后再试。",
+      "unreachable": "联网搜索失败：连不上灵策网关，请稍后再试。",
+      "bad_response": "联网搜索失败：灵策网关返回了无法识别的结果。",
+      "no_results": "联网搜索没有找到相关网页（本次不收搜索费）。可以换个更具体的搜索词再试。",
+      "off_line": "当前模型不提供 web_search，本次没有搜索也没有扣费。请直接回答，或改用当前提供的搜索工具。",
+      "sources": "来源：",
+      "cite": "回答用户时，在末尾单起一段「来源：」，按「- [n] [标题](链接)」列出你用到的来源。"
+    },
     "lynxce": {
       "callback_connected": "已连接灵策智算",
       "callback_return": "返回 Octop Bot，选择聊天模型后开始对话。",
@@ -767,6 +779,9 @@
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "容器环境下不能设置「允许的存储根目录」。",
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{used}/{quota}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{used}/{quota}）。",
+    "ENTERPRISE_SEATS_FULL": "企业许可证的席位已用完（{used}/{seats}）。请联系管理员停用不用的账号或增加席位。",
+    "ENTERPRISE_LICENSE_EXPIRED": "企业的 Octop Bot 许可证已过期或无法验证，请联系管理员安装新的许可证。",
+    "ENTERPRISE_LICENSE_INVALID": "这个许可证不能用：{reason}。",
     "BOT_COUNT_LIMIT": "这个账号最多有 {limit} 个 Bot，已经满了。删掉不用的 Bot 后再建。",
     "BOT_GROUP_COUNT_LIMIT": "这个账号最多有 {limit} 个群聊，已经满了。删掉不用的群聊后再建。",
     "BOT_GROUP_OWNER_ONLY": "只有群主可以这样操作。",

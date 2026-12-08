@@ -14,6 +14,7 @@ from octop.api.common.client_ip import resolve_client_ip
 from octop.api.deps import ACCESS_TOKEN_RESPONSE_HEADER, current_user, get_server
 from octop.infra.auth.captcha import current_env, ensure_captcha, load_effective, public_config
 from octop.infra.auth.mfa import MfaService
+from octop.infra.enterprise.license import ensure_member_access
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.email import normalize_email
 from octop.infra.users.permissions import effective_permissions
@@ -223,6 +224,7 @@ async def login(
                 amr = "ldap"
     if user is None:
         raise OctopError(ErrorCode.AUTH_FAILED, "invalid credentials")
+    ensure_member_access(server.services, user)
     mfa = MfaService(server.services)
     if mfa.has_verified_factor(user.id):
         return mfa.issue_mfa_challenge(user, amr=amr)

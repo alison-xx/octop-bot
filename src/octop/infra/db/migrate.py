@@ -130,17 +130,21 @@ def _ensure_org_departments_schema(db: DatabasePool) -> None:
 
 
 def _ensure_audit_categories_schema(db: DatabasePool) -> None:
-    """Migration 038 on SQLite, idempotent: the two ``audit_log`` columns, backfill, index."""
+    """Migration 038, idempotent on either dialect: the two ``audit_log`` columns, backfill
+    of rows still without them, index. Also run when a recorded version skipped the file."""
     if not _table_exists(db, "audit_log"):
         return
     _ensure_column(db, "audit_log", "category", "TEXT")
     _ensure_column(db, "audit_log", "department_id", "TEXT")
     path = next(p for version, p in _discover(db.dialect) if version == 38)
     sql = path.read_text(encoding="utf-8")
-    start = sql.index("UPDATE audit_log")
-    end = sql.index("UPDATE _schema_version")
+    body = sql[sql.index("UPDATE audit_log") : sql.index("UPDATE _schema_version")]
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            _apply_postgresql_migration(conn, body)
+        return
     with db.connect() as conn:
-        conn.executescript(sql[start:end])
+        conn.executescript(body)
 
 
 def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
@@ -2535,6 +2539,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_instance_lease_schema(db)
             if max_version >= 26:
                 _ensure_invite_redemptions_schema(db)
+            if max_version >= 38:
+                _ensure_audit_categories_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2588,6 +2594,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_instance_lease_schema(db)
     if max_version >= 26:
         _ensure_invite_redemptions_schema(db)
+    if max_version >= 38:
+        _ensure_audit_categories_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 

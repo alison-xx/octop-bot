@@ -83,4 +83,43 @@ describe("SettingsEnterpriseAudit", () => {
     await waitFor(() => expect(exported).toHaveBeenCalled());
     expect(exported.mock.calls[0][1]).toBe("csv");
   });
+
+  it("ignores a slow answer for filters that changed", async () => {
+    let finishOld: (page: {
+      items: AuditItem[];
+      next_before_id: null;
+    }) => void = () => undefined;
+    const list = vi
+      .spyOn(enterpriseAuditApi, "list")
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishOld = resolve;
+          }),
+      )
+      .mockResolvedValue({
+        items: [{ ...TOOL, id: 9, actor_name: "New" }],
+        next_before_id: null,
+      });
+
+    render(<SettingsEnterpriseAudit />);
+    fireEvent.mouseDown(
+      screen.getByRole("combobox", {
+        name: "botSettings.enterprise.audit.range",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByText("botSettings.enterprise.audit.ranges.7"),
+    );
+    expect(await screen.findByText("New")).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(2);
+
+    finishOld({
+      items: [{ ...TOOL, actor_name: "Old" }],
+      next_before_id: null,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText("Old")).toBeNull();
+    expect(screen.getByText("New")).toBeTruthy();
+  });
 });

@@ -5,7 +5,7 @@ document.documentElement.lang = zh ? "zh-CN" : "en";
 const t = zh
   ? {
       title: "连接到自建服务器",
-      hint: "填写你自建 Octop 服务器的公网地址。连接后 Octop Bot 会重新打开，并在那台服务器上登录。",
+      hint: "填写你自建 Octop 服务器的地址，或公司给的企业码。连接后 Octop Bot 会重新打开，并在那台服务器上登录。",
       placeholder: "https://octop.example.com",
       connect: "连接",
       checking: "正在检查…",
@@ -19,10 +19,12 @@ const t = zh
       unreachable: "连接不上这个地址，请确认服务器已启动，且这台电脑能访问。",
       "not-octop": "这个地址上没有找到 Octop 服务器。",
       loopback: "这是这台电脑自己的地址。要用这台电脑，请点「使用本机服务」。",
+      "code-unknown": "没有找到这个企业码，请核对后再试，或直接填写公司服务器地址。",
+      "code-offline": "现在查不了企业码（需要能访问互联网）。请直接填写公司服务器地址。",
     }
   : {
       title: "Connect to your own server",
-      hint: "Enter the public address of your Octop server. Octop Bot reopens and signs in there.",
+      hint: "Enter the address of your Octop server, or the enterprise code your company gave you. Octop Bot reopens and signs in there.",
       placeholder: "https://octop.example.com",
       connect: "Connect",
       checking: "Checking…",
@@ -36,6 +38,8 @@ const t = zh
       unreachable: "Couldn't reach that address. Check the server is running and reachable from this computer.",
       "not-octop": "No Octop server was found at that address.",
       loopback: "That's this computer's own address. To use this computer, choose the local service instead.",
+      "code-unknown": "That enterprise code wasn't found. Check it, or enter your company's server address.",
+      "code-offline": "Enterprise codes can't be looked up right now (this needs Internet access). Enter your company's server address instead.",
     };
 
 const bridge = window.octopServer!;

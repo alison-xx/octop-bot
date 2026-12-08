@@ -6,9 +6,7 @@ Only on an enterprise instance; requires ``org.audit`` (``docs/octop-bot-enterpr
 from __future__ import annotations
 
 import asyncio
-import json
 import time
-from collections.abc import Iterator
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -16,9 +14,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from octop.api.deps import get_server, require_permission
-from octop.infra.db.repos.audit import CATEGORIES, SECURITY, AuditRow
 from octop.infra.desktop import bot_enterprise_enabled
-from octop.infra.enterprise.audit import EXPORT_MAX_ROWS, csv_lines, json_lines
+from octop.infra.enterprise import audit
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 
@@ -38,10 +35,9 @@ AuditCategory = Literal[
     "system",
     "other",
 ]
-"""The categories of ``octop.infra.db.repos.audit.CATEGORIES``, for request validation."""
+"""The categories of ``octop.infra.enterprise.audit.CATEGORIES``, for request validation."""
 
 PAGE_MAX = 200
-_EXPORT_BATCH = 1000
 
 
 def _enterprise_only() -> None:
@@ -86,34 +82,18 @@ def _filters(
     since: int | None = Query(None, description="Unix seconds, inclusive."),
     until: int | None = Query(None, description="Unix seconds, exclusive."),
     server: Any = Depends(get_server),
-) -> dict[str, Any]:
-    department_path: str | None = None
-    if department_id:
-        department = server.services.org_department_repo.get(department_id)
-        if department is None:
-            raise OctopError.localized(ErrorCode.NOT_FOUND)
-        department_path = department.path
-    return {
-        "categories": list(category) if category else None,
-        "actor": actor or None,
-        "department_path": department_path,
-        "since": since,
-        "until": until,
-    }
+) -> audit.AuditFilters:
+    return audit.filters_for(
+        server.services,
+        categories=list(category) if category else None,
+        actor=actor,
+        department_id=department_id,
+        since=since,
+        until=until,
+    )
 
 
-def _labels(server: Any) -> tuple[dict[str, str], dict[str, str]]:
-    services = server.services
-    names = {
-        row.username: row.display_name
-        for row in services.user_repo.list(include_disabled=True)
-        if row.display_name
-    }
-    departments = {row.department_id: row.name for row in services.org_department_repo.list_all()}
-    return names, departments
-
-
-def _item(row: AuditRow, names: dict[str, str], departments: dict[str, str]) -> AuditItem:
+def _item(row: Any, names: dict[str, str], departments: dict[str, str]) -> AuditItem:
     return AuditItem(
         id=row.id,
         ts=row.ts,
@@ -135,7 +115,7 @@ def _item(row: AuditRow, names: dict[str, str], departments: dict[str, str]) -> 
     dependencies=[Depends(_enterprise_only)],
 )
 async def audit_categories(_: Any = Depends(require_permission("org.audit"))) -> AuditCategories:
-    return AuditCategories(categories=list(CATEGORIES))
+    return AuditCategories(categories=list(audit.CATEGORIES))
 
 
 @router.get(
@@ -147,39 +127,23 @@ async def audit_categories(_: Any = Depends(require_permission("org.audit"))) ->
     "departments under it) and time. Page with before_id. Requires org.audit.",
 )
 async def list_audit(
-    filters: dict[str, Any] = Depends(_filters),
+    filters: audit.AuditFilters = Depends(_filters),
     before_id: int | None = Query(None, description="Return rows older than this id."),
     limit: int = Query(50, ge=1, le=PAGE_MAX),
     _: Any = Depends(require_permission("org.audit")),
     server: Any = Depends(get_server),
 ) -> AuditPage:
     def run() -> AuditPage:
-        rows = server.services.audit_repo.query(**filters, before_id=before_id, limit=limit + 1)
-        names, departments = _labels(server)
-        page = rows[:limit]
+        rows, next_before_id = audit.browse(
+            server.services, filters, before_id=before_id, limit=limit
+        )
+        names, departments = audit.labels(server.services)
         return AuditPage(
-            items=[_item(row, names, departments) for row in page],
-            next_before_id=page[-1].id if len(rows) > limit else None,
+            items=[_item(row, names, departments) for row in rows],
+            next_before_id=next_before_id,
         )
 
     return await asyncio.to_thread(run)
-
-
-def _export_rows(server: Any, filters: dict[str, Any]) -> Iterator[AuditRow]:
-    repo = server.services.audit_repo
-    before_id: int | None = None
-    sent = 0
-    while sent < EXPORT_MAX_ROWS:
-        batch = repo.query(
-            **filters,
-            before_id=before_id,
-            limit=min(_EXPORT_BATCH, EXPORT_MAX_ROWS - sent),
-        )
-        if not batch:
-            return
-        yield from batch
-        sent += len(batch)
-        before_id = batch[-1].id
 
 
 @router.get(
@@ -188,27 +152,19 @@ def _export_rows(server: Any, filters: dict[str, Any]) -> Iterator[AuditRow]:
     response_class=StreamingResponse,
     dependencies=[Depends(_enterprise_only)],
     description=f"The same filters as the list, as CSV (UTF-8 with BOM) or JSON, newest first, "
-    f"at most {EXPORT_MAX_ROWS} rows. The export itself is audited. Requires org.audit.",
+    f"at most {audit.EXPORT_MAX_ROWS} rows. The export itself is audited. Requires org.audit.",
 )
 async def export_audit(
     format: Literal["csv", "json"] = Query("csv"),  # noqa: A002
-    filters: dict[str, Any] = Depends(_filters),
+    filters: audit.AuditFilters = Depends(_filters),
     user: User = Depends(require_permission("org.audit")),
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
     await asyncio.to_thread(
-        server.services.audit_repo.write,
-        actor=user.username,
-        action="audit.export",
-        target=format,
-        payload=json.dumps(
-            {key: value for key, value in filters.items() if value is not None},
-            ensure_ascii=False,
-        ),
-        category=SECURITY,
+        audit.record_export, server.services, username=user.username, fmt=format, filters=filters
     )
-    rows = _export_rows(server, filters)
-    body = csv_lines(rows) if format == "csv" else json_lines(rows)
+    rows = audit.export_rows(server.services, filters)
+    body = audit.csv_lines(rows) if format == "csv" else audit.json_lines(rows)
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
     media = "text/csv; charset=utf-8" if format == "csv" else "application/json"
     return StreamingResponse(
