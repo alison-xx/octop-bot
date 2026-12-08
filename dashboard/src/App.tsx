@@ -23,6 +23,7 @@ import BotClientRoutes, {
   BotClientSetupRoute,
 } from "./pages/OctopBot/BotClientRoutes";
 import BotLoginRoute from "./pages/OctopBot/BotLoginRoute";
+import BotInviteRoute from "./pages/OctopBot/BotInviteRoute";
 import CloudComputerScreenPage from "./pages/OctopBot/CloudComputerScreenPage";
 import MainLayout from "./layouts/MainLayout";
 import LoginPage from "./pages/Login";
@@ -245,6 +246,9 @@ function ThemedApp() {
               element={botEdition ? <BotClientSetupRoute /> : <SetupPage />}
             />
             {!botEdition && <Route path="/invite" element={<InvitePage />} />}
+            {isBotWebClient() && (
+              <Route path="/invite" element={<BotInviteRoute />} />
+            )}
             <Route path="/share/:shareId" element={<SharePage />} />
             <Route
               path="/*"
