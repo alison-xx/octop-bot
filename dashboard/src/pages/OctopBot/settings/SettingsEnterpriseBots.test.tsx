@@ -49,6 +49,16 @@ describe("SettingsEnterpriseBots", () => {
     await waitFor(() =>
       expect(setLocks).toHaveBeenCalledWith("T1", ["persona", "skills"]),
     );
+    // The push button ignores clicks while the lock change is still saving.
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByLabelText(
+            "botSettings.enterprise.bots.lock.skills",
+          ) as HTMLInputElement
+        ).disabled,
+      ).toBe(false),
+    );
 
     fireEvent.click(screen.getByText("botSettings.enterprise.bots.push"));
     await waitFor(() => expect(push).toHaveBeenCalledWith("T1"));
