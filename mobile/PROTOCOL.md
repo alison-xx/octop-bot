@@ -434,3 +434,60 @@ channels). Self-hosted servers usually have neither, so their phones poll.
   or `{type: friend_accepted, userId}`; tapping opens that friend chat or the requests list.
   Lynxce only delivers to bundle ids it allows (today only its own app), so this waits on a Lynxce
   change that accepts `cn.lynxce.octopbot` and `io.github.alisonxx.octopbot`.
+
+## V. Voice calls (server mode)
+
+Real-time phone calls with a Bot (Qwen `qwen-audio-3.1-realtime-flash`). The phone talks only to the
+Octop server; the server relays to the Lynxce gateway, which holds the model key and bills the
+account's credits. Offered on Octop Bot cloud and on servers whose owner signed in with Lynxce; the
+phone-only modes (direct Lynxce gateway, no account) show no call button.
+
+| Purpose | Request | Response |
+|---|---|---|
+| Voices | `GET /api/voice-call/voices` | `{default, voices:[{id, name, style, gender:"female"\|"male", language:"zh"\|"en"}]}` |
+| Voice preview | `GET /api/voice-call/voices/{id}/preview` (Bearer) | `audio/mp4` (AAC, ~5 s); cache by id |
+| Call settings | `GET /api/agents/{id}/voice-call` | `{voice, voice_is_default, available, unavailable_code?, credits_per_minute?}` |
+| Change voice | `PUT /api/agents/{id}/voice-call {voice}` (`voice:null` = account default) | same as GET |
+| Account default voice | `PUT /api/voice-call/default {voice}` | `{voice}` |
+
+`available:false` comes with `unavailable_code` (`LYNXCE_ACCOUNT_REQUIRED`, `VOICE_CALL_UNAVAILABLE`,
+`AGENT_NOT_RUNNING`): grey out the call button and show the localized reason. `credits_per_minute`
+is shown under the call button when present ("约 N 积分/分钟").
+
+**Call socket.** `wss://<server>/api/agents/{id}/voice-call/ws?token=<jwt>[&thread_id=<tid>][&voice=<id>]`
+(resume: add `&call_id=<id>&resume=<token>`). Binary frames are audio only; text frames are JSON.
+
+- Up (phone → server): binary = PCM16LE mono **16 kHz**, 20–100 ms per frame, sent in real time.
+  While muted keep sending frames of zeros (the model's VAD and timing need a steady stream).
+- Down (server → phone): binary = PCM16LE mono **24 kHz**, the Bot's voice, in order.
+
+Phone → server JSON:
+
+| Frame | Meaning |
+|---|---|
+| `{"type":"interrupt"}` | Stop the Bot now (tap on the character). |
+| `{"type":"voice","voice":"<id>"}` | Change voice mid-call; the server reconnects upstream with the text history (~1 s, `notice reconnecting`/`reconnected`). The new voice is also saved for this Bot. |
+| `{"type":"hangup"}` | End the call; the server answers `ended` and closes. |
+| `{"type":"ping","t":<ms>}` | Server answers `{"type":"pong","t":<same>}`; RTT > 800 ms or no pong for 3 s → show "网络不佳". Send every 2 s. |
+
+Server → phone JSON:
+
+| Frame | Meaning |
+|---|---|
+| `{"type":"ready","call_id","resume","voice","input_rate":16000,"output_rate":24000,"thread_id","resumed":bool,"elapsed","max_seconds","credits_per_minute"}` | Start sending audio (on resume, continue the timer from `elapsed`). `credits_per_minute` is the rate Lynxce quoted for this call, or null. |
+| `{"type":"state","state":"listening"\|"user_speaking"\|"thinking"\|"bot_speaking"}` | Drives the character: listening/user_speaking → `searching`, thinking → `thinking`, bot_speaking → `working`. |
+| `{"type":"interrupted"}` | The user cut in: drop every queued Bot sample immediately (also do this on `state:user_speaking`). Audio after this frame belongs to the next reply. |
+| `{"type":"user.transcript","id","text","final":bool}` | The user's words; replace the line with the same `id`. A pause splits one sentence into several ids. |
+| `{"type":"bot.transcript","id","text","final":bool}` | The Bot's words (full text, not a delta); replace by `id`. Sent once its voice starts, so an answer the user cut off before hearing it never shows. |
+| `{"type":"notice","code":"low_balance","minutes_left":n}` · `{"code":"reconnecting"}` · `{"code":"reconnected","voice"}` · `{"code":"time_limit","seconds_left":n}` | Non-fatal banners. |
+| `{"type":"error","code","message"}` | Fatal; `message` is localized. Codes: `LYNXCE_ACCOUNT_REQUIRED`, `INSUFFICIENT_CREDITS`, `VOICE_CALL_UNAVAILABLE`, `VOICE_CALL_BUSY`, `AGENT_NOT_FOUND`, `NETWORK_ERROR`. `INSUFFICIENT_CREDITS` → offer top-up as for chats. |
+| `{"type":"ended","reason":"hangup"\|"balance"\|"time_limit"\|"error"\|"timeout","seconds","thread_id"}` | Last frame, then the server closes the socket; the transcript is already in `thread_id` (refresh that chat). A new call from the same account ends the old one with `reason:"error"`. |
+
+**Resume.** If the socket drops without `hangup`, the server keeps the call for 30 s. Reconnect with
+`call_id` and `resume` (backoff 0.5, 1, 2, 4 s); `ready` then has `resumed:true` and `elapsed`. After 30 s
+the server ends the call and saves the transcript; a late resume gets close code 4404.
+
+**Close codes.** 4001 auth failed, 4003 not the Bot's owner, 4404 unknown/expired call, 1000 normal.
+
+**After the call** the thread gets a "📞 语音通话 · m:ss" line followed by the call's sentences as normal
+user/assistant messages; open that thread (or refresh it) to show them.

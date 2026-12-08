@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Octop Bot 实时语音通话设计</title>
+<meta name="claude:search" content="Octop Bot 手机 App 实时语音通话功能的设计文档：架构、协议、界面草图、计费方案和风险。页面以深色通话界面草图开头，下面是三段链路图、协议表、计费选项和实施清单。类似豆包打电话的语音通话方案。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 工程设计文档，结论先行，克制
+   IDEA: 一通电话的「来电卡」——通话界面本身就是封面
+   PICTURE: 深色手机通话界面草图 + 三段链路
+   COLOUR and TYPE: 钢灰面板、黑、白、信号绿 #19c37d 作唯一强调；Inter Tight + Inter
+   LAYOUT: 首屏左结论右手机；下面按章节平铺，表格可在手机上折叠 */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#0f1214);--panel:light-dark(#ffffff,#171b1e);--ink:light-dark(#111416,#eef1f3);--mute:light-dark(#5b646b,#9aa3a9);--line:light-dark(#d5dbe0,#2a3034);--acc:#19c37d;--warn:#e8251a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"PingFang SC","Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,"PingFang SC",sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:28px;margin-top:0}h3{font-size:18px;margin:1.4em 0 .4em}
+p{max-width:70ch;margin:.5em 0}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:center}
+.lead{font-size:18px}.k{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.k div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.k b{display:block;font:700 24px "Inter Tight",sans-serif}.k span{color:var(--mute);font-size:13px}
+.phone{justify-self:center;width:300px;height:600px;border-radius:44px;background:#050607;border:10px solid #23292d;color:#f4f4f5;position:relative;overflow:hidden;box-shadow:0 30px 60px -30px #000}
+.phone .top{text-align:center;padding:38px 0 0;font-size:13px;color:#9a9aa3}.phone .name{font:700 22px "Inter Tight",sans-serif;color:#fff;margin-top:6px}
+.orb{width:150px;height:150px;border-radius:50%;margin:46px auto 0;background:radial-gradient(circle at 35% 30%,#7ef0bd,#19c37d 45%,#0b5d3b);position:relative;animation:breathe 2.4s ease-in-out infinite}
+.orb::after{content:"";position:absolute;inset:-18px;border-radius:50%;border:2px solid #19c37d66;animation:ring 2.4s ease-out infinite}
+@keyframes breathe{50%{transform:scale(1.06)}}@keyframes ring{from{transform:scale(.9);opacity:1}to{transform:scale(1.25);opacity:0}}
+@media (prefers-reduced-motion:reduce){.orb,.orb::after{animation:none}}
+.wave{display:flex;gap:4px;justify-content:center;height:28px;align-items:center;margin-top:30px}.wave i{width:4px;border-radius:2px;background:#19c37d}
+.sub{margin:22px 22px 0;background:#141416;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.5;color:#d4d4d8}.sub em{color:#9a9aa3;font-style:normal}
+.ctrl{position:absolute;left:0;right:0;bottom:34px;display:flex;justify-content:space-around;padding:0 18px}
+.ctrl div{text-align:center;font-size:11px;color:#9a9aa3}.ctrl span{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#1e1e22;margin:0 auto 6px;font-size:20px;color:#fff}
+.ctrl .end span{background:var(--warn)}
+section h2{border-top:1px solid var(--line);padding-top:24px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch;margin:18px 0}
+.node{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}.node b{display:block;font-family:"Inter Tight",sans-serif;font-size:17px}.node small{color:var(--mute);display:block;margin-top:4px;line-height:1.45}
+.node.hl{border-color:var(--acc)}.arrow{font-size:13px;color:var(--acc);margin-top:8px}
+table{border-collapse:collapse;width:100%;margin:12px 0;background:var(--panel);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14.5px}th{font-weight:600;color:var(--mute);font-size:13px}
+td.n{text-align:right;white-space:nowrap}code{font:13px/1.4 ui-monospace,Menlo,monospace;background:light-dark(#e4e8eb,#22282c);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}.card h3{margin-top:0}
+.ask{background:light-dark(#e4f8ee,#0e2a1d);border:1px solid var(--acc);border-radius:14px;padding:16px 18px;margin:16px 0}
+.ask b{color:light-dark(#0b6b44,#7ef0bd)}
+ul{padding-left:1.2em;margin:.4em 0}li{margin:.25em 0;max-width:72ch}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.scr{background:#050607;color:#f4f4f5;border-radius:24px;padding:16px;font-size:13px;min-height:250px}
+.scr .row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #222}.scr .row:last-child{border:0}
+.dot{width:26px;height:26px;border-radius:50%;flex:none}.play{margin-left:auto;color:#19c37d}
+.sel{color:#19c37d;margin-left:6px}
+.note{color:var(--mute);font-size:13px}
+.scroll{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}.scroll a{color:var(--ink)}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols,.mini{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.flow{grid-template-columns:minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-7.8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<div class="band"><div class="wrap hero">
+  <div>
+    <h1>给每个 Bot 一部电话：千问实时语音，key 留在灵策</h1>
+    <p class="lead">App 只连 Octop 云端。Octop 负责人设、记忆、音色和通话记录，再通过灵策网关的中转连千问 <code>qwen-audio-3.1-realtime-flash</code>。百炼 key 和扣费都留在灵策，不会下发到 App。</p>
+    <p>2026-12-08 已在灵策生产容器里用现有百炼 key 实测：从建连到收到第一段音频约 0.7 秒；用户说话时服务端会自动打断 Bot。从 22 个候选音色里挑了 12 个能用的，并生成了试听片段。</p>
+    <div class="k">
+      <div><b>~0.7 s</b><span>首包音频（服务器实测）</span></div>
+      <div><b>¥0.03–0.08</b><span>每分钟模型成本（估算）</span></div>
+      <div><b>12</b><span>首批音色，可试听</span></div>
+    </div>
+  </div>
+  <div class="phone" aria-label="通话界面草图">
+    <div class="top">通话中 · 03:12</div>
+    <div class="top name">小章鱼</div>
+    <div class="orb"></div>
+    <div class="wave" aria-hidden="true"><i style="height:10px"></i><i style="height:22px"></i><i style="height:14px"></i><i style="height:26px"></i><i style="height:12px"></i><i style="height:20px"></i><i style="height:8px"></i></div>
+    <div class="sub"><em>你：</em>这把李白出什么装？<br>小章鱼：先出暗影战斧，再补一把无尽战刃……</div>
+    <div class="ctrl"><div><span>🎙</span>静音</div><div><span>🔊</span>扬声器</div><div><span>字</span>字幕</div><div class="end"><span>✕</span>挂断</div></div>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+<nav class="scroll"><a href="#arch">架构</a><a href="#proto">协议</a><a href="#ui">界面与交互</a><a href="#bg">后台通话</a><a href="#billing">计费方案</a><a href="#risk">风险</a><a href="#plan">实施与验收</a></nav>
+
+<section id="arch"><h2>架构：三段链路，key 只在最后一段</h2>
+<div class="flow">
+  <div class="node"><b>手机 App</b><small>采集 16 kHz PCM，播放 24 kHz PCM；端侧回声消除；静音、扬声器、字幕、挂断</small><div class="arrow">WSS → bot.lynxce.cn</div></div>
+  <div class="node hl"><b>Octop 云端</b><small><code>/api/agents/{id}/voice-call/ws</code>：鉴权 Bot 主人；把 SOUL、USER、MEMORY 和最近聊天拼成通话指令；处理音色、断线续接；挂断后把通话记录写回聊天</small><div class="arrow">WSS → api.lynxce.cn</div></div>
+  <div class="node hl"><b>灵策网关中转</b><small><code>/api/v1/realtime</code>：用户的灵策密钥鉴权；用服务端百炼 key 连上游；限制可改的会话字段；按通话计量、预检余额、结算到 UsageLedger（product=octop_bot）</small><div class="arrow">WSS → 百炼北京</div></div>
+  <div class="node"><b>千问实时语音</b><small><code>qwen-audio-3.1-realtime-flash</code>，接入点是灵策现有 Workspace（cn-beijing.maas.aliyuncs.com），协议与 OpenAI Realtime 相同</small></div>
+</div>
+<h3>为什么中转放在灵策</h3>
+<ul>
+<li><b>Key 已经在灵策。</b>灵策后台「阿里云百炼」供应商的 key 和「百炼实时语音通话」的 WorkspaceId 都已配好，桌面版「打电话」正在用。千问AI 平台的两把 key 连 realtime 都返回 401，所以用百炼这把。</li>
+<li><b>扣费天然在灵策。</b>余额、钱包、产品归属和后台用量账本都在灵策。Octop 只需带上 <code>X-Lynxce-App: octopbot</code> 和 Bot id，流水就会按 Octop Bot 汇总，后台用量账本的「按产品汇总」能直接看到。</li>
+<li><b>人设和记录归 Octop。</b>Bot 的人设、记忆和聊天线程只在 Octop。App 只连 Octop，所以自建服务器也能用同一套客户端；只要主人登录了灵策账号就能打电话。</li>
+</ul>
+<p class="note">改动分布：灵策这边新增 realtime 中转模块、计费配置项和 nginx location；Octop 这边新增 <code>infra/voice_call</code>、路由和测试；iOS、Android 各新增一个通话模块和音色设置。</p>
+</section>
+
+<section id="proto"><h2>协议：App ↔ Octop 一条 WebSocket</h2>
+<p>二进制帧只用来传音频，JSON 帧用来传控制和字幕。完整约定写在 <code>mobile/PROTOCOL.md</code> 的「V. Voice calls」一节。</p>
+<table class="stack"><thead><tr><th>方向</th><th>帧</th><th>说明</th></tr></thead><tbody>
+<tr><td>App → Octop</td><td>二进制</td><td>PCM16LE 单声道 16 kHz，每帧 20–100 ms。静音时发同样长度的空白音频，保证节奏不断、VAD 能正常判断。</td></tr>
+<tr><td>Octop → App</td><td>二进制</td><td>PCM16LE 单声道 24 kHz，是 Bot 的声音。</td></tr>
+<tr><td>Octop → App</td><td><code>ready</code></td><td>带 call_id、resume token、当前音色、采样率、thread_id；续接成功时 <code>resumed:true</code>。</td></tr>
+<tr><td>Octop → App</td><td><code>state</code></td><td><code>listening / user_speaking / thinking / bot_speaking</code>，驱动动效。</td></tr>
+<tr><td>Octop → App</td><td><code>user.transcript</code>, <code>bot.transcript</code></td><td>双方的实时字幕，增量推送，结束时带 final。</td></tr>
+<tr><td>Octop → App</td><td><code>interrupted</code></td><td>用户插话后，App 立刻清空播放队列。Octop 会丢掉被取消那一轮的残余音频。</td></tr>
+<tr><td>Octop → App</td><td><code>notice</code></td><td><code>low_balance</code>（剩余分钟）、<code>reconnecting / reconnected</code>（上游重连或换音色）、<code>time_limit</code>。</td></tr>
+<tr><td>Octop → App</td><td><code>error</code>, <code>ended</code></td><td>error 带本地化文案和错误码（缺灵策账号、余额不足、服务不可用）。ended 带时长、结束原因和写回的 thread_id。</td></tr>
+<tr><td>App → Octop</td><td><code>interrupt</code>, <code>voice</code>, <code>hangup</code>, <code>ping</code></td><td>手动打断；通话中换音色（Octop 会带着文字历史重连上游，约 1 秒）；挂断；测网络延迟（RTT 超过 800 ms 或 3 秒收不到 pong，就显示「网络不佳」）。</td></tr>
+</tbody></table>
+<h3>断线重连</h3>
+<p>App 的连接断开后，Octop 会把上游保留 30 秒。App 带 <code>call_id</code> 和 <code>resume</code> 重连，就能回到同一通电话，字幕和计时都不丢。上游自己断开时（服务器错误、空闲超时），Octop 会带文字历史重建上游，App 那边只看到「正在重连」。</p>
+<h3>通话指令</h3>
+<p>指令依次拼入：Bot 名字和通话规则（口语、短句、不用 Markdown 或链接、被打断就停）、SOUL.md、USER.md、MEMORY.md、这个线程最近 12 条文字消息、服务器时区的当前时间，每段都有长度上限。另外开启 <code>enable_search</code>，问出装、比分这类实时信息时模型会自己联网，搜索次数单独计量。</p>
+<h3>通话记录写回</h3>
+<p>挂断后，Octop 先写一条「语音通话 · 时长」标记，再按顺序把双方的整句写进这个 Bot 的当前线程（没有线程就新建一个）。写回同时进入 harness 的检查点，所以之后打字聊天时 Bot 记得刚才电话里说过什么。</p>
+</section>
+
+<section id="ui"><h2>界面与交互</h2>
+<div class="mini">
+  <div class="scr"><b>聊天页顶栏</b>
+    <div class="row">☰ <span style="margin:auto;background:#1e1e22;border-radius:14px;padding:4px 12px">小章鱼</span> <span>📞</span> <span>✎</span></div>
+    <p style="color:#9a9aa3">顶栏的新对话按钮旁边加电话按钮，点一下直接拨号。没登录灵策、或 Bot 还在准备中时按钮置灰，并说明原因。</p></div>
+  <div class="scr"><b>设置 → 通话音色</b>
+    <div class="row"><span class="dot" style="background:#ff8fb1"></span>安倩 · 亲切自然 <span class="sel">✓</span><span class="play">▶</span></div>
+    <div class="row"><span class="dot" style="background:#ffb347"></span>安欢 · 活泼开朗<span class="play">▶</span></div>
+    <div class="row"><span class="dot" style="background:#7aa7ff"></span>南川 · 磁性低沉<span class="play">▶</span></div>
+    <div class="row"><span class="dot" style="background:#7ef0bd"></span>Emily · English<span class="play">▶</span></div></div>
+  <div class="scr"><b>锁屏 / 通知栏</b>
+    <div class="row">📞 小章鱼 · 通话中 03:12 <span class="play" style="color:#e8251a">挂断</span></div>
+    <p style="color:#9a9aa3">iOS 用实时活动（锁屏和灵动岛，带挂断按钮）。Android 用来电样式的常驻通知，带计时、静音、挂断，状态栏显示通话胶囊。</p></div>
+</div>
+<ul>
+<li><b>全屏通话页：</b>顶部是计时和网络状态；中间是 Bot 的形象，按状态切换动作（倾听时 <code>searching</code>，思考时 <code>thinking</code>，说话时 <code>working</code>），外面一圈光环随对方音量变化；下方是可收起的实时字幕；底部是静音、扬声器、字幕、挂断四个按钮。</li>
+<li><b>打断：</b>直接开口说话就会打断（服务端 VAD 判断），点一下 Bot 形象也能打断。打断时有轻微震动，播放立刻停止。</li>
+<li><b>网络：</b>弱网时顶部出现黄色「网络不佳」条。断线后显示「正在重连…」，30 秒内重连上就继续；重连不上就结束通话并保存记录。</li>
+<li><b>音色：</b>每个 Bot 可以单独设置音色（Bot 资料页的「通话音色」），没设置的 Bot 用账号默认（设置 → 通话）。点 ▶ 试听，选中即保存，下一次通话生效；通话中在「…」菜单里换音色，约 1 秒后生效。</li>
+<li><b>余额：</b>余额只够最后 2 分钟时，界面提示并震动一下；余额用完时，Bot 说完当前这句再挂断，然后弹出充值入口（iOS 只显示 App 内购）。</li>
+</ul>
+</section>
+
+<section id="bg"><h2>后台通话：边打王者边问出装</h2>
+<div class="cols">
+<div class="card"><h3>iOS</h3><ul>
+<li><code>AVAudioSession</code> 设为 <code>.playAndRecord</code> + <code>.voiceChat</code>（开启系统回声消除），并加上 <code>.mixWithOthers / .allowBluetooth / .defaultToSpeaker</code>，后台模式开 <code>audio</code>。</li>
+<li>不用 CallKit：CallKit 会把通话当成电话，打断游戏的声音。改用可混音的会话，游戏和 Bot 能同时出声。</li>
+<li>处理音频中断和线路切换（耳机、蓝牙），中断结束后自动恢复。</li>
+<li>实时活动（ActivityKit + 小组件扩展）显示计时，挂断按钮通过 App Intent 实现。</li></ul></div>
+<div class="card"><h3>Android</h3><ul>
+<li>前台服务类型 <code>microphone</code>，在 App 前台时启动，切到后台继续运行；使用 <code>CallStyle.forOngoingCall</code> 通知，带挂断和静音。</li>
+<li>录音源 <code>VOICE_COMMUNICATION</code>，开启 AEC 和 NS；音频模式 <code>MODE_IN_COMMUNICATION</code>，扬声器和听筒用 <code>setCommunicationDevice</code> 切换。</li>
+<li>音频焦点只申请 <code>GAIN_TRANSIENT_MAY_DUCK</code>，而且只在 Bot 说话时申请，说完就释放，游戏不会被暂停。</li></ul></div>
+<div class="card"><h3>和游戏一起用</h3><ul>
+<li>外放时，游戏声音会被麦克风收进去。系统回声消除能去掉大部分，但我们仍建议戴耳机，首次通话时会提示一次。</li>
+<li>如果游戏自己的语音占用了麦克风，iOS 上我们的录音会停止。App 会显示「麦克风被其他应用占用」，并在占用结束后自动恢复。</li></ul></div>
+</div>
+</section>
+
+<section id="billing"><h2>计费方案（价格请老板定）</h2>
+<p>灵策生产里给桌面「打电话」配的 <code>lynxce-realtime-voice</code> 现价是 0.02 积分/秒，即 1.2 积分/分钟。那条链路只做识别和朗读，比这次的端到端模型便宜，所以不能直接沿用。</p>
+<table class="stack"><thead><tr><th>项目</th><th>官方价（北京）</th><th>实测换算</th></tr></thead><tbody>
+<tr><td>音频输入</td><td class="n">¥6 / 百万 token</td><td>6.25 token/秒（5.12 秒 = 32 token）</td></tr>
+<tr><td>文本输入（指令、历史）</td><td class="n">¥1.5 / 百万 token</td><td>每轮都会把指令和历史重新计费一次</td></tr>
+<tr><td>输出（音频 + 字幕）</td><td class="n">¥12 / 百万 token</td><td>音频 12.5 token/秒（4.32 秒 = 54 token），字幕约 3–4 token/秒</td></tr>
+<tr><td>联网搜索</td><td class="n">单独计费</td><td>按 <code>usage.plugins.search.count</code> 计次；单价上线前从阿里云账单核实</td></tr>
+</tbody></table>
+<p>估算一分钟：用户说 30 秒、Bot 说 30 秒，共 6 轮，每轮指令和历史约 3,000 文本 token，<code>max_history_turns</code> 设为 10。这样每分钟成本约 ¥0.04（4 积分）。人设很长或历史很满时最高约 ¥0.08（8 积分）。真实通话跑完后，再用账本里的 token 明细核对一次。</p>
+<p><b>12-08 实测：</b>每轮回复的文本输入是 33–178 token，随历史增长；被打断（cancelled）的回复上游不返回 usage。这正是推荐按分钟计费的原因：按 token 收费时，被打断那几轮的成本收不回来。</p>
+<div class="cols">
+<div class="card"><h3>A · 按分钟（推荐）</h3><p>每分钟 X 积分，按秒折算，像普通电话一样好懂。灵策每 60 秒和挂断时各结算一次，每段写一笔流水，元数据里记录 token 明细和成本，方便核对毛利。</p></div>
+<div class="card"><h3>B · 按 token</h3><p>按成本 × 倍率收费（TokenHub 线是 ×3，千问AI 目录是 ×5）。价格最准，但用户事先不知道一分钟要多少积分，App 只能显示「约 N 积分/分钟」。</p></div>
+<div class="card"><h3>搜索</h3><p>可以按次加价（参照现有联网搜索的 3.6 积分/次），也可以计入分钟价、不单独收费，或者直接关掉搜索。</p></div>
+</div>
+<div class="ask"><b>需要你和老板拍板：</b>①选方案 A 还是 B；②定单价。方案 A 填每分钟多少积分；按成本 ×2 约 8–10 积分，×3 约 12–15 积分；会员标准档每月 7,000 积分，按 10 积分/分钟算能打约 700 分钟。③搜索怎么收：加价、包含在分钟价里，还是关闭。<br>代码里价格默认留空，留空时中转直接拒绝通话（返回「服务未开放」），由老板在灵策后台「系统配置」里填写，不需要发版。</div>
+</section>
+
+<section id="risk"><h2>风险</h2>
+<table class="stack"><thead><tr><th>风险</th><th>影响</th><th>对策</th></tr></thead><tbody>
+<tr><td>3.1-flash 的模型卡片写着「语音打断：不支持」，用户指南却说支持</td><td>打断体验</td><td>以真机实测为准。服务端在收到 <code>speech_started</code> 时主动发 <code>response.cancel</code> 并丢弃残余音频，App 端立即停止播放，两边都做。</td></tr>
+<tr><td>外放回声被当成用户插话，导致 Bot 不停打断自己</td><td>高</td><td>端侧用系统回声消除（iOS 的 voiceChat，Android 的 VOICE_COMMUNICATION + AEC）；VAD 阈值 0.5，静音判定 600 ms；首次通话提示戴耳机。</td></tr>
+<tr><td>百炼账号限流 RPM 60、TPM 10 万</td><td>同时在线约 30 通就会排队</td><td>上线后观察用量，需要时找阿里云提额；中转统计并发数，满了返回「线路繁忙」。</td></tr>
+<tr><td>上游会话时长或空闲时间到期</td><td>长通话中途断开</td><td>实测 3.1-flash 没有 120 秒会话上限，但 180 秒没有生成回复就会发 <code>response_idle_timeout</code> 并断开。Octop 遇到这种断开时静默重连，带上文字历史，App 不显示提示；60 秒内断开超过 3 次就按网络错误结束。单通上限 60 分钟，剩 1 分钟时提醒。灵策中转 60 秒收不到客户端消息也会断开。</td></tr>
+<tr><td>灵策中转进程重启</td><td>正在进行的通话断开，最后一段可能来不及结算</td><td>每 60 秒结算一次，最多漏结算 1 分钟。也可以在通话开始时写一条进行中记录，重启后由清理任务补结算（第二期）。</td></tr>
+<tr><td>Android 14 以上限制在后台启动麦克风前台服务</td><td>无法从后台发起通话</td><td>只能在 App 前台拨号；拨通后切到后台不受影响。</td></tr>
+<tr><td>工具调用（定时任务、文件、云电脑）</td><td>第一期电话里做不了这些操作</td><td>第一期只开联网搜索。第二期把 Bot 的常用工具注册成 function，由 Octop 执行后回传结果。</td></tr>
+</tbody></table>
+</section>
+
+<section id="plan"><h2>实施与验收</h2>
+<table class="stack"><thead><tr><th>部分</th><th>内容</th><th>状态</th></tr></thead><tbody>
+<tr><td>灵策</td><td>realtime 中转、会话字段白名单、余额预检、分段结算、计费配置组、nginx location、测试、Codex 复核、发版申请</td><td>代码和测试完成（含真实 PostgreSQL 扣费测试），待 Codex 复核与发版车；单价待老板定</td></tr>
+<tr><td>Octop</td><td><code>infra/voice_call</code>（音色表和试听、指令、上游连接、通话桥、写回）、路由、i18n、测试，PR 提到 alison-xx/octop-bot</td><td>完成，已连真实模型跑通通话、换音色、续接、打断和写回</td></tr>
+<tr><td>iOS</td><td>通话页、音频引擎（VoiceProcessingIO）、后台、实时活动、聊天页入口、音色设置和试听</td><td>完成，iPhone 模拟器连真实服务器跑通（注入音频当麦克风），锁屏实时活动可挂断</td></tr>
+<tr><td>Android</td><td>通话页、前台服务和通知、AudioRecord/AudioTrack、聊天页入口、音色设置和试听</td><td>完成，模拟器连真实服务器跑通（注入音频当麦克风）</td></tr>
+<tr><td>验收</td><td>iOS 模拟器和 Android 模拟器各打通一次完整通话（来回对话、打断、切后台、挂断后有记录）；换音色立即生效；灵策流水里能看到记录</td><td>待做</td></tr>
+</tbody></table>
+<p class="note">发版和应用商店提交不在本次范围内。模拟器没有真实麦克风时，用电脑麦克风或注入的音频文件代替，以录屏为准。</p>
+</section>
+</div></div>
+</body>
+</html>

@@ -134,6 +134,7 @@ include = [
     "src/octop/infra/agents/subagents/library/**/*",
     "src/octop/infra/agents/subagents/divisions.json",
     "src/octop/infra/control/desktop/scripts/**/*",
+    "src/octop/infra/voice_call/previews/*.m4a",
 ]
 artifacts = [
     "src/octop/dashboard/**/*",
