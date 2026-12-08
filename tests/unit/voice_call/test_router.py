@@ -66,7 +66,7 @@ def test_bot_voice_settings(client: TestClient, server: Any) -> None:
         "voice_is_default": True,
         "available": True,
         "unavailable_code": None,
-        "credits_per_minute": None,
+        "credits_per_minute": 10.0,
     }
     client.put("/api/voice-call/default", json={"voice": "libai_v3.1"})
     changed = client.put("/api/agents/mine/voice-call", json={"voice": "Andy_v3.1"}).json()

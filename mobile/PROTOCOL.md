@@ -452,7 +452,8 @@ phone-only modes (direct Lynxce gateway, no account) show no call button.
 
 `available:false` comes with `unavailable_code` (`LYNXCE_ACCOUNT_REQUIRED`, `VOICE_CALL_UNAVAILABLE`,
 `AGENT_NOT_RUNNING`): grey out the call button and show the localized reason. `credits_per_minute`
-is shown under the call button when present ("约 N 积分/分钟").
+(Lynxce's rate, 10 since 12-08; null only from servers that cannot tell) is shown as the call
+connects, right after the button is tapped ("约 N 积分/分钟").
 
 **Call socket.** `wss://<server>/api/agents/{id}/voice-call/ws?token=<jwt>[&thread_id=<tid>][&voice=<id>]`
 (resume: add `&call_id=<id>&resume=<token>`). Binary frames are audio only; text frames are JSON.

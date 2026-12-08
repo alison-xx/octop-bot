@@ -54,7 +54,8 @@ class CallSettingsOut(BaseModel):
         default=None, description="Why not, e.g. LYNXCE_ACCOUNT_REQUIRED."
     )
     credits_per_minute: float | None = Field(
-        default=None, description="Lynxce credits per call minute, when known."
+        default=None,
+        description="Lynxce credits per call minute, by the second: the relay's last quote, else the published rate.",
     )
 
 

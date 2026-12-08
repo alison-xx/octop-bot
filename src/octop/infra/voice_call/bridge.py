@@ -20,7 +20,12 @@ from typing import Any, Protocol
 
 from octop.i18n import tr
 from octop.infra.voice_call.instructions import ChatLine
-from octop.infra.voice_call.upstream import CallError, Upstream, session_config
+from octop.infra.voice_call.upstream import (
+    QUOTED_CREDITS_PER_MINUTE,
+    CallError,
+    Upstream,
+    session_config,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -345,7 +350,8 @@ class CallSession:
     def _on_lynxce_session(self, event: dict[str, Any]) -> None:
         rate = event.get("credits_per_minute")
         self.credits_per_minute = float(rate) if isinstance(rate, int | float) else None
-        self._registry.credits_per_minute = self.credits_per_minute
+        if self.credits_per_minute is not None:
+            self._registry.credits_per_minute = self.credits_per_minute
 
     async def _on_event(self, event: dict[str, Any]) -> None:
         kind = str(event.get("type", ""))
@@ -469,8 +475,8 @@ class CallRegistry:
 
     def __init__(self) -> None:
         self._calls: dict[str, CallSession] = {}
-        # The relay's last quoted rate, shown under the call button before the next call.
-        self.credits_per_minute: float | None = None
+        # The relay's last quoted rate, shown when a call connects; Lynxce's published rate until then.
+        self.credits_per_minute: float | None = QUOTED_CREDITS_PER_MINUTE
 
     async def start(self, setup: CallSetup) -> CallSession:
         for call in [c for c in self._calls.values() if c.setup.user_id == setup.user_id]:

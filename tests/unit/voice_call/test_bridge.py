@@ -368,3 +368,10 @@ async def test_a_relay_that_keeps_dropping_ends_the_call() -> None:
         await settle()
     assert client.of("error")[0]["code"] == "NETWORK_ERROR"
     assert client.of("ended")[0]["reason"] == "error"
+
+
+async def test_call_button_quotes_lynxce_rate_until_the_relay_says_otherwise() -> None:
+    registry = CallRegistry()
+    assert registry.credits_per_minute == 10.0
+    await registry.start(Recorder().setup())
+    assert registry.credits_per_minute == 2.5

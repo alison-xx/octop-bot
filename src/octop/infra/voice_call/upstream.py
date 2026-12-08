@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MODEL = "qwen-audio-3.1-realtime-flash"
+# Lynxce's published call rate (12-08: 10 credits a minute, by the second, search included).
+# Shown as "about N credits a minute" until the relay quotes its live rate in lynxce.session.
+QUOTED_CREDITS_PER_MINUTE = 10.0
 RELAY_URL = "wss://api.lynxce.cn/api/v1/realtime"
 CALL_ID_HEADER = "X-Lynxce-Call-Id"
 CONNECT_TIMEOUT_SECONDS = 10.0
