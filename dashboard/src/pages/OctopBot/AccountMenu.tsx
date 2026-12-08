@@ -127,7 +127,11 @@ export default function AccountMenu({
   const lynxceAccount = account?.account_id;
   const lynxceName = account?.display_name || lynxceAccount;
   const desktop = isBotOnlyDesktop();
-  const lynxce = desktop ? Boolean(lynxceName) : true;
+  const serverInfo = useBotServerInfo();
+  // A private enterprise deployment has no Lynxce: people sign in to company accounts here.
+  const company =
+    !desktop && serverInfo?.capabilities?.enterprise_license === true;
+  const lynxce = desktop ? Boolean(lynxceName) : !company;
   const [open, setOpen] = useState(false);
   const name =
     lynxceName ||
@@ -135,11 +139,14 @@ export default function AccountMenu({
       ? user?.username || ""
       : botAccountName(user, t("botClient.account.lynxceUser")));
   const source = t(
-    lynxce ? "botClient.account.lynxce" : "botClient.account.local",
+    company
+      ? "botClient.account.enterprise"
+      : lynxce
+      ? "botClient.account.lynxce"
+      : "botClient.account.local",
   );
   const from = { state: { from: location.pathname } };
   const credits = useLynxceCredits();
-  const serverInfo = useBotServerInfo();
   const enterprise = useEnterpriseDiscovery();
   const modelRecharge = useRecharge();
   const openWebsite = async (scope: "account" | "recharge") => {
@@ -277,7 +284,9 @@ export default function AccountMenu({
           },
         ]),
   ];
-  const avatar = lynxce ? (
+  // Company accounts show the person like a Lynxce account, without Lynxce's mark or wallet.
+  const signedIn = lynxce || company;
+  const avatar = signedIn ? (
     <LynxceAccountAvatar
       key={lynxceAccount}
       name={name}
@@ -296,7 +305,7 @@ export default function AccountMenu({
     <img className={styles.badge} src={lynxceLogo} alt="" />
   );
   // Top of the menu: who is signed in and what the account can spend.
-  const card = lynxce ? (
+  const card = signedIn ? (
     <div className={styles.card}>
       <div className={styles.cardWho}>
         <span className={styles.avatarWrap} data-size="large">

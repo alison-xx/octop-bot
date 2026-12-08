@@ -256,6 +256,14 @@ export function isBotEdition(): boolean {
   return isBotOnlyDesktop() || isBotWebClient();
 }
 
+/**
+ * i18n context for copy that names the product: "bot" picks the ``_bot`` variant
+ * ("Octop Bot") in Bot editions; Octop keeps the plain key.
+ */
+export function botBrand(): "bot" | undefined {
+  return isBotEdition() ? "bot" : undefined;
+}
+
 /** The Bot client is showing: a Bot edition not switched to classic Agent mode. */
 export function isBotClient(): boolean {
   return isBotEdition() && surfaceMode() !== "classic";

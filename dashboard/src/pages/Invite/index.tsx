@@ -29,6 +29,7 @@ import {
 import { ensureLocaleBundle, refreshServerLabels } from "../../i18n";
 import { useTheme } from "../../context/ThemeContext";
 import styles from "./invite.module.less";
+import { botBrand } from "../../utils/desktopBridge";
 
 const { Text, Title } = Typography;
 
@@ -153,7 +154,7 @@ export default function InvitePage() {
             />
           </div>
           <Text type="secondary" className={styles.inviteSubtitle}>
-            {t("invite.subtitle")}
+            {t("invite.subtitle", { context: botBrand() })}
           </Text>
 
           <Steps

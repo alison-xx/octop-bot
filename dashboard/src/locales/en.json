@@ -548,6 +548,7 @@
     "account": {
       "local": "Local account",
       "lynxce": "Lynxce account",
+      "enterprise": "Company account",
       "lynxceUser": "Lynxce user",
       "signInHint": "Sign in to Lynxce to chat on credits and give every Bot its own cloud computer.",
       "signIn": "Sign in to Lynxce",
@@ -8304,6 +8305,7 @@
     "forgotPassword": "Forgot password?",
     "forgotPasswordTitle": "Reset password",
     "forgotPasswordHelp": "Ask an administrator to reset it under Users. If you manage this host, run the command below on the machine where Octop is installed, using the same OS account that runs the service.",
+    "forgotPasswordHelp_bot": "Ask an administrator to reset it under Users. If you manage this host, run the command below on the machine where Octop Bot is installed, using the same OS account that runs the service.",
     "forgotPasswordCommand": "octop user passwd <username> --password <new-password>",
     "forgotPasswordHint": "You can omit --password to enter it interactively. New password: at least 8 characters with letters and digits.",
     "forgotPasswordLinux": "Open Terminal, then run the command above. If octop is not found:",
@@ -8332,6 +8334,7 @@
       "invalid_token": "The identity provider returned an invalid token.",
       "exchange": "Could not verify your identity-provider login.",
       "identity_taken": "This login is already linked to another Octop account.",
+      "identity_taken_bot": "This login is already linked to another Octop Bot account.",
       "generic": "Single sign-on failed. Please try again."
     },
     "providerKind": {
@@ -8373,6 +8376,7 @@
   "invite": {
     "title": "Join with invite",
     "subtitle": "Enter your invite code, create an account, then start using Octop.",
+    "subtitle_bot": "Enter your invite code, create an account, then start using Octop Bot.",
     "stepCode": "Invite",
     "stepAccount": "Account",
     "stepDone": "Done",
