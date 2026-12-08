@@ -31,6 +31,7 @@ from octop.infra.db.repos.health_days import HealthDayRepo
 from octop.infra.db.repos.hitl_pending import HitlPendingRepo
 from octop.infra.db.repos.invites import InviteRepo
 from octop.infra.db.repos.knowledge import KnowledgeRepo
+from octop.infra.db.repos.org_assignments import OrgAssignmentRepo
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfigRepo
 from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.providers import ProviderRepo
@@ -100,6 +101,7 @@ class RepoBundle:
     user_group_repo: UserGroupRepo
     user_group_member_repo: UserGroupMemberRepo
     resource_group_grant_repo: ResourceGroupGrantRepo
+    org_assignment_repo: OrgAssignmentRepo
     user_totp_repo: UserTotpRepo
     user_webauthn_repo: UserWebauthnRepo
     user_recovery_code_repo: UserRecoveryCodeRepo
@@ -150,6 +152,7 @@ class RepoBundle:
             user_group_repo=UserGroupRepo(db),
             user_group_member_repo=UserGroupMemberRepo(db),
             resource_group_grant_repo=ResourceGroupGrantRepo(db),
+            org_assignment_repo=OrgAssignmentRepo(db),
             user_totp_repo=UserTotpRepo(db),
             user_webauthn_repo=UserWebauthnRepo(db),
             user_recovery_code_repo=UserRecoveryCodeRepo(db),

@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SafariServices
 import SwiftUI
@@ -14,6 +15,14 @@ struct ChatScreen: View {
     @State private var editing = false
     /// Octop Bot cloud only: the Bot's cloud computer floating over the chat.
     @State private var cloudFloat: CloudFloat?
+    /// Server Bots only: whether this Bot can take a voice call (nil until known, or on servers without calls).
+    @State private var callSettings: CallSettings?
+    @State private var call: CallSession?
+    @State private var callUnavailable: String?
+    @State private var callSheet: CallSheet?
+    @State private var callSettingsOpen = false
+    /// The key sheet asked for the settings: open them once it has gone (two sheets can't swap in one step).
+    @State private var settingsAfterSheet = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -30,7 +39,12 @@ struct ChatScreen: View {
                 HitlCard(chat: chat, pause: pause)
                     .id(pause.id)
             }
-            Composer(chat: chat) { showVoice = true }
+            Composer(
+                chat: chat, onVoice: { showVoice = true },
+                onCall: callAction,
+                callEnabled: callSettings?.available == true && chat.bot.canSend,
+                callHint: callSettings?.needsOwnKey == true ? L("call.key.requiredTitle") : nil
+            )
         }
         .animation(.snappy, value: chat.pause)
         .animation(.snappy, value: model.showsLowBalanceBanner)
@@ -40,6 +54,59 @@ struct ChatScreen: View {
         .sheet(isPresented: $showHistory) { HistorySheet(chat: chat) }
         .sheet(isPresented: $editing) { BotEditor(bot: chat.bot) }
         .fullScreenCover(isPresented: $showVoice) { VoiceModeView(chat: chat) }
+        // Credits changed during the call: the next tap decides from fresh settings.
+        .fullScreenCover(item: $call, onDismiss: refreshCallSettings) { call in
+            CallView(call: call, onClose: { thread in
+                // A DEBUG call to another test server's Bot leaves no thread here.
+                guard let thread, model.server?.callAgent(chat.bot.id) == chat.bot.id else { return }
+                Task { await chat.openThread(thread) }
+            }, onOpenSettings: {
+                Task {
+                    // After the call screen has gone.
+                    try? await Task.sleep(for: .milliseconds(450))
+                    callSettingsOpen = true
+                }
+            })
+        }
+        .sheet(item: $callSheet, onDismiss: {
+            if settingsAfterSheet {
+                settingsAfterSheet = false
+                callSettingsOpen = true
+            }
+        }) { sheet in
+            switch sheet {
+            case .explainMicrophone:
+                CallMicExplainer(botName: chat.bot.name) {
+                    Task {
+                        // The system prompt follows the explainer; then dial if allowed.
+                        if await AVAudioApplication.requestRecordPermission() { startCall() } else { callSheet = .microphoneDenied }
+                    }
+                }
+            case .microphoneDenied:
+                CallMicDenied()
+            case .topUp(let needed):
+                CallTopUpSheet(needed: needed)
+            case .keyRequired(let help):
+                CallKeyRequiredSheet(helpURL: help) { settingsAfterSheet = true }
+            }
+        }
+        .sheet(isPresented: $callSettingsOpen, onDismiss: refreshCallSettings) {
+            if let server = model.server {
+                NavigationStack {
+                    VoiceCallSettingsView(server: server)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("common.done") { callSettingsOpen = false } } }
+                }
+            }
+        }
+        .alert(Text("call.unavailable"), isPresented: Binding(get: { callUnavailable != nil }, set: { if !$0 { callUnavailable = nil } })) {
+            Button("common.done") { callUnavailable = nil }
+        } message: {
+            Text(verbatim: callUnavailable ?? "")
+        }
+        .task(id: chat.bot.id) {
+            guard !chat.bot.isLocal, let server = model.server else { return }
+            callSettings = try? await server.callSettings(agent: chat.bot.id)
+        }
         .onAppear {
             model.lastBotId = chat.bot.id
             model.showing(chat.bot)
@@ -117,6 +184,71 @@ struct ChatScreen: View {
         .zIndex(1)
     }
 
+    /// Only Bots whose server offers calls get the call button (local Bots and older servers keep voice mode).
+    private var callAction: (() -> Void)? {
+        guard callSettings != nil else { return nil }
+        return startCall
+    }
+
+    /// Dial at once unless something must come first: the microphone, credits, a 千问 key.
+    private func startCall() {
+        guard let server = model.server, call == nil else { return }
+        Haptics.tap()
+        func decide(_ settings: CallSettings?) -> CallPreflight {
+            CallPreflight.decide(
+                settings: settings, microphone: AVAudioApplication.shared.recordPermission,
+                injectedMicrophone: CallSession.injectedAudio != nil
+            )
+        }
+        // With the user's own key there are no credits to run out: dial at once on the cached settings
+        // (the server still checks the key). Otherwise read the balance afresh, briefly, so a user who just
+        // spent their credits gets the top-up sheet instead of a dial tone and a refusal.
+        if let cached = callSettings, cached.mode == "own_key", decide(cached) == .dial, chat.bot.canSend {
+            call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: cached)
+            return
+        }
+        let agent = chat.bot.id
+        Task {
+            let fresh = await withTaskGroup(of: CallSettings?.self) { group in
+                group.addTask { try? await server.callSettings(agent: agent) }
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(2500))
+                    return nil
+                }
+                let first = await group.next() ?? nil
+                group.cancelAll()
+                return first
+            }
+            let settings = fresh ?? callSettings
+            if let settings { callSettings = settings }
+            let preflight = decide(settings)
+            switch preflight {
+            case .dial:
+                guard chat.bot.canSend, let settings else {
+                    callUnavailable = L("call.code.AGENT_NOT_RUNNING")
+                    return
+                }
+                call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: settings)
+            case .explainMicrophone:
+                callSheet = .explainMicrophone
+            case .microphoneDenied:
+                callSheet = .microphoneDenied
+            case .topUp(let needed):
+                callSheet = .topUp(needed)
+            case .keyRequired:
+                let help = (try? await server.callPreferences())?.keyHelpURL
+                callSheet = .keyRequired(help)
+            case .unavailable(let code):
+                callUnavailable = CallView.reason(code)
+            }
+        }
+    }
+
+    private func refreshCallSettings() {
+        guard let server = model.server else { return }
+        Task { callSettings = try? await server.callSettings(agent: chat.bot.id) }
+    }
+
     private var botPill: some View {
         Button { if model.canEdit(chat.bot) { editing = true } } label: {
             HStack(spacing: 6) {
@@ -153,6 +285,13 @@ struct ConversationView: View {
     @State private var atBottom = true
     @State private var viewing: ImageGallery?
 
+    /// A call's transcript lines fold into its card when the card is in the list.
+    static func shown(_ messages: [ChatMessage]) -> [ChatMessage] {
+        let cards = Set(messages.compactMap(\.voiceCall?.callId))
+        guard !cards.isEmpty else { return messages }
+        return messages.filter { message in message.voiceCallTurn.map { !cards.contains($0) } ?? true }
+    }
+
     var body: some View {
         Group {
             if chat.messages.isEmpty {
@@ -175,8 +314,9 @@ struct ConversationView: View {
                                 } label: { Label("chat.older", systemImage: "arrow.up") }
                                 .disabled(chat.isStreaming || chat.loadingOlder)
                             }
-                            ForEach(Array(chat.messages.enumerated()), id: \.element.id) { index, message in
-                                let previous = index > 0 ? chat.messages[index - 1].createdAt : nil
+                            let shown = Self.shown(chat.messages)
+                            ForEach(Array(shown.enumerated()), id: \.element.id) { index, message in
+                                let previous = index > 0 ? shown[index - 1].createdAt : nil
                                 if TimeLabel.needsSeparator(message.createdAt, after: previous) {
                                     TimeSeparator(date: message.createdAt)
                                 }
@@ -204,6 +344,9 @@ struct ConversationView: View {
                     }
                     .onChange(of: chat.queued.last?.id) {
                         if atBottom { proxy.scrollTo("bottom", anchor: .bottom) }
+                    }
+                    .onChange(of: chat.scrollToEndRequest) {
+                        withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) }
                     }
                     .overlay(alignment: .bottom) {
                         if !atBottom {
@@ -446,6 +589,15 @@ struct MessageRow: View {
     @State private var showThinking: Bool?
 
     var body: some View {
+        if let record = message.voiceCall {
+            CallRecordCard(record: record, bot: chat.bot)
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch message.role {
         case .user: userBubble
         case .system:
@@ -718,6 +870,11 @@ struct Composer: View {
     @Bindable var chat: ChatSession
     /// Voice mode, offered in place of Send while nothing is typed (like the web composer).
     var onVoice: (() -> Void)? = nil
+    /// A Bot that takes calls offers the call in place of voice mode; a greyed one says why when tapped.
+    var onCall: (() -> Void)? = nil
+    var callEnabled = true
+    /// Why a dimmed call button is dimmed (VoiceOver).
+    var callHint: String? = nil
     @State private var photos: [PhotosPickerItem] = []
     @State private var images: [Data] = []
     @State private var recorder = VoiceRecorder()
@@ -838,7 +995,21 @@ struct Composer: View {
                     .foregroundStyle(recorder.isRecording ? .red : Palette.secondary)
             }
             .accessibilityLabel(Text("chat.dictate"))
-            if let onVoice, !recorder.isRecording {
+            if let onCall, !recorder.isRecording {
+                Button(action: onCall) {
+                    Image(systemName: "phone.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                        .background(callEnabled ? Palette.text : Palette.secondary.opacity(0.35), in: Circle())
+                        .foregroundStyle(Palette.background)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("call.start"))
+                .accessibilityHint(Text(verbatim: callHint ?? (callEnabled ? "" : L("call.unavailable"))))
+                .accessibilityIdentifier("callButton")
+                .transition(.scale.combined(with: .opacity))
+            } else if let onVoice, !recorder.isRecording {
                 Button(action: onVoice) {
                     Image(systemName: "waveform")
                         .font(.system(size: 16, weight: .semibold))
@@ -896,5 +1067,21 @@ enum ImageResizer {
         format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         return resized.jpegData(compressionQuality: 0.82)
+    }
+}
+
+/// What the call button may show before dialing.
+enum CallSheet: Identifiable, Equatable {
+    case explainMicrophone, microphoneDenied
+    case topUp(Double)
+    case keyRequired(URL?)
+
+    var id: String {
+        switch self {
+        case .explainMicrophone: "mic"
+        case .microphoneDenied: "micDenied"
+        case .topUp: "topUp"
+        case .keyRequired: "key"
+        }
     }
 }

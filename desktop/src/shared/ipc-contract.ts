@@ -42,6 +42,25 @@ export interface PlatformInfo {
 
 export type BotShortcut = "search" | "newChat" | "cloud";
 
+/** A voice call, as the floating call window shows it (sent by the Bot page). */
+export interface CallFloatState {
+  name: string;
+  /** Voice portrait as a ``data:image/…`` URL; the window loads nothing from the network. */
+  avatar: string | null;
+  /** ``listening`` / ``thinking`` / ``bot_speaking`` / ``user_speaking`` / ``connecting`` / ``reconnecting``. */
+  state: string;
+  status: string;
+  muted: boolean;
+  canMute: boolean;
+  /** Epoch ms the call clock counts from; null before the call is live. */
+  startedAt: number | null;
+  working: boolean;
+  dark: boolean;
+  labels: { mute: string; unmute: string; hangup: string; restore: string; working: string };
+}
+
+export type CallFloatAction = "mute" | "hangup" | "restore" | "start" | "move" | "end";
+
 /** A new-message notification the Octop Bot page asks the shell to show. */
 export interface BotNotification {
   title: string;
@@ -131,6 +150,12 @@ export const IPC_CHANNELS = {
   botWorkspaceLogin: "octop:bot:workspace-login",
   botUseCloud: "octop:bot:use-cloud",
   orbPointer: "octop:orb:pointer",
+  /** Voice calls: the page reports the call; the floating window's buttons come back as commands. */
+  callFloatUpdate: "octop:call-float:update",
+  callFloatCommand: "octop:call-float:command",
+  /** Floating call window ↔ main (inline in preload/call.ts, which must stay one bundle). */
+  callFloatState: "octop:call-float:state",
+  callFloatAction: "octop:call-float:action",
   /** Linux square caption buttons. No-op on the other platforms. */
   windowMinimize: "octop:window-minimize",
   windowToggleMaximize: "octop:window-toggle-maximize",

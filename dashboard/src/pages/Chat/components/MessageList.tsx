@@ -32,6 +32,11 @@ import {
 import { BotTimeDivider } from "../../OctopBot/BotClientWelcome";
 import { isBotClient } from "../../../utils/desktopBridge";
 import ScrollToBottomButton from "./ScrollToBottomButton";
+import VoiceCallCard from "../../../components/VoiceCall/VoiceCallCard";
+import {
+  hideVoiceCallTurns,
+  parseVoiceCallCard,
+} from "../../../utils/voiceCall/card";
 import GeneratingIndicator from "./GeneratingIndicator";
 import TurnTimelineRail from "./TurnTimelineRail";
 import { isLiveAssistantTurn } from "./liveAssistantTurn";
@@ -164,6 +169,8 @@ interface GroupRenderContext {
   dividers?: ReadonlyMap<number, number>;
   /** Bot client: every task in the conversation, at its newest state. */
   botTasks?: BotTaskIndex;
+  /** The chat's Bot, named in voice-call transcripts. */
+  botName?: string;
 }
 
 function renderMessageGroup(
@@ -199,6 +206,23 @@ function renderGroupBody(
     lastAssistantGroupIndex: ctx.lastAssistantGroupIndex,
     lastUserGroupIndex: ctx.lastUserGroupIndex,
   });
+
+  const voiceCall =
+    group.messages.length === 1 ? parseVoiceCallCard(group.messages[0]) : null;
+  if (voiceCall) {
+    const msg = group.messages[0];
+    return (
+      <div
+        data-message-id={msg.id}
+        data-role="assistant"
+        ref={(el) => {
+          ctx.registerBubbleRef(msg.id, el);
+        }}
+      >
+        <VoiceCallCard data={voiceCall} botName={ctx.botName} />
+      </div>
+    );
+  }
 
   if (isBotClient() && group.messages[0]?.role === "assistant") {
     return (
@@ -321,7 +345,7 @@ function renderGroupBody(
 
 export default function MessageList(props: MessageListProps) {
   const {
-    messages,
+    messages: allMessages,
     introduction,
     agentId,
     composerLookups,
@@ -355,6 +379,11 @@ export default function MessageList(props: MessageListProps) {
 
   const { t } = useTranslation();
   const { agents, activeAgent } = useAgent();
+  // A call's sentences stay hidden while its card is drawn.
+  const messages = useMemo(
+    () => hideVoiceCallTurns(allMessages),
+    [allMessages],
+  );
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -907,8 +936,10 @@ export default function MessageList(props: MessageListProps) {
     [messages, taskStatuses, agentId, sessionKey],
   );
 
+  const botName = agents.find((agent) => agent.agent_id === agentId)?.name;
   const groupContext = useMemo<GroupRenderContext>(
     () => ({
+      botName,
       dividers,
       botTasks,
       agentId,
@@ -936,6 +967,7 @@ export default function MessageList(props: MessageListProps) {
       registerBubbleRef,
     }),
     [
+      botName,
       agentId,
       composerLookups,
       isStreaming,

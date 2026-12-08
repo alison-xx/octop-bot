@@ -165,6 +165,7 @@ fun HomeScreen(
     onNewBot: () -> Unit,
     onSettings: () -> Unit,
     onVoice: (String) -> Unit,
+    onCall: () -> Unit = {},
 ) {
     var newGroup by rememberSaveable { mutableStateOf(false) }
     /** "bot:<id>" or "group:<id>"; null follows the last Bot (Chief on a first launch). */
@@ -292,7 +293,7 @@ fun HomeScreen(
             when {
                 shown?.startsWith("bot:") == true -> key(shown) {
                     val id = shown.removePrefix("bot:")
-                    ChatScreen(model, id, onBack = {}, onEditBot = { onEditBot(id) }, onVoice = { onVoice(id) })
+                    ChatScreen(model, id, onBack = {}, onEditBot = { onEditBot(id) }, onVoice = { onVoice(id) }, onCall = onCall)
                 }
                 shown?.startsWith("group:") == true -> key(shown) {
                     GroupRoomScreen(model, shown.removePrefix("group:"), onBack = {})

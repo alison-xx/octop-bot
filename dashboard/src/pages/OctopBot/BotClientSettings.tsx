@@ -42,7 +42,10 @@ import SettingsPalette from "./settings/SettingsPalette";
 import SettingsTabs from "./settings/SettingsTabs";
 import SettingsUsage from "./settings/SettingsUsage";
 import SettingsAppearance from "./settings/SettingsAppearance";
+import SettingsVoiceCall from "./settings/SettingsVoiceCall";
+import SettingsEnterprise from "./settings/SettingsEnterprise";
 import {
+  enterpriseSectionMode,
   isTabbedSection,
   legacySection,
   visibleSections,
@@ -138,7 +141,8 @@ export default function BotClientSettings() {
   const web = isBotWebClient();
   const account = useLynxceStatus(!web);
   const credits = useLynxceCredits();
-  const edition = useBotServerInfo()?.edition;
+  const serverInfo = useBotServerInfo();
+  const edition = serverInfo?.edition;
   const cloudEdition = edition === "cloud";
   const cloudAccount = useLynxceAccount();
   const displayName =
@@ -202,6 +206,8 @@ export default function BotClientSettings() {
   const scope: SettingsScope = {
     user,
     cloudTenant: cloudEdition && user?.role !== "admin",
+    enterpriseOffer: Boolean(serverInfo?.capabilities?.enterprise_offer),
+    enterprise: serverInfo?.enterprise === true,
   };
   const sections = visibleSections(scope);
   const tabsBySection: Partial<Record<BotSettingsSection, SettingsTab[]>> = {};
@@ -387,6 +393,12 @@ export default function BotClientSettings() {
                 <SettingsAppearance />
               ) : section === "usage" ? (
                 <SettingsUsage />
+              ) : section === "voice" ? (
+                <SettingsVoiceCall />
+              ) : section === "enterprise" ? (
+                <SettingsEnterprise
+                  mode={enterpriseSectionMode(scope) ?? "offer"}
+                />
               ) : section === "general" ? (
                 <div className={settings.page}>
                   <h2>{t("botSettings.sections.general")}</h2>

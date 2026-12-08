@@ -6,6 +6,8 @@ export interface BotServerInfo {
   product: "octop-bot";
   version: string;
   edition: "desktop" | "web" | "cloud" | "server";
+  /** A company's own instance: the settings centre offers enterprise management. */
+  enterprise?: boolean;
   setup_required: boolean;
   sign_in: ("lynxce" | "password")[];
   capabilities: {
@@ -14,6 +16,8 @@ export interface BotServerInfo {
     /** Off for cloud accounts: the image and video providers are the operator's. */
     media_generation: boolean;
     file_store: "local" | "object";
+    /** Octop Bot cloud offers enterprise plans. */
+    enterprise_offer?: boolean;
   };
 }
 

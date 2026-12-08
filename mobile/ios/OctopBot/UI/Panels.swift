@@ -206,6 +206,12 @@ struct BotEditor: View {
                             Label("profile.entry", systemImage: "clock.arrow.circlepath")
                         }
                         .accessibilityIdentifier("botActivity")
+                        NavigationLink {
+                            CallVoicePicker(server: server, agent: bot.id)
+                        } label: {
+                            Label("call.voice", systemImage: "phone")
+                        }
+                        .accessibilityIdentifier("botCallVoice")
                     }
                 }
                 if !isNew, let server = model.server, server.isCloud {
@@ -381,6 +387,12 @@ struct SettingsView: View {
                         Text("settings.speed.normal").tag(SpeechSpeed.normal)
                         Text("settings.speed.fast").tag(SpeechSpeed.fast)
                     } label: { row("settings.speed", "gauge.with.dots.needle.33percent", .mint) }
+                    if let server = model.server {
+                        NavigationLink {
+                            VoiceCallSettingsView(server: server)
+                        } label: { row("call.settings", "phone", .green) }
+                        .accessibilityIdentifier("callVoice")
+                    }
                 } header: {
                     Text("settings.chat")
                 } footer: {

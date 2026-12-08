@@ -19,7 +19,12 @@ from octop.infra.utils.ulid import new_ulid
 
 ADMIN_USER_ROLE_ID = "admin"
 SEEDED_USER_ROLE_ID = "user"
-BUILTIN_USER_ROLE_IDS = frozenset({ADMIN_USER_ROLE_ID, SEEDED_USER_ROLE_ID})
+# Seeded only on an enterprise instance (``octop.infra.enterprise.roles``).
+ORG_OWNER_ROLE_ID = "org_owner"
+ORG_ADMIN_ROLE_ID = "org_admin"
+BUILTIN_USER_ROLE_IDS = frozenset(
+    {ADMIN_USER_ROLE_ID, SEEDED_USER_ROLE_ID, ORG_OWNER_ROLE_ID, ORG_ADMIN_ROLE_ID}
+)
 
 
 def parse_string_list(raw: object) -> builtins.list[str]:

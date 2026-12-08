@@ -1,0 +1,66 @@
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  font-size: 14px;
+  > svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--fn-color-success, #16a34a);
+  }
+  &[data-warn] > svg {
+    color: var(--fn-color-warning, #d97706);
+  }
+  small {
+    display: block;
+    margin-top: 4px;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+.benefits {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    font-size: 14px;
+    + li {
+      border-top: 1px solid var(--fn-border-primary);
+    }
+    > svg {
+      flex: none;
+      margin-top: 2px;
+      color: var(--fn-text-secondary);
+    }
+  }
+  small {
+    display: block;
+    margin-top: 2px;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+.actions {
+  display: flex;
+  margin-top: 18px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  :global(.octop-btn) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+  }
+  small {
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+  }
+}

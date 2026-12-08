@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
@@ -166,6 +167,8 @@ data class SettingsState(
     val modelSummary: String? = null,
     /** Settings → Connections: the account's connectors (server mode only). */
     val showConnections: Boolean = false,
+    /** Settings → Call voice: the account's default voice for calls (server mode only). */
+    val showCallVoice: Boolean = false,
     /** The card-style Lynxce account (tier, balance split) when there is a Lynxce wallet. */
     val account: AccountSummary? = null,
     val avatarImage: Any? = null,
@@ -209,10 +212,18 @@ class SettingsActions(
     /** Opens where the [DeviceNotice] can be fixed: app permissions, Health Connect, or the store. */
     val onFixDevice: () -> Unit = {},
     val onConnections: () -> Unit = {},
+    val onCallVoice: () -> Unit = {},
 )
 
 @Composable
-fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit, onCredits: () -> Unit, onConnections: () -> Unit) {
+fun SettingsScreen(
+    model: AppViewModel,
+    onBack: () -> Unit,
+    onModels: () -> Unit,
+    onCredits: () -> Unit,
+    onConnections: () -> Unit,
+    onCallSettings: () -> Unit = {},
+) {
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val balance by model.balance.collectAsStateWithLifecycle()
@@ -300,6 +311,7 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
             showModels = true,
             modelSummary = modelSummary,
             showConnections = backend is ServerBackend,
+            showCallVoice = backend is ServerBackend,
             phoneOnly = backend is DeviceBackend,
         ),
         actions = SettingsActions(
@@ -369,6 +381,7 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
             },
             onFixDevice = { deviceNotice?.let { openDeviceFix(context, it) } },
             onConnections = onConnections,
+            onCallVoice = onCallSettings,
         ),
     )
 }
@@ -485,6 +498,16 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                             RowIcon(Icons.Rounded.Hub, Color(0xFF5856D6)),
                             chevron = true,
                             onClick = actions.onConnections,
+                        )
+                    }
+                }
+                if (state.showCallVoice) {
+                    row {
+                        Item(
+                            stringResource(R.string.call_settings_title),
+                            RowIcon(Icons.Rounded.Call, Color(0xFF34C759)),
+                            chevron = true,
+                            onClick = actions.onCallVoice,
                         )
                     }
                 }

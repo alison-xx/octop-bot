@@ -90,6 +90,7 @@ async def test_admin_patch_provider_updates_display_name_keeping_immutable_name(
                 user_group_repo=MagicMock(),
                 user_group_member_repo=MagicMock(),
                 resource_group_grant_repo=MagicMock(),
+                org_assignment_repo=MagicMock(),
             ),
         ),
         app_runtime=SimpleNamespace(

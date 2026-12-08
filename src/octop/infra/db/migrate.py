@@ -1922,7 +1922,7 @@ def _ensure_user_group_profile_schema(db: DatabasePool) -> None:
 
 
 def _ensure_cron_runs_schema(db: DatabasePool) -> None:
-    """Scheduled-run history (v36; upstream v28). Idempotent when a database skipped the file."""
+    """Scheduled-run history (v37; upstream v28). Idempotent when a database skipped the file."""
     if _table_exists(db, "cron_runs"):
         return
     if db.dialect == "postgresql":
@@ -1964,7 +1964,7 @@ def _ensure_cron_runs_schema(db: DatabasePool) -> None:
 
 
 def _ensure_hitl_pending_schema(db: DatabasePool) -> None:
-    """Pending approval cards (v36; upstream v28). Idempotent when a database skipped the file."""
+    """Pending approval cards (v37; upstream v28). Idempotent when a database skipped the file."""
     if _table_exists(db, "hitl_pending"):
         return
     if db.dialect == "postgresql":
@@ -2026,7 +2026,7 @@ def _ensure_instance_lease_schema(db: DatabasePool) -> None:
 
 
 def _ensure_connector_credential_lease_schema(db: DatabasePool) -> None:
-    """Credential-rotation lease on connectors (v36; upstream v28). Idempotent."""
+    """Credential-rotation lease on connectors (v37; upstream v28). Idempotent."""
     if not _table_exists(db, "connectors"):
         return
     until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
@@ -3098,10 +3098,10 @@ def run_migrations(db: DatabasePool) -> None:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         # Upstream's v28 (connector leases, cron runs, pending approvals) ships
-        # here as v36. Replaying from an older watermark re-runs this file.
+        # here as v37. Replaying from an older watermark re-runs this file.
         # SQLite ALTER COLUMN is not idempotent, so use the same helper as the
         # final repair.
-        if version == 36:
+        if version == 37:
             _ensure_connector_credential_lease_schema(db)
             _ensure_cron_runs_schema(db)
             _ensure_hitl_pending_schema(db)

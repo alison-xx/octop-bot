@@ -1,110 +1,60 @@
-"""Which user groups may see one resource."""
+"""Which user groups may see one resource.
+
+Since schema v36 these are the ``subject_type = 'group'`` rows of ``org_assignments``.
+The legacy ``resource_group_grant`` table was copied there and is no longer written.
+"""
 
 from __future__ import annotations
 
 from octop.infra.db.pool import DatabasePool
+from octop.infra.db.repos.org_assignments import OrgAssignmentRepo
+
+_GROUP = "group"
+_AVAILABLE = "available"
+_DENIED = "denied"
 
 
 class ResourceGroupGrantRepo:
     def __init__(self, db: DatabasePool) -> None:
-        self._db = db
+        self._assignments = OrgAssignmentRepo(db)
 
     def list_all(self) -> list[tuple[str, str, str]]:
         """Return ``(user_group_id, resource_type, resource_key)`` rows."""
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT user_group_id, resource_type, resource_key FROM resource_group_grant"
-                " ORDER BY resource_type, resource_key"
-            ).fetchall()
         return [
-            (str(row["user_group_id"]), str(row["resource_type"]), str(row["resource_key"]))
-            for row in rows
+            (row.subject_id, row.resource_type, row.resource_key)
+            for row in self._assignments.list_all()
+            if row.subject_type == _GROUP and row.mode != _DENIED
         ]
 
     def group_ids(self, resource_type: str, resource_key: str) -> set[str]:
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT user_group_id FROM resource_group_grant"
-                " WHERE resource_type = ? AND resource_key = ?",
-                (resource_type, resource_key),
-            ).fetchall()
-        return {str(row["user_group_id"]) for row in rows}
+        return {
+            row.subject_id
+            for row in self._assignments.for_resource(resource_type, resource_key)
+            if row.subject_type == _GROUP and row.mode != _DENIED
+        }
 
     def group_ids_by_resource(self, resource_type: str) -> dict[str, set[str]]:
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT resource_key, user_group_id FROM resource_group_grant"
-                " WHERE resource_type = ?",
-                (resource_type,),
-            ).fetchall()
         out: dict[str, set[str]] = {}
-        for row in rows:
-            out.setdefault(str(row["resource_key"]), set()).add(str(row["user_group_id"]))
+        for key, rows in self._assignments.by_resource(resource_type).items():
+            groups = {r.subject_id for r in rows if r.subject_type == _GROUP and r.mode != _DENIED}
+            if groups:
+                out[key] = groups
         return out
 
     def replace(self, resource_type: str, resource_key: str, group_ids: list[str]) -> None:
-        with self._db.transaction() as conn:
-            conn.execute(
-                "DELETE FROM resource_group_grant WHERE resource_type = ? AND resource_key = ?",
-                (resource_type, resource_key),
-            )
-            for group_id in group_ids:
-                conn.execute(
-                    "INSERT INTO resource_group_grant(resource_type, resource_key, user_group_id)"
-                    " VALUES (?, ?, ?)",
-                    (resource_type, resource_key, group_id),
-                )
+        self._assignments.replace_subjects(
+            resource_type, resource_key, _GROUP, group_ids, mode=_AVAILABLE
+        )
 
     def delete_resource(self, resource_type: str, resource_key: str) -> None:
-        with self._db.transaction() as conn:
-            conn.execute(
-                "DELETE FROM resource_group_grant WHERE resource_type = ? AND resource_key = ?",
-                (resource_type, resource_key),
-            )
+        self._assignments.delete_resource(resource_type, resource_key)
 
     def rename_key(self, resource_type: str, old: str, new: str) -> None:
-        if old == new:
-            return
-        with self._db.transaction() as conn:
-            conn.execute(
-                "UPDATE resource_group_grant SET resource_key = ?"
-                " WHERE resource_type = ? AND resource_key = ?",
-                (new, resource_type, old),
-            )
+        self._assignments.rename_key(resource_type, old, new)
 
     def rewrite_prefix(self, resource_type: str, old_prefix: str, new_prefix: str) -> None:
         """Rewrite ``old_prefix/...`` keys, including an exact ``old_prefix`` key."""
-        if old_prefix == new_prefix:
-            return
-        needle = f"{old_prefix}/"
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT resource_key FROM resource_group_grant WHERE resource_type = ?",
-                (resource_type,),
-            ).fetchall()
-        updates: list[tuple[str, str]] = []
-        for row in rows:
-            key = str(row["resource_key"])
-            if key == old_prefix:
-                updates.append((new_prefix, key))
-            elif key.startswith(needle):
-                updates.append((new_prefix + key[len(old_prefix) :], key))
-        if not updates:
-            return
-        with self._db.transaction() as conn:
-            for new_key, old_key in updates:
-                conn.execute(
-                    "UPDATE resource_group_grant SET resource_key = ?"
-                    " WHERE resource_type = ? AND resource_key = ?",
-                    (new_key, resource_type, old_key),
-                )
+        self._assignments.rewrite_prefix(resource_type, old_prefix, new_prefix)
 
     def delete_prefix(self, resource_type: str, prefix: str) -> None:
-        needle = f"{prefix}/%"
-        exact = prefix
-        with self._db.transaction() as conn:
-            conn.execute(
-                "DELETE FROM resource_group_grant"
-                " WHERE resource_type = ? AND (resource_key = ? OR resource_key LIKE ?)",
-                (resource_type, exact, needle),
-            )
+        self._assignments.delete_prefix(resource_type, prefix)

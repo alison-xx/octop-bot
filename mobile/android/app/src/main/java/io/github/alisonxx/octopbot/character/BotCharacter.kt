@@ -1,5 +1,9 @@
 package io.github.alisonxx.octopbot.character
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
@@ -24,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -31,7 +36,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.model.BotMotion
@@ -182,6 +189,32 @@ private fun DrawScope.drawCharacter(paths: ShapePaths, fill: Brush, pupils: Bool
             }
         }
     }
+}
+
+/** A still of the character on a [background] circle, for places outside Compose (the call notification). */
+fun characterBitmap(context: Context, look: Look, px: Int, background: Int): Bitmap {
+    val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.drawCircle(px / 2f, px / 2f, px / 2f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = background })
+    val inset = px / 8
+    if (look.isOctopus) {
+        val art = BitmapFactory.decodeResource(context.resources, R.drawable.octop_mascot) ?: return bitmap
+        canvas.drawBitmap(art, null, android.graphics.Rect(inset, inset, px - inset, px - inset), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        return bitmap
+    }
+    val library = CharacterCache.library ?: CharacterLibrary.load(context.assets).also { CharacterCache.library = it }
+    val shape = library.shape(look.shape) ?: return bitmap
+    val fill: Brush = if (look.color == "aurora" && library.aurora.isNotEmpty()) {
+        Brush.linearGradient(colorStops = library.aurora.toTypedArray(), start = Offset(18f, 10f), end = Offset(78f, 92f))
+    } else {
+        androidx.compose.ui.graphics.SolidColor(library.ink(look.color))
+    }
+    val side = (px - inset * 2).toFloat()
+    canvas.translate(inset.toFloat(), inset.toFloat())
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(canvas), Size(side, side)) {
+        drawCharacter(ShapePaths(shape), fill, pupils = !shape.flat, blink = 1f, look = 0f)
+    }
+    return bitmap
 }
 
 /** Several members' characters in one square, like the dashboard's GroupCharacter. */

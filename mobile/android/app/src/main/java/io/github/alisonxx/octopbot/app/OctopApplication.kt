@@ -5,7 +5,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import io.github.alisonxx.octopbot.device.DeviceConnectors
 import io.github.alisonxx.octopbot.device.HealthSync
 import io.github.alisonxx.octopbot.net.DeviceConversations
+import io.github.alisonxx.octopbot.BuildConfig
 import io.github.alisonxx.octopbot.net.Http
+import io.github.alisonxx.octopbot.net.ServerBackend
 import io.github.alisonxx.octopbot.net.PhoneModels
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -60,6 +62,9 @@ class OctopApplication : Application() {
         deviceConversations = DeviceConversations(java.io.File(filesDir, "device-conversations.json"))
         updater = Updater(this, store, MainScope()).also { it.watchForeground() }
         Http.locale = AppLocale::current
+        if (BuildConfig.DEBUG) {
+            ServerBackend.debugCallBase = java.io.File(filesDir, "voice-call-base.txt").takeIf { it.isFile }?.readText()?.trim()?.ifEmpty { null }
+        }
         // Apply the saved appearance before the first activity draws (a tiny DataStore read).
         AppCompatDelegate.setDefaultNightMode(runBlocking { store.settings.first() }.appearance.nightMode)
     }

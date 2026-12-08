@@ -139,6 +139,12 @@ class UserGroupRepo:
 
     def delete(self, user_group_id: str) -> bool:
         with self._db.transaction() as conn:
+            # ``org_assignments.subject_id`` names many kinds of subjects, so it cannot
+            # cascade like the old ``resource_group_grant`` foreign key did.
+            conn.execute(
+                "DELETE FROM org_assignments WHERE subject_type = 'group' AND subject_id = ?",
+                (user_group_id,),
+            )
             cur = conn.execute(
                 "DELETE FROM user_group WHERE user_group_id = ?",
                 (user_group_id,),

@@ -314,9 +314,8 @@ async def patch_user_role(
         if name is None and description is ... and avatar_icon is ...:
             return _public(server, current)
         try:
-            updated = await server.user_manager.update_role_template_and_sync(
+            updated = _repo(server).update(
                 user_role_id,
-                actor=actor.username,
                 user_role_name=name,
                 description=description,
                 avatar_icon=avatar_icon,
@@ -324,6 +323,7 @@ async def patch_user_role(
         except ValueError as exc:
             _name_taken(exc)
             raise
+        assert updated is not None
         if avatar_icon_updated:
             from octop.infra.users.profile_avatar import delete_profile_avatar
 
@@ -342,24 +342,43 @@ async def patch_user_role(
         except ValueError as exc:
             raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
         assert_can_assign_permissions(actor, permissions)
-    policies = _policies_for_write(body)
+        from octop.infra.users.role_templates import user_managers_after
+
+        rows = server.user_manager.list_all(include_disabled=False)
+        if not user_managers_after(rows, user_role_id, current.permissions, permissions):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "this change would leave no one able to manage users",
+            )
     try:
-        updated = await server.user_manager.update_role_template_and_sync(
+        updated = _repo(server).update(
             user_role_id,
-            actor=actor.username,
             user_role_name=name,
             description=description,
             permissions=permissions,
-            policies=policies,
+            policies=_policies_for_write(body),
             avatar_icon=avatar_icon,
         )
     except ValueError as exc:
         _name_taken(exc)
         raise
+    assert updated is not None
     if avatar_icon_updated:
         from octop.infra.users.profile_avatar import delete_profile_avatar
 
         delete_profile_avatar(server.services.avatars("role"), user_role_id)
+    if permissions is not None:
+        # Holders follow the template; their own additions and removals stay.
+        changed = await server.user_manager.reapply_role_template(
+            user_role_id, list(current.permissions), list(updated.permissions)
+        )
+        if changed:
+            server.services.audit_repo.write(
+                actor=actor.username,
+                action="user_role.sync_users",
+                target=user_role_id,
+                payload=str(len(changed)),
+            )
     server.services.audit_repo.write(
         actor=actor.username,
         action="user_role.update",

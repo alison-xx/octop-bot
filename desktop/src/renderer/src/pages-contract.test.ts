@@ -41,3 +41,10 @@ test("mount.tsx 在缺少 #root 容器时显式抛错", () => {
   assert.match(source, /document\.getElementById\("root"\)/);
   assert.match(source, /throw new Error\("renderer host element #root is missing"\)/);
 });
+
+test("call.html 只允许内联头像图片，不加载网络资源", () => {
+  const html = readFileSync(new URL("../call.html", import.meta.url), "utf8");
+  assert.match(html, /default-src 'none'/);
+  assert.match(html, /img-src data:"/);
+  assert.ok(html.includes('<script type="module" src="./src/call.ts"></script>'));
+});

@@ -52,6 +52,7 @@ import { canInviteBot } from "./GroupForms";
 import { BotGuestToggle } from "./GroupPeople";
 import { useBotServerInfo } from "./useBotServerInfo";
 import ModelName from "./ModelName";
+import BotVoiceSetting from "./BotVoiceSetting";
 import ModelSelect, { type ModelItem } from "./ModelSelect";
 
 interface Props {
@@ -337,6 +338,13 @@ export default function BotDetailsPanel({
             </small>
           )}
         </section>
+        {agent?.is_owner === true && !agent.bridge && (
+          <BotVoiceSetting
+            key={`voice-${bot.agent_id}`}
+            agentId={bot.agent_id}
+            botName={bot.name}
+          />
+        )}
         {edition === "desktop" &&
           info?.capabilities?.cloud_computer &&
           agent &&

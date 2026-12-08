@@ -60,6 +60,9 @@ async def resolve_turn_mcp(
 ) -> ResolvedTurnMcp | None:
     """Merge expert picks with default-open connectors and load their tools.
 
+    On Octop Bot editions the Bot's own connectors join every turn as well
+    (see ``bot_turn_mcp_servers``); connectors switched off for the agent never do.
+
     ``failed`` lists servers that did not load. Callers that abort on any
     failure ignore ``harness`` when it is non-empty. Team dispatch keeps the
     names that loaded.
@@ -79,16 +82,29 @@ async def resolve_turn_mcp(
         extra_defaults=extra_defaults,
         agent_owner_id=owner_id,
     )
-    if not isinstance(merged, list) or not merged:
+    picked = [str(name) for name in merged or [] if str(name).strip()]
+    # "Which Bots can use it": a connector switched off for this agent never
+    # joins its turn, whether it was picked, default-open or an expert default.
+    off = agent_manager.mcp_servers_off_for_agent(agent_id, user_id)
+    if off:
+        dropped = [name for name in picked if name in off]
+        if dropped:
+            logger.info("turn MCP agent=%s: off for this agent %s", agent_id, dropped)
+        picked = [name for name in picked if name not in off]
+    # Octop Bot: every connector this Bot may use comes along, picked or not.
+    # Picks are kept as well (union), so choosing one never hides the others.
+    implicit = [
+        name for name in agent_manager.bot_turn_mcp_servers(agent_id, user_id) if name not in picked
+    ]
+    if not picked and not implicit:
         return None
-    requested = [str(name) for name in merged if str(name).strip()]
-    if not requested:
-        return None
-    harness = list(requested)
-    shown = list(requested)
-    if owner_id is not None and owner_id != user_id:
-        harness = list(agent_manager.align_mcp_names_to_harness(owner_id, user_id, requested))
-        shown = list(agent_manager.mcp_names_for_chips(owner_id, user_id, requested, harness))
+    harness = list(picked)
+    shown = list(picked)
+    if picked and owner_id is not None and owner_id != user_id:
+        harness = list(agent_manager.align_mcp_names_to_harness(owner_id, user_id, picked))
+        shown = list(agent_manager.mcp_names_for_chips(owner_id, user_id, picked, harness))
+    requested = picked + implicit
+    harness = harness + implicit
     from octop.infra.agents.managed import is_managed_agent
 
     # Managed experts receive these servers on the ACP session. Loading the
@@ -106,6 +122,15 @@ async def resolve_turn_mcp(
         connector_user_id=user_id,
     )
     missing = [str(name) for name in failed] if isinstance(failed, list) else list(requested)
+    # A connector that came along on its own must not fail the turn: leave it out.
+    skipped = [name for name in implicit if name in missing]
+    if skipped:
+        logger.warning("turn MCP agent=%s: Bot connectors not loaded %s", agent_id, skipped)
+        requested = [name for name in requested if name not in skipped]
+        harness = [name for name in harness if name not in skipped]
+        missing = [name for name in missing if name not in skipped]
+        if not requested:
+            return None
     return ResolvedTurnMcp(
         requested=requested,
         harness=harness,

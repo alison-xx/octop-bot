@@ -127,7 +127,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
-fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot: () -> Unit, onVoice: () -> Unit) {
+fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot: () -> Unit, onVoice: () -> Unit, onCall: () -> Unit = {}) {
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val bots by model.bots.collectAsStateWithLifecycle()
@@ -180,6 +180,7 @@ fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot
         draft = listOf(draft.trimEnd(), heard).filter { it.isNotEmpty() }.joinToString(" ")
     }
     val recharge: (() -> Unit)? = if (balance != null) ({ model.recharge { openCheckout(context, it) } }) else null
+    val callEntry = rememberCallEntry(model, backend, bot, state.conversationId, onCall)
     val photoFailed = stringResource(R.string.chat_photo_failed)
     val copied = stringResource(R.string.common_copied)
 
@@ -241,6 +242,7 @@ fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot
                 history = true
             },
             onVoice = onVoice,
+            call = callEntry,
             onRetryBot = { model.retryBot(bot) },
             onNewChat = chat::newChat,
             onSuggestion = { suggestion ->
@@ -384,6 +386,8 @@ fun ChatContent(
     onHistory: () -> Unit,
     onVoice: () -> Unit,
     onNewChat: () -> Unit,
+    /** Server Bots: the phone button in the composer, in voice mode's place. */
+    call: CallEntry? = null,
     onRetryBot: () -> Unit = {},
     onSuggestion: (String) -> Unit,
     onPickPhotos: () -> Unit,
@@ -476,6 +480,7 @@ fun ChatContent(
                 onStop = onStop,
                 onDictate = onDictate,
                 onVoiceMode = onVoice.takeIf { bot.canSend },
+                call = call,
             )
         }
     }

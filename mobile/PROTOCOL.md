@@ -434,3 +434,120 @@ channels). Self-hosted servers usually have neither, so their phones poll.
   or `{type: friend_accepted, userId}`; tapping opens that friend chat or the requests list.
   Lynxce only delivers to bundle ids it allows (today only its own app), so this waits on a Lynxce
   change that accepts `cn.lynxce.octopbot` and `io.github.alisonxx.octopbot`.
+
+## V. Voice calls (server mode)
+
+Real-time phone calls with a Bot (Qwen `qwen-audio-3.1-realtime-flash`). The phone (or the web app)
+talks only to the Octop server. The server reaches the model one of two ways (`mode`):
+
+- `lynxce`: through the Lynxce gateway, which holds the model key and bills the account's credits
+  (10 credits a minute). Always on Octop Bot cloud; on a local/self-hosted server when its user signed
+  in with Lynxce and has no own key.
+- `own_key`: local/self-hosted servers only. The server connects straight to Alibaba Cloud DashScope
+  with the user's own 千问 API key (stored encrypted on the server, never sent to any client). No
+  Lynxce credits; Alibaba bills the key.
+
+With neither, the call button still shows; tapping it explains that local mode needs a 千问 API key
+and opens the voice-call settings (`unavailable_code: VOICE_CALL_KEY_REQUIRED`). The phone-only modes
+(direct Lynxce gateway, no server) show no call button.
+
+| Purpose | Request | Response |
+|---|---|---|
+| Voices | `GET /api/voice-call/voices` | `{default, voices:[{id, name, style, gender:"female"\|"male", language:"zh"\|"en", avatar}]}`; `avatar` is a server path (`/api/voice-call/avatars/{id}.webp?v=<hash>`, versioned by content); use the field as is, do not build it |
+| Voice avatar | `GET /api/voice-call/avatars/{id}.webp` (no auth) | `image/webp`, 512×512, the voice's portrait; cache by the full URL (a new image gets a new `v`) |
+| Voice preview | `GET /api/voice-call/voices/{id}/preview` (Bearer) | `audio/mp4` (AAC, ~5 s); cache by id |
+| Call settings | `GET /api/agents/{id}/voice-call` | `{voice, voice_is_default, available, unavailable_code?, credits_per_minute?, mode, credits_left?, greeting}` |
+| Change voice | `PUT /api/agents/{id}/voice-call {voice}` (`voice:null` = account default) | same as GET |
+| Account default voice | `PUT /api/voice-call/default {voice}` | `{voice}` |
+| Call preferences | `GET /api/voice-call/preferences` | `{voice, greeting, mode:"lynxce"\|"own_key"\|"none", own_key:{allowed, configured, key_hint?}, key_help_url}` |
+| Change preferences | `PUT /api/voice-call/preferences {voice?, greeting?}` | same as GET |
+| Save own 千问 key | `PUT /api/voice-call/own-key {api_key}` | same as preferences; `403 FORBIDDEN` on cloud (`own_key.allowed:false`: hide the key settings) |
+| Remove own key | `DELETE /api/voice-call/own-key` | same as preferences |
+| Test a key | `POST /api/voice-call/own-key/test {api_key?}` (absent = the saved key) | `{ok, code?, message?}`; `code` is `VOICE_CALL_KEY_INVALID`, `VOICE_CALL_KEY_NO_BALANCE`, `VOICE_CALL_KEY_REQUIRED` or `NETWORK_ERROR`, `message` localized |
+
+`available:false` comes with `unavailable_code` (`LYNXCE_ACCOUNT_REQUIRED`, `VOICE_CALL_UNAVAILABLE`,
+`AGENT_NOT_RUNNING`, `VOICE_CALL_KEY_REQUIRED`): keep the call button visible but dimmed; tapping it
+shows the localized reason. For `VOICE_CALL_KEY_REQUIRED` the sheet says "本地模式需要配置千问 API Key",
+with a button to the voice-call settings and a link to `key_help_url` (the Bailian console).
+`credits_per_minute` (Lynxce's rate, 10 since 12-08; null in `own_key` mode and from servers that cannot
+tell) is used for the pre-dial balance check only. **Do not show credits on the call screen or the call
+card** (user decision 12-08): a call's usage appears in 用量 (source `voice_call`, like chats) and its
+credits on the Lynxce credit ledger.
+
+**Before dialing** (`mode:"lynxce"`): `credits_left` is the account's spendable credits (null when the
+server could not read it — dial anyway). If it is below `credits_per_minute`, don't dial: show the
+top-up sheet as for chats. `greeting:true` means the Bot speaks first as soon as the call connects
+(account setting, on by default; "接通后 Bot 先打招呼").
+
+**Call socket.** `wss://<server>/api/agents/{id}/voice-call/ws?token=<jwt>[&thread_id=<tid>][&voice=<id>]`
+(resume: add `&call_id=<id>&resume=<token>`). Binary frames are audio only; text frames are JSON.
+
+- Up (phone → server): binary = PCM16LE mono **16 kHz**, 20–100 ms per frame, sent in real time.
+  While muted keep sending frames of zeros (the model's VAD and timing need a steady stream).
+- Down (server → phone): binary = PCM16LE mono **24 kHz**, the Bot's voice, in order.
+
+Phone → server JSON:
+
+| Frame | Meaning |
+|---|---|
+| `{"type":"interrupt"}` | Stop the Bot now (tap on the character). |
+| `{"type":"voice","voice":"<id>"}` | Change voice mid-call; the server reconnects upstream with the text history (~1 s, `notice reconnecting`/`reconnected`). The new voice is also saved for this Bot. |
+| `{"type":"hangup"}` | End the call; the server answers `ended` and closes. |
+| `{"type":"ping","t":<ms>}` | Server answers `{"type":"pong","t":<same>}`; RTT > 800 ms or no pong for 3 s → show "网络不佳". Send every 2 s. |
+| `{"type":"task.confirm","approve":bool}` | The approve / refuse buttons on a task waiting for approval (the user can also just say yes or no). |
+| `{"type":"task.cancel"}` | Stop the running task (the 取消 button on the task chip). |
+
+Server → phone JSON:
+
+| Frame | Meaning |
+|---|---|
+| `{"type":"ready","call_id","resume","voice","input_rate":16000,"output_rate":24000,"thread_id","resumed":bool,"elapsed","max_seconds","credits_per_minute","mode"}` | Start sending audio (on resume, continue the timer from `elapsed`). `credits_per_minute` is the rate Lynxce quoted for this call, or null (`own_key`); not displayed. |
+| `{"type":"state","state":"listening"\|"user_speaking"\|"thinking"\|"bot_speaking"}` | Drives the character: listening/user_speaking → `searching`, thinking → `thinking`, bot_speaking → `working`. |
+| `{"type":"interrupted"}` | The user cut in: drop every queued Bot sample immediately (also do this on `state:user_speaking`). Audio after this frame belongs to the next reply. |
+| `{"type":"user.transcript","id","text","final":bool}` | The user's words; replace the line with the same `id`. A pause splits one sentence into several ids. |
+| `{"type":"bot.transcript","id","text","final":bool}` | The Bot's words (full text, not a delta); replace by `id`. Sent once its voice starts, so an answer the user cut off before hearing it never shows. |
+| `{"type":"notice","code":"low_balance","minutes_left":n}` · `{"code":"reconnecting"}` · `{"code":"reconnected","voice"}` · `{"code":"time_limit","seconds_left":n}` | Non-fatal banners. |
+| `{"type":"error","code","message"}` | Fatal; `message` is localized. Codes: `LYNXCE_ACCOUNT_REQUIRED`, `INSUFFICIENT_CREDITS`, `VOICE_CALL_UNAVAILABLE`, `VOICE_CALL_BUSY`, `AGENT_NOT_FOUND`, `NETWORK_ERROR`, and in `own_key` mode `VOICE_CALL_KEY_REQUIRED`, `VOICE_CALL_KEY_INVALID` (rejected by DashScope), `VOICE_CALL_KEY_NO_BALANCE` (the Alibaba account is in arrears). `INSUFFICIENT_CREDITS` → offer top-up as for chats; the three key codes → offer the voice-call settings. |
+| `{"type":"task","task_id","status":"running"\|"confirm"\|"done"\|"failed"\|"cancelled","title","step","summary"}` | The Bot task the call started (see **Tasks** below); the full state each time, replace the chip. Re-sent after a resume. |
+| `{"type":"ended","reason":"hangup"\|"balance"\|"time_limit"\|"error"\|"timeout","seconds","thread_id"}` | Last frame, then the server closes the socket; the transcript is already in `thread_id` (refresh that chat). A new call from the same account ends the old one with `reason:"error"`. |
+
+**Tasks.** On a call the Bot can do real work: when the user asks for something that needs its
+skills, connectors, files, scheduled tasks, cloud computer or team, the model hands it over and the
+server runs it as an ordinary chat turn in the call's thread (the user's words become the user message,
+the Bot's answer the reply, as if typed in the chat). One task at a time. The call screen shows one chip:
+
+- `running`: `title` (the task, one line) and `step` (the tool the Bot is using now, localized, may be
+  empty), a spinner and a 取消 button (`task.cancel`).
+- `confirm`: the task needs approval; `summary` says what (e.g. "发送邮件"). Show 同意 / 拒绝
+  (`task.confirm`). The Bot also asks out loud; either way works.
+- `done` / `failed` / `cancelled`: `summary` is the start of the answer (or the error); show it for about
+  6 seconds, then fold the chip. The full answer is in the chat the call belongs to; the Bot says the gist.
+
+Hanging up does not stop a task: it finishes in the chat, and the server pushes its answer like any
+chat reply the user is not watching. The task's model usage counts as chat usage, apart from the call.
+
+**Resume.** If the socket drops without `hangup`, the server keeps the call for 30 s. Reconnect with
+`call_id` and `resume` (backoff 0.5, 1, 2, 4 s); `ready` then has `resumed:true` and `elapsed`. After 30 s
+the server ends the call and saves the transcript; a late resume gets close code 4404.
+
+**Close codes.** 4001 auth failed, 4003 not the Bot's owner, 4404 unknown/expired call, 1000 normal.
+
+**After the call** the thread gets a "📞 语音通话 · m:ss" line followed by the call's sentences as normal
+user/assistant messages; open that thread (or refresh it) to show them.
+
+Clients that draw a call card read the metadata the server puts on those history entries (top-level
+fields of each entry in `GET …/threads/{tid}/history` `messages`; stored in the message's
+`additional_kwargs`):
+
+- The "📞" entry (id `call:<call_id>:0`) has `octop_voice_call =
+  {call_id, seconds, credits, mode, voice, lines:[{role:"user"|"bot", text}]}`. `credits` is the
+  estimate at the call's rate (null in `own_key` mode); do not display it. Draw one card: phone icon,
+  "语音通话", duration, the voice's avatar, and the transcript collapsed to two lines with "展开全文".
+- Every transcript entry has `octop_voice_call_turn = <call_id>`: hide it when the
+  card for that call is drawn. Older clients ignore both fields and show the plain messages.
+
+**Client cues.** Every client plays the same original cue sounds (`mobile/shared/voice-call-tones/*.wav`,
+made by `scripts/voice_call_tones.py`): `dialing` (loop while connecting), `connected`, `ended`,
+`mute_on`, `mute_off`, `reconnecting`, `reconnected`, `warning` (low balance / time limit), `failed`.
+Each pairs with a haptic where the platform has one. Cues obey the ringer/silent switch and Do Not
+Disturb (no cue, haptic only), and never play while the Bot is speaking.

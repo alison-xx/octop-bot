@@ -15,6 +15,7 @@ import {
   Send,
   ArrowUp,
   AudioLines,
+  Phone,
   ChevronDown,
   Square,
   MessageSquarePlus,
@@ -46,6 +47,8 @@ import {
 import { Tooltip, Popover } from "antd";
 import cx from "classnames";
 import botStyles from "../../OctopBot/botConversation.module.less";
+import callStyles from "../../../components/VoiceCall/voiceCall.module.less";
+import { useEmbeddedChat } from "../ChatRouteContext";
 import ModelName from "../../OctopBot/ModelName";
 import { message } from "@/utils/antdMessage";
 import {
@@ -348,6 +351,7 @@ export default function ChatInputActionsRow({
   );
 
   const botOnly = isBotClient();
+  const call = useEmbeddedChat()?.call;
   const useCompactControls = botOnly || isMobile || isCompact;
 
   useLayoutEffect(() => {
@@ -417,8 +421,9 @@ export default function ChatInputActionsRow({
     };
   }, [showModelPicker]);
   const allowWriteTools = conversationMode === "craft";
+  // Octop Bot chats carry every connector the Bot may use; there is nothing to pick.
   const showConnectorPicker = Boolean(
-    allowWriteTools && availableConnectors && onConnectorsChange,
+    !botOnly && allowWriteTools && availableConnectors && onConnectorsChange,
   );
   const showKnowledgePicker = Boolean(
     availableKnowledgeBases && onKnowledgeBaseIdsChange,
@@ -1647,9 +1652,36 @@ export default function ChatInputActionsRow({
             </Popover>
           )}
           {/* Nothing to send: the send slot is the one voice control. With
-              text, it sends and the mic stays for dictating more. */}
-          {!voiceInSendSlot && voiceButton}
-          {voiceInSendSlot ? (
+              text, it sends and the mic stays for dictating more. A Bot that
+              takes calls puts the phone there instead (as on the phones), and
+              dictation keeps its own mic beside it. */}
+          {(!voiceInSendSlot || (call && !recording && !transcribing)) &&
+            voiceButton}
+          {voiceInSendSlot && call && !recording && !transcribing ? (
+            <Tooltip
+              title={
+                call.active ? t("voiceCall.inProgress") : t("voiceCall.start")
+              }
+              mouseEnterDelay={0.4}
+            >
+              <button
+                type="button"
+                className={cx(
+                  styles.sendBtn,
+                  botStyles.send,
+                  call.active && callStyles.callActive,
+                  !call.active && !call.available && callStyles.callDimmed,
+                )}
+                aria-label={
+                  call.active ? t("voiceCall.inProgress") : t("voiceCall.start")
+                }
+                data-testid="voice-call-button"
+                onClick={call.onClick}
+              >
+                <Phone size={17} />
+              </button>
+            </Tooltip>
+          ) : voiceInSendSlot ? (
             <Tooltip title={voiceTitle} mouseEnterDelay={0.4}>
               <button
                 className={cx(styles.sendBtn, botStyles.send)}

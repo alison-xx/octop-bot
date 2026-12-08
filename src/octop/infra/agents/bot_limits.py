@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from octop.infra.desktop import bot_cloud_enabled
+from octop.infra.enterprise.edition import is_cloud_tenant_role
 from octop.infra.errors import ErrorCode, OctopError
 
 MAX_BOTS = 50
@@ -21,7 +22,7 @@ def cloud_tenant(user_repo: Any, user_id: int) -> bool:
     if not bot_cloud_enabled():
         return False
     user = user_repo.get(user_id)
-    return user is not None and user.role != "admin"
+    return user is not None and is_cloud_tenant_role(user.role)
 
 
 def assert_bot_capacity(user_repo: Any, agent_repo: Any, user_id: int) -> None:

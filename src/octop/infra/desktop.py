@@ -80,6 +80,21 @@ def bot_cloud_enabled() -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def bot_enterprise_enabled() -> bool:
+    """A company's own Octop Bot instance (``OCTOP_BOT_ENTERPRISE=1``).
+
+    One instance serves one company. On Lynxce cloud it also runs with ``OCTOP_BOT_CLOUD=1``;
+    a private deployment runs it on its own. See ``docs/octop-bot-enterprise.md``.
+    """
+    raw = (os.environ.get("OCTOP_BOT_ENTERPRISE") or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
+def bot_product_enabled() -> bool:
+    """Any Octop Bot edition: the desktop Bot app, the Bot web/NAS build or the Bot cloud."""
+    return bot_desktop_enabled() or bot_web_enabled() or bot_cloud_enabled()
+
+
 def bot_cloud_session_login_enabled() -> bool:
     """Cloud accepts a Lynxce refresh token handed over by a desktop (``OCTOP_BOT_SESSION_LOGIN=1``).
 
@@ -96,6 +111,15 @@ def bot_cloud_move_in_enabled() -> bool:
     Off by default until request size, totals and rate limits are in place.
     """
     raw = (os.environ.get("OCTOP_BOT_MOVE_IN") or "").strip().lower()
+    return bot_cloud_enabled() and raw in {"1", "true", "yes", "on"}
+
+
+def bot_enterprise_offer_enabled() -> bool:
+    """Cloud invites accounts without an active enterprise plan to open one (``OCTOP_BOT_ENTERPRISE_OFFER=1``).
+
+    Off by default: the operator switches it on once the enterprise plans are on sale.
+    """
+    raw = (os.environ.get("OCTOP_BOT_ENTERPRISE_OFFER") or "").strip().lower()
     return bot_cloud_enabled() and raw in {"1", "true", "yes", "on"}
 
 

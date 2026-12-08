@@ -103,10 +103,14 @@ async def balance(services: SharedServices, user_id: int, source: WalletSource) 
     wallet = (
         data.get("balance") if isinstance(data, dict) and data.get("object") == "account" else None
     )
+    # available_credits adds the Octop-only membership and trial credits to the shared wallet
+    # in credits (sent for X-Lynxce-App: octopbot). Older servers only send credits.
+    balance = wallet if isinstance(wallet, dict) else {}
+    available = balance.get("available_credits")
     return WalletBalance(
         source=source,
         connection_id=grant,
-        credits=_credits(wallet.get("credits") if isinstance(wallet, dict) else None),
+        credits=_credits(balance.get("credits") if available is None else available),
     )
 
 

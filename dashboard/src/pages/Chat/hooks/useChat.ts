@@ -68,6 +68,7 @@ export {
   extractContentBlocks,
   extractText,
 } from "../../../utils/messageParser";
+import { voiceCallKwargsFromEntry } from "../../../utils/voiceCall/card";
 
 interface InternalChatMessage extends ChatMessage {
   _toolKind?: "call" | "result";
@@ -774,6 +775,10 @@ export function convertHistoryMessages(
     if (message.inbound_attachments) {
       meta.inbound_attachments = message.inbound_attachments;
     }
+    const voiceCall = voiceCallKwargsFromEntry(
+      message as unknown as Record<string, unknown>,
+    );
+    if (voiceCall) meta.additional_kwargs = voiceCall;
     return {
       message_id: message.id,
       entry_index: `hist-${index}`,

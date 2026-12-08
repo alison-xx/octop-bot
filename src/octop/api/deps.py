@@ -55,6 +55,8 @@ _JWT_EXEMPT_PREFIXES = (
     "/api/shares/",
     # An open cloud computer screen: the unguessable screen session is the credential.
     "/api/octop-bot/screen-sessions/",
+    # Call-voice portraits: fixed public images for the bundled voice catalog (plain <img>).
+    "/api/voice-call/avatars/",
     # Personal API tokens: every /api/v1 route authenticates its own token.
     "/api/v1/",
     # The Bot market catalog is static and public (website links, plain <img> portraits).

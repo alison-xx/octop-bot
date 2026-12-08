@@ -746,6 +746,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         return true
     }
 
+    /** A voice call ended: show its transcript, saved in [threadId], in that Bot's chat. */
+    fun callEnded(botId: String, threadId: String) {
+        viewModelScope.launch {
+            try {
+                openNotification(botId, threadId)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The chat refreshes the next time it is opened.
+            }
+        }
+    }
+
     fun chat(botId: String): ChatSession = chats.getOrPut(botId) { ChatSession(botId, conversationScope, this) }
 
     fun noteBotOpened(botId: String) {

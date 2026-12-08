@@ -1782,7 +1782,8 @@ final class DeviceConnectorTests: XCTestCase {
             XCTAssertFalse(DeviceConnectors.shared.offeredTools.contains("device_health_summary"))
         }
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSHealthShareUsageDescription"))
-        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["fetch"])
+        // `audio` keeps a voice call going in the background.
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["audio", "fetch"])
         XCTAssertEqual(
             Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String],
             [HealthSync.taskIdentifier, NotificationInbox.taskIdentifier]

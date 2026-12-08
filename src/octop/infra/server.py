@@ -485,6 +485,9 @@ class OctopServer:
             else:
                 run_migrations(db)
             self.services = build_shared_services(db=db, paths=self.paths, config=config)
+            from octop.infra.enterprise.roles import seed_enterprise_roles  # noqa: PLC0415
+
+            seed_enterprise_roles(db)
             from octop.infra.agents.settings.search import sync_search_settings_env  # noqa: PLC0415
             from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 

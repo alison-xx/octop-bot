@@ -394,7 +394,7 @@ async def test_patching_role_permissions_refreshes_existing_users_immediately(
     assert all(row.actor == actor_name for row in audits)
 
 
-async def test_role_sync_rolls_back_atomically_on_mid_sync_failure_and_syncs_admin_rename(
+async def test_role_sync_rolls_back_atomically_on_mid_sync_failure_and_keeps_admin_labels(
     env_with_provider: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -466,14 +466,17 @@ async def test_role_sync_rolls_back_atomically_on_mid_sync_failure_and_syncs_adm
         assert cached is not None
         assert cached.permissions == ["browser"]
 
-    # Renaming the admin role keeps existing admin users' role_name consistent.
+    # Octop Bot: a role label belongs to each user, so renaming the admin
+    # template does not relabel existing administrators.
+    me = await c.get("/api/auth/me", headers=admin_auth)
+    before = srv.services.user_repo.get(me.json()["id"])
+    assert before is not None
     renamed_admin = await c.patch(
         "/api/users/roles/admin",
         headers=admin_auth,
         json={"user_role_name": "超级管理员"},
     )
     assert renamed_admin.status_code == 200, renamed_admin.text
-    me = await c.get("/api/auth/me", headers=admin_auth)
     admin_row = srv.services.user_repo.get(me.json()["id"])
     assert admin_row is not None
-    assert admin_row.role_name == "超级管理员"
+    assert admin_row.role_name == before.role_name

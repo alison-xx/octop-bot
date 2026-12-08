@@ -1,19 +1,26 @@
 import {
   Blocks,
   BookOpen,
+  Building2,
   CircleUserRound,
   Cpu,
   Gauge,
   Info,
   LayoutGrid,
   Palette,
+  Phone,
   Settings2,
   Unplug,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import type { PermissionHolder } from "../../../utils/permissions";
-import { canAccessPath, userCan } from "../../../utils/permissions";
+import {
+  PERM,
+  canAccessPath,
+  userCan,
+  userCanAny,
+} from "../../../utils/permissions";
 import {
   BOT_CAPABILITY_UPSTREAM,
   BOT_SETTINGS_TABS,
@@ -31,7 +38,9 @@ export const SECTION_ICONS: Record<BotSettingsSection, LucideIcon> = {
   connect: Unplug,
   tools: Blocks,
   knowledge: BookOpen,
+  voice: Phone,
   usage: Gauge,
+  enterprise: Building2,
   about: Info,
 };
 
@@ -46,7 +55,9 @@ export const NAV_SECTIONS: readonly BotSettingsSection[] = [
   "connect",
   "tools",
   "knowledge",
+  "voice",
   "usage",
+  "enterprise",
 ];
 
 type TabbedSection = keyof typeof BOT_SETTINGS_TABS;
@@ -79,6 +90,10 @@ export interface SettingsScope {
   user: PermissionHolder | null | undefined;
   /** Octop Bot cloud tenant: the host's ACP runners are closed to them. */
   cloudTenant: boolean;
+  /** Octop Bot cloud offers enterprise plans (server-info capability). */
+  enterpriseOffer?: boolean;
+  /** ``server-info.enterprise``: a company's own instance. */
+  enterprise?: boolean;
 }
 
 export function visibleTabs(
@@ -104,10 +119,23 @@ export function visibleTabs(
 }
 
 export function visibleSections(scope: SettingsScope): BotSettingsSection[] {
-  return NAV_SECTIONS.filter(
-    (section) =>
-      !isTabbedSection(section) || visibleTabs(section, scope).length > 0,
-  );
+  return NAV_SECTIONS.filter((section) => {
+    if (section === "enterprise") return enterpriseSectionMode(scope) !== null;
+    return !isTabbedSection(section) || visibleTabs(section, scope).length > 0;
+  });
+}
+
+/**
+ * What the enterprise section shows: management on a company's own instance (to accounts
+ * holding an ``org.*`` permission), the plan offer where the cloud sells plans, else nothing.
+ */
+export function enterpriseSectionMode(
+  scope: SettingsScope,
+): "manage" | "offer" | null {
+  if (scope.enterprise && userCanAny(scope.user, PERM.enterprise))
+    return "manage";
+  if (scope.enterpriseOffer) return "offer";
+  return null;
 }
 
 /** Legacy ``state.tab`` values from before the settings centre. */
@@ -192,6 +220,13 @@ export const SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     keywords: "api key 自带 密钥 key openai deepseek",
   },
   {
+    id: "voice-call",
+    labelKey: "botSettings.search.voiceCall",
+    section: "voice",
+    keywords:
+      "voice call 打电话 语音通话 声音 千问 qwen api key 打招呼 greeting",
+  },
+  {
     id: "local-models",
     labelKey: "botModels.local.title",
     section: "models",
@@ -210,7 +245,10 @@ export const SECTION_KEYWORDS: Record<BotSettingsSection, string> = {
   connect: "connect connections 连接",
   tools: "tools 工具 能力",
   knowledge: "knowledge 知识",
+  voice: "voice call 语音通话 打电话 声音 千问",
   usage: "usage tokens credits 用量 积分 消耗",
+  enterprise:
+    "enterprise organization company team plan admin 企业 企业版 公司 套餐 管理 组织 成员 部门",
   about: "about version update feedback 关于 版本 更新 反馈",
 };
 

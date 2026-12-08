@@ -1696,5 +1696,43 @@
     "bound": "已绑定 {region} 的 Trace Topic {topic}，CLS 上报已启用。",
     "created": "已在 {region} 新建应用 {name}，CLS 已开始向 Topic {topic} 上报。",
     "reused": "已复用 {region} 的同名应用 {name}，CLS 已启用向 Topic {topic} 上报。"
+  },
+  "voice_call": {
+    "instructions": {
+      "rules": "你正在和用户打电话（实时语音通话）。你是「{name}」。\n通话规则：\n- 像真人打电话一样说话：口语化、自然、简短，一次说一到三句，除非对方要你详细讲。\n- 不要用列表、标题、Markdown、表情符号、网址或代码，数字和单位用口语读法。\n- 听不清或没听懂就直接请对方再说一遍，不要瞎猜。\n- 对方插话时立刻停下来听。\n- 需要最新信息（比如游戏版本、出装、比分、天气、新闻）时可以联网搜索，然后用一两句话说重点。\n现在是 {now}（{timezone}）。",
+      "soul": "你的人设和说话风格（SOUL.md）：",
+      "user": "关于对方（USER.md）：",
+      "memory": "你记得的事（MEMORY.md）：",
+      "recent": "你们最近在聊天里说过的话（最早的在前）：",
+      "you": "你",
+      "user_label": "对方",
+      "greeting": "电话刚接通：先用一句简短、自然的话跟对方打个招呼，然后停下来等对方说话。",
+      "no_tools": "另外：你在电话里不能操作文件、定时任务、云电脑或其它工具；对方要这些时，告诉他挂断后在聊天里说，你会处理。",
+      "tasks": "派活给 Bot：对方要你真正去做的事（用技能或连接器、处理文件、发消息、查他账号里的东西、建定时任务、用云电脑等），调用 run_bot_task 交给 Bot 在聊天里办，然后用一句话告诉对方你已经安排了。一次只办一件。不要假装已经办完；结果会作为系统消息发给你，收到后用一两句话说重点，并告诉对方完整内容在聊天里。任务需要确认时，先问对方同不同意，再调用 confirm_bot_task。对方要停就调用 cancel_bot_task。"
+    },
+    "history": {
+      "marker": "📞 语音通话 · {duration}"
+    },
+    "errors": {
+      "LYNXCE_ACCOUNT_REQUIRED": "打电话需要先登录灵策智算账号。",
+      "INSUFFICIENT_CREDITS": "积分不足，充值后就能继续通话。",
+      "VOICE_CALL_UNAVAILABLE": "通话服务暂时不可用，请稍后再试。",
+      "VOICE_CALL_BUSY": "线路繁忙，请稍后再拨。",
+      "AGENT_NOT_FOUND": "找不到这个 Bot。",
+      "AGENT_NOT_RUNNING": "这个 Bot 还没准备好，稍后再拨。",
+      "NETWORK_ERROR": "网络中断，通话已结束。",
+      "VOICE_CALL_KEY_REQUIRED": "本地模式打电话需要先配置千问 API Key，去「设置 → 语音通话」填写；也可以登录灵策智算账号用积分通话。",
+      "VOICE_CALL_KEY_INVALID": "千问 API Key 无效或没有开通实时语音模型，请到阿里云百炼控制台检查后重新填写。",
+      "VOICE_CALL_KEY_NO_BALANCE": "千问 API Key 所在的阿里云账号已欠费，充值后就能继续通话。"
+    },
+    "notes": {
+      "prefix": "【系统消息，不是对方说的】",
+      "confirm": "任务要对方确认才能继续：{summary}。用一句话问对方同不同意，然后调用 confirm_bot_task。",
+      "done": "任务办完了。结果：{result}\n用一两句话告诉对方要点，并说完整内容已经发在聊天里。",
+      "failed": "任务没办成：{error}\n简短告诉对方，问要不要换个说法再试。",
+      "cancelled_on_screen": "对方在屏幕上取消了任务。简短确认一下。",
+      "approved_on_screen": "对方在屏幕上同意了，任务继续。简短说一声。",
+      "rejected_on_screen": "对方在屏幕上拒绝了，那一步不会做。简短说一声。"
+    }
   }
 }

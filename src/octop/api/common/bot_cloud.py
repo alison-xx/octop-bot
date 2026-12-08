@@ -5,12 +5,14 @@ from starlette.requests import HTTPConnection
 
 from octop.api.deps import current_user, extract_raw_token, resolve_user_from_token
 from octop.infra.desktop import bot_cloud_enabled
+from octop.infra.enterprise.edition import is_cloud_tenant_role
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 
 
 def is_cloud_tenant(user: User) -> bool:
-    return bot_cloud_enabled() and not user.is_admin
+    # Check the mode first: off cloud mode the account is never read.
+    return bot_cloud_enabled() and is_cloud_tenant_role(user.role)
 
 
 async def no_cloud_tenant(user: User = Depends(current_user)) -> User:
