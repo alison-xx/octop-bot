@@ -873,3 +873,24 @@ def test_session_version_migration_is_idempotent(tmp_path: Path) -> None:
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
     assert "session_version" in columns
     assert version == 38
+
+
+def test_watermark_37_without_departments_is_repaired(tmp_path: Path) -> None:
+    """A database that recorded 37 for the connector-lease file (before it moved to 038)
+    never ran enterprise departments; the final repair adds them."""
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    with pool.connect() as conn:
+        conn.execute("DROP TABLE org_departments")
+        conn.execute("ALTER TABLE users DROP COLUMN department_id")
+        conn.execute("ALTER TABLE users DROP COLUMN employment_status")
+        conn.execute("UPDATE _schema_version SET version = 38")
+    run_migrations(pool)
+    with pool.connect() as conn:
+        tables = {
+            r["name"]
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+    assert "org_departments" in tables
+    assert {"department_id", "employment_status"}.issubset(columns)

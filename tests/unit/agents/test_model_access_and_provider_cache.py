@@ -323,7 +323,8 @@ def test_text_assist_team_subagent_and_proactive_model_access_gates() -> None:
         resolve_assist_model_for_user(mgr, user_id=7, requested_model="auto")
     assert exc_info.value.code == ErrorCode.FORBIDDEN
 
-    # 2. Team member AUTO stamps fallback instead of unset None, or raises FORBIDDEN.
+    # 2. Octop Bot: an unpinned team member stays on harness auto-route (a Lynxce
+    #    account's model rewrite applies there), with or without a fallback.
     team = TeamManager.__new__(TeamManager)
     team._agent_manager = MagicMock()
     team._agent_manager.get_row.return_value = SimpleNamespace(default_model=None)
@@ -331,11 +332,12 @@ def test_text_assist_team_subagent_and_proactive_model_access_gates() -> None:
     team._agent_manager.resolve_fallback_model_ref.return_value = "Allowed/chat"
     payload: dict[str, object] = {}
     team._stamp_member_model(payload, "member_1", 7)
-    assert payload["model"] == "Allowed/chat"
+    assert "model" not in payload
 
     team._agent_manager.resolve_fallback_model_ref.return_value = None
-    with pytest.raises(OctopError):
-        team._stamp_member_model({}, "member_1", 7)
+    payload = {}
+    team._stamp_member_model(payload, "member_1", 7)
+    assert "model" not in payload
 
     # 3. Subagent frontmatter model validation + turn middleware.
     with pytest.raises(OctopError):

@@ -1,5 +1,4 @@
 import { webcrypto } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
@@ -43,17 +42,6 @@ function octopBotBrand(): Plugin {
         )
         .replace("<title>Octop</title>", "<title>Octop Bot</title>"),
   };
-}
-
-// Upstream Octop version the Octop shell shows (Octop Bot keeps its own version).
-function readOctopVersion(): string {
-  const source = readFileSync(
-    path.resolve(__dirname, "../src/octop/__init__.py"),
-    "utf8",
-  );
-  const match = /^OCTOP_VERSION = "([^"]+)"$/m.exec(source);
-  if (!match) throw new Error("OCTOP_VERSION missing in src/octop/__init__.py");
-  return match[1];
 }
 
 function normalizeViteBase(raw: string | undefined): string {
@@ -203,7 +191,6 @@ export default defineConfig(({ mode }) => {
     define: {
       BASE_URL: JSON.stringify(apiBaseUrl),
       MOBILE: false,
-      OCTOP_VERSION: JSON.stringify(readOctopVersion()),
     },
     plugins: [
       monacoSameOrigin(__dirname),

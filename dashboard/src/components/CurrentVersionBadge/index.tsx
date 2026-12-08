@@ -5,10 +5,8 @@ import cx from "classnames";
 import { useUpdateStatus } from "../../hooks/useUpdateStatus";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
+import { OCTOP_VERSION } from "../../octopVersion";
 import styles from "./index.module.less";
-
-// Upstream Octop version, injected by vite.config.ts (undefined under vitest).
-declare const OCTOP_VERSION: string | undefined;
 
 interface CurrentVersionBadgeProps {
   isMobile?: boolean;
@@ -22,19 +20,17 @@ export default function CurrentVersionBadge({
   const user = useCurrentUser();
   const { status } = useUpdateStatus();
 
-  // The Octop shell shows the upstream Octop version; update checks keep
-  // using Octop Bot's own current_version.
-  const version =
-    typeof OCTOP_VERSION === "string" && status?.current_version
-      ? OCTOP_VERSION
-      : status?.current_version;
-  if (!version) return null;
+  // The badge shows the upstream Octop version; updates follow Octop Bot's
+  // own current_version, which the tooltip names so both stay readable.
+  const botVersion = status?.current_version;
+  if (!botVersion) return null;
 
   const canUpdate = userCan(user, "update");
+  const versions = { octop: OCTOP_VERSION, bot: botVersion };
   const tooltip = canUpdate
-    ? t("header.currentVersionAdmin", { version })
-    : t("header.currentVersion", { version });
-  const label = `v${version}`;
+    ? t("header.octopVersionAdmin", versions)
+    : t("header.octopVersion", versions);
+  const label = `v${OCTOP_VERSION}`;
 
   if (canUpdate) {
     return (

@@ -261,3 +261,32 @@ async def test_first_private_message_carries_the_introduction(
     again = await welcome_reply_for_inbound(gw, message)
     assert again is None
     assert calls["n"] == 1
+
+
+async def test_octop_bot_editions_skip_the_introduction(
+    gateway: tuple[Gateway, dict[str, int], int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unasked agent turn would spend the owner's Lynxce credits."""
+    monkeypatch.setenv("OCTOP_BOT_WEB", "1")
+    gw, calls, user_id = gateway
+    row = _row(user_id, kind="qq", config={"app_id": "1"})
+    gw._repos.channel_repo.get.return_value = row
+    gw.get_channel = lambda channel_id: row if channel_id == row.channel_id else None  # type: ignore[method-assign]
+    message = InboundMessage(
+        channel_id=row.channel_id,
+        channel_type="qq",
+        tenant_id="a1",
+        content=[TextContent(text="你好")],
+        channel_subject=ChannelSubject(
+            subject_id="openid-1",
+            chat_type="direct",
+            metadata={"user_openid": "openid-1"},
+        ),
+        metadata={"user_openid": "openid-1", "msg_type": "c2c", "is_group": False},
+    )
+
+    assert await welcome_reply_for_inbound(gw, message) is None
+    gw._schedule_install_welcome(row)
+    assert not gw._welcome_tasks
+    assert calls["n"] == 0

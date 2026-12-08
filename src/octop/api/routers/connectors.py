@@ -860,6 +860,7 @@ async def patch_custom_mcp_server(
     server_name: str,
     body: CustomMcpServerPatchBody,
     user: Any = Depends(require_permission("connector_custom")),
+    _host: Any = Depends(no_cloud_tenant),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Update ``enabled``, ``default_open``, or who may use one custom MCP server."""

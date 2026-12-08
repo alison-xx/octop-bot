@@ -419,6 +419,10 @@ async def test_tenants_cannot_reach_the_host(tmp_octop_home: Path, upstream: Ups
         assert fs.status_code == 403
         mcp = await client.put("/api/connectors/custom-mcp", headers=auth, json={"servers": {}})
         assert mcp.status_code == 403
+        patched = await client.patch(
+            "/api/connectors/custom-mcp/servers/any", headers=auth, json={"enabled": True}
+        )
+        assert patched.status_code == 403
         # Nor the server's own browser or screen: their Bots use their own cloud computers.
         from octop.infra.agents.manager import TENANT_HOST_TOOLS
 

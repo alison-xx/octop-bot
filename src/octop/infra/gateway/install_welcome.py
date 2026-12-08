@@ -189,7 +189,14 @@ async def run_install_welcome(gateway: Any, row: ChannelRow) -> str | None:
 
 
 async def welcome_reply_for_inbound(gateway: Any, msg: InboundMessage) -> str | None:
-    """Introduction to send before the first private reply, or None."""
+    """Introduction to send before the first private reply, or None.
+
+    Octop Bot editions never send one (see ``Gateway._schedule_install_welcome``).
+    """
+    from octop.infra.desktop import bot_product_enabled
+
+    if bot_product_enabled():
+        return None
     if chat_type_from_message(msg) == ThreadRegistry.CHAT_TYPE_GROUP:
         return None
     channel_type = msg.channel_type or ""

@@ -3208,6 +3208,10 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_connector_credential_lease_schema(db)
     _ensure_cron_runs_schema(db)
     _ensure_hitl_pending_schema(db)
+    if db.dialect == "sqlite" and _current_version(db) >= 37:
+        # A database that recorded 37 for the connector-lease file never ran
+        # enterprise departments (037 before the lease moved to 038).
+        _ensure_org_departments_schema(db)
     _ensure_control_blobs_schema(db)
     _ensure_thread_contributed_schema(db)
     _ensure_care_push_reply_schema(db)

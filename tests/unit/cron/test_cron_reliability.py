@@ -216,6 +216,30 @@ async def test_bind_latest_thread_isolates_without_moving_session_pointer() -> N
 
 
 @pytest.mark.asyncio
+async def test_bind_latest_thread_without_isolation_follows_the_busy_conversation() -> None:
+    """Octop Bot delivery (``isolate=False``) rebinds to the latest thread even mid-reply."""
+    registry = MagicMock()
+    registry.latest_active_thread.return_value = _thread("thr_live")
+    registry.get_bound_thread_id.return_value = "thr_older"
+    registry.get_session.return_value = SimpleNamespace(
+        agent_id="agent_1", user_id=7, channel_type="dashboard"
+    )
+    registry.rebind = AsyncMock()
+    ws_hub = MagicMock()
+    ws_hub.is_turn_active.side_effect = lambda tid: tid == "thr_live"
+    svc = CronDeliveryService(
+        gateway=SimpleNamespace(thread_registry=registry, ws_hub=ws_hub),  # type: ignore[arg-type]
+        agent_manager=MagicMock(),
+        repos=MagicMock(),
+    )
+
+    assert await svc._bind_latest_thread("agent_1:dashboard:7", isolate=False) is None
+    registry.create_thread.assert_not_called()
+    registry.rebind.assert_awaited_once()
+    assert registry.rebind.await_args.kwargs["thread_id"] == "thr_live"
+
+
+@pytest.mark.asyncio
 async def test_live_run_prepare_session_uses_isolated_thread_when_active() -> None:
     """Tracked cron delivery must honor the isolated thread returned by ``_bind_latest_thread``."""
     from dataclasses import dataclass

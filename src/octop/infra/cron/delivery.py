@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -175,7 +175,6 @@ class CronDeliveryService:
                 raise ValueError(
                     f"session {command.session_key!r} does not belong to user {command.user_id!r}"
                 )
-            isolated_thread_id: str | None = None
             if command.fresh_thread:
                 # Reuse the recovery thread if it is still empty when we acquire the lock.
                 recovered = (
@@ -188,13 +187,10 @@ class CronDeliveryService:
             elif pinned:
                 await self._bind_pinned_thread(session_key, pinned)
             else:
-                isolated_thread_id = await self._bind_latest_thread(session_key)
+                # Octop Bot: the result goes to the user's latest conversation even
+                # while it is replying (upstream's isolated thread is live_run only).
+                await self._bind_latest_thread(session_key, isolate=False)
             session = self._gateway.require_session(command.agent_id, session_key)
-            if isolated_thread_id is not None:
-                # Run this single delivery on its own thread. The channel's
-                # ``sessions.thread_id`` pointer is left alone so later messages
-                # without an explicit thread still land in the user's conversation.
-                session = replace(session, thread_id=isolated_thread_id)
             previous_takeover = await asyncio.to_thread(
                 self._repos.cron_repo.consume_takeover_marker, command.cron_id
             )
@@ -782,7 +778,7 @@ class CronDeliveryService:
         check_turn = getattr(hub, "is_turn_active", None)
         return callable(check_turn) and check_turn(thread_id) is True
 
-    async def _bind_latest_thread(self, session_key: str) -> str | None:
+    async def _bind_latest_thread(self, session_key: str, *, isolate: bool = True) -> str | None:
         """Point this channel at its latest conversation before the run.
 
         The stored ``session_key`` names the channel. Several threads can share
@@ -790,14 +786,15 @@ class CronDeliveryService:
         thread happens to be open. When that thread currently has an active
         in-flight turn, return the id of a fresh, isolated thread for this one
         delivery. The session's default thread pointer is never rewritten, so a
-        busy conversation is not hijacked by the scheduled report.
+        busy conversation is not hijacked by the scheduled report. With
+        ``isolate=False`` an active turn does not matter: always rebind.
         """
         registry = self._gateway.thread_registry
         session = registry.get_session(session_key)
         latest = registry.latest_active_thread(session_key=session_key)
         if not isinstance(latest, ThreadRow):
             bound = registry.get_bound_thread_id(session_key)
-            if self._is_turn_active(bound):
+            if isolate and self._is_turn_active(bound):
                 logger.info(
                     "Cron delivery isolating from active bound thread=%s session_key=%s",
                     bound,
@@ -805,7 +802,7 @@ class CronDeliveryService:
                 )
                 return self._create_isolated_thread(session, session_key)
             return None
-        if self._is_turn_active(latest.thread_id):
+        if isolate and self._is_turn_active(latest.thread_id):
             logger.info(
                 "Cron delivery isolating from active latest thread=%s session_key=%s",
                 latest.thread_id,

@@ -1066,8 +1066,13 @@ class Gateway:
         """Ask the expert to introduce itself once this channel is actually up.
 
         Restart and config edits do not pass through here. A channel that is
-        already enabled stays quiet.
+        already enabled stays quiet. Octop Bot editions skip it: an unasked
+        agent turn would spend the owner's Lynxce credits.
         """
+        from octop.infra.desktop import bot_product_enabled
+
+        if bot_product_enabled():
+            return
         try:
             agent = self._agent_manager.get_agent(row.agent_id)
         except Exception:

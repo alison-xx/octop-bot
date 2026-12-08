@@ -37,7 +37,6 @@ from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.teams.service import _user_may_use_member, is_team_agent
 from octop.infra.agents.threads.artifact import artifact_path_allowed, extract_artifact_paths
 from octop.infra.db.repos.agents import AgentRow
-from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.tool_media import (
     OUTBOUND_ATTACHMENTS_KEY,
     history_attachments_from_chunk,
@@ -1223,21 +1222,8 @@ class TeamManager:
         ref = self._member_model_ref(speaker_id, user_id)
         if ref:
             payload["model"] = ref
-            return
-        resolve_fallback = getattr(self._agent_manager, "resolve_fallback_model_ref", None)
-        if callable(resolve_fallback):
-            try:
-                fallback = resolve_fallback(user_id=user_id)
-            except TypeError:
-                fallback = resolve_fallback()
-            if isinstance(fallback, str) and fallback.strip():
-                payload["model"] = fallback.strip()
-                return
-            if fallback is None:
-                raise OctopError(
-                    ErrorCode.FORBIDDEN,
-                    f"no authorized and available model for team member {speaker_id}",
-                )
+        # Octop Bot: an unpinned member stays on harness auto-route, where a
+        # Lynxce account's model rewrite still applies. No fallback, no error.
 
     def _member_model_ref(self, agent_id: str, user_id: int) -> str | None:
         """Expert pin only. An unpinned expert stays on harness auto-route."""
