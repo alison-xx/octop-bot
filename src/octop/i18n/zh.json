@@ -763,6 +763,7 @@
     "KNOWLEDGE_PREREQUISITES_FAILED": "知识库的向量模型或依赖尚未就绪。",
     "KNOWLEDGE_NOT_FOUND": "未找到知识库或文档。",
     "KNOWLEDGE_FORBIDDEN": "您没有此知识库的访问权限。",
+    "KNOWLEDGE_CITE_ONLY": "这个知识库只能引用：可以检索并查看出处，但不能打开或下载原文件。",
     "KNOWLEDGE_DOC_LIMIT": "每个知识库最多可包含 100 个文档。",
     "KNOWLEDGE_DOC_TOO_LARGE": "文档超过 {max_mb} MB 大小限制。",
     "KNOWLEDGE_BASE_LIMIT": "每个用户最多可创建 20 个知识库。",

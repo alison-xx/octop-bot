@@ -540,6 +540,17 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - 发布、重新发布、下架模板：运营者 admin 之外，企业实例上有 `org.bots` 的人也可以。下架后已装的 Bot 留给成员，变成普通 Bot，规则和安装记录一起清掉。
 - 设置 → 企业多一个「Bot」标签：每个模板一行，显示版本、规则摘要、多少成员已是最新版，可以改「分发给谁」、勾选锁定内容、立即推送。
 
+### 13.4 E1d 企业知识库（实现说明）
+
+- 迁移 041：新表 `knowledge_base_acl(kb_id, subject_type, subject_id, permission)` 记录谁还能编辑（`edit`：上传、改名、整理目录、重建索引）或管理（`manage`：另外还能改知识库设置和头像）；`knowledge_bases` 加 `member_file_access`（`download` 默认 / `cite_only`）。
+- 谁能看仍然走 E1b 的下发规则（资源类型 `knowledge_base`，归 `org.knowledge`），不另建一套。§7.3 设想的 ACL 里的 `read` 就是这些规则；ACL 表只放编辑和管理。部门授权一律含下级部门。
+- 企业知识库就是共享的知识库，属主仍是建它的人，没有另设 `__org__` 账号；离职交接（E1g）时转给接手人。后台只列共享的知识库，私有的不归企业管（改授权、改文件权限都返回 404）。
+- 删除知识库只有属主和 Octop admin 能做，`manage` 授权不行。
+- 只能引用：不能编辑的读者打开原文件、预览全文、读文本、看分段列表都返回 `KNOWLEDGE_CITE_ONLY`（403）；对话里的 `search_knowledge` 只返回检索片段和出处，不受影响。能编辑的人不受限制。
+- 下发：「默认」的知识库在员工没选知识库时自动打开（和属主自己的「默认打开」一样）；「必选」的每次对话都打开，员工手动选了别的也会加上。网页、IM、定时任务和团队对话都按这个规则选。`/api/knowledge-bases/default-open` 也带上这两类。
+- `/api/knowledge-bases` 每行多出 `my_access`（`manage` / `edit` / `read`）和 `member_file_access`，知识库页面据此显示编辑、删除和下载按钮。
+- 设置 → 企业多一个「知识库」标签：每个共享知识库一行，可以改「谁能看」（规则编辑器）、「谁能编辑」（同一个编辑器，权限列换成编辑 / 管理）、开关「只能引用」。改授权和文件权限写审计（`enterprise.knowledge.grants`、`enterprise.knowledge.file_access`）。
+
 ### 13.5 E2e 审计分类与导出（实现说明）
 
 - 不新建表。迁移给 `audit_log` 加两列：`category`、`department_id`。旧记录按动作名回填类别，并按操作者回填当时的部门。记录版本已越过这次迁移的数据库，启动时也会补上这两列。

@@ -118,8 +118,41 @@ export interface EnterpriseExpert {
   current: number;
 }
 
+export type KnowledgePermission = "edit" | "manage";
+export type MemberFileAccess = "download" | "cite_only";
+
+export interface KnowledgeGrant {
+  subject_type: AssignmentSubject;
+  subject_id: string;
+  permission: KnowledgePermission;
+}
+
+export interface EnterpriseKnowledgeBase {
+  id: string;
+  name: string;
+  description: string;
+  owner_user_id: number;
+  doc_count: number;
+  member_file_access: MemberFileAccess;
+  /** Who reads it: its distribution rules. */
+  rules: AssignmentRule[];
+  /** Who may also edit or manage it. */
+  grants: KnowledgeGrant[];
+}
+
 export const enterpriseDistributionApi = {
   models: () => request<EnterpriseModel[]>("/enterprise/models"),
+  knowledge: () => request<EnterpriseKnowledgeBase[]>("/enterprise/knowledge"),
+  setKnowledgeGrants: (kbId: string, grants: KnowledgeGrant[]) =>
+    request<EnterpriseKnowledgeBase>(
+      `/enterprise/knowledge/${encodeURIComponent(kbId)}/grants`,
+      { method: "PUT", body: JSON.stringify({ grants }) },
+    ),
+  setKnowledgeFileAccess: (kbId: string, access: MemberFileAccess) =>
+    request<EnterpriseKnowledgeBase>(
+      `/enterprise/knowledge/${encodeURIComponent(kbId)}/file-access`,
+      { method: "PUT", body: JSON.stringify({ member_file_access: access }) },
+    ),
   experts: () => request<EnterpriseExpert[]>("/enterprise/experts"),
   setLocks: (expertId: string, locked: LockablePart[]) =>
     request<EnterpriseExpert>(

@@ -1160,6 +1160,7 @@
     "KNOWLEDGE_PREREQUISITES_FAILED": "Knowledge-base embedding prerequisites are not ready.",
     "KNOWLEDGE_NOT_FOUND": "Knowledge base or document not found.",
     "KNOWLEDGE_FORBIDDEN": "You do not have access to this knowledge base.",
+    "KNOWLEDGE_CITE_ONLY": "This knowledge base is cite-only: you can search it and see the sources, but not open or download the files.",
     "KNOWLEDGE_DOC_LIMIT": "A knowledge base can contain at most 100 documents.",
     "KNOWLEDGE_DOC_TOO_LARGE": "This document exceeds the {{max_mb}} MB size limit.",
     "KNOWLEDGE_BASE_LIMIT": "You can create at most 20 knowledge bases.",
@@ -10990,6 +10991,7 @@
         "models": "Models",
         "bots": "Bots",
         "audit": "Audit",
+        "knowledge": "Knowledge bases",
         "license": "License"
       },
       "models": {
@@ -11103,6 +11105,26 @@
           "bot_action": "Bot actions",
           "system": "System",
           "other": "Other"
+        }
+      },
+      "knowledge": {
+        "title": "Company knowledge bases",
+        "description": "Shared knowledge bases. Choose who reads each one and who may also edit it. Required and default ones open in members' chats on their own.",
+        "loadFailed": "Could not load the knowledge bases.",
+        "none": "No shared knowledge bases yet. Share one from the Knowledge bases page first.",
+        "docs": "{{count}} documents",
+        "editors": "{{count}} editor rules",
+        "readers": "Who reads it",
+        "editorsButton": "Who edits it",
+        "citeOnly": "Cite only",
+        "citeOnlyHint": "Cite only: members who cannot edit a base get search passages and their source, but cannot open, preview or download its files.",
+        "rulesTitle": "Who reads {{name}}",
+        "rulesHint": "Default opens it in members' chats when they pick no knowledge base; required opens it in every chat.",
+        "grantsTitle": "Who edits {{name}}",
+        "grantsHint": "Edit: upload, rename and organize documents. Manage: also its settings. A department includes its sub-departments.",
+        "permissions": {
+          "edit": "Edit",
+          "manage": "Manage"
         }
       }
     }

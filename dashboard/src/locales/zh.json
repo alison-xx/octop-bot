@@ -1160,6 +1160,7 @@
     "KNOWLEDGE_PREREQUISITES_FAILED": "知识库的向量模型或依赖尚未就绪。",
     "KNOWLEDGE_NOT_FOUND": "未找到知识库或文档。",
     "KNOWLEDGE_FORBIDDEN": "您没有此知识库的访问权限。",
+    "KNOWLEDGE_CITE_ONLY": "这个知识库只能引用：可以检索并查看出处，但不能打开或下载原文件。",
     "KNOWLEDGE_DOC_LIMIT": "每个知识库最多可包含 100 个文档。",
     "KNOWLEDGE_DOC_TOO_LARGE": "文档超过 {{max_mb}} MB 大小限制。",
     "KNOWLEDGE_BASE_LIMIT": "每个用户最多可创建 20 个知识库。",
@@ -10990,6 +10991,7 @@
         "models": "模型",
         "bots": "Bot",
         "audit": "审计",
+        "knowledge": "知识库",
         "license": "许可证"
       },
       "models": {
@@ -11103,6 +11105,26 @@
           "bot_action": "Bot 动作",
           "system": "系统",
           "other": "其他"
+        }
+      },
+      "knowledge": {
+        "title": "企业知识库",
+        "description": "已共享的知识库。为每个知识库设置谁能看、谁还能编辑。设为「必选」和「默认」的会自动在员工的对话里打开。",
+        "loadFailed": "知识库加载失败。",
+        "none": "还没有共享的知识库。请先在「知识库」页面共享一个。",
+        "docs": "{{count}} 个文档",
+        "editors": "{{count}} 条编辑授权",
+        "readers": "谁能看",
+        "editorsButton": "谁能编辑",
+        "citeOnly": "只能引用",
+        "citeOnlyHint": "只能引用：不能编辑这个知识库的员工可以检索并看到出处，但不能打开、预览或下载其中的文件。",
+        "rulesTitle": "谁能看「{{name}}」",
+        "rulesHint": "「默认」：员工没选知识库时在对话里自动打开；「必选」：每次对话都打开。",
+        "grantsTitle": "谁能编辑「{{name}}」",
+        "grantsHint": "编辑：上传、改名、整理文档。管理：另外还能改知识库设置。部门包含其下级部门。",
+        "permissions": {
+          "edit": "编辑",
+          "manage": "管理"
         }
       }
     }

@@ -747,6 +747,7 @@ class CronDeliveryService:
             explicit_ids=None,
             extra_ids=self._agent_manager.default_knowledge_base_ids(command.agent_id),
             locale=locale,
+            repos=self._repos,
         )
 
     def _target_session(self, command: CronDeliveryCommand) -> tuple[str, str | None]:

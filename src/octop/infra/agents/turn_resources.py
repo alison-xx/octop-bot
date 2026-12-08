@@ -32,19 +32,32 @@ def attach_turn_knowledge(
     explicit_ids: list[str] | None,
     extra_ids: list[str] | None,
     locale: str,
+    repos: Any = None,
 ) -> list[str]:
-    """Stamp this turn's visible knowledge bases onto ``request``."""
+    """Stamp this turn's visible knowledge bases onto ``request``.
+
+    With *repos* on an enterprise instance, the company's ``default`` and ``required``
+    knowledge-base rules for this member join the selection too.
+    """
+    from octop.infra.desktop import bot_enterprise_enabled
     from octop.infra.knowledge.default_open import stamp_turn_knowledge_config
 
     bases = knowledge_repo.list_all() if is_admin else knowledge_repo.list_visible(user_id)
     if not isinstance(bases, list):
         return []
+    company: tuple[list[str], list[str]] = ([], [])
+    if repos is not None and bot_enterprise_enabled():
+        from octop.infra.enterprise.knowledge import opened_for
+
+        company = opened_for(repos, user_id)
     return stamp_turn_knowledge_config(
         request,
         visible_bases=bases,
         explicit_ids=explicit_ids,
         owner_user_id=user_id,
         extra_ids=extra_ids,
+        company_default_ids=company[0],
+        company_required_ids=company[1],
         is_admin=is_admin,
         locale=locale,
     )

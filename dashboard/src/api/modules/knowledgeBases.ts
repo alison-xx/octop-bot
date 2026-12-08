@@ -83,6 +83,10 @@ export interface KnowledgeBase {
   max_documents: number;
   created_at: number;
   updated_at: number;
+  /** download, or cite_only: readers who cannot edit get passages, not files. */
+  member_file_access?: "download" | "cite_only";
+  /** What the caller may do: manage (settings), edit (documents) or read. */
+  my_access?: "manage" | "edit" | "read";
 }
 
 export interface KnowledgeDocument {

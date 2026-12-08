@@ -46,6 +46,7 @@ from octop.infra.agents.providers.onnx_service import (
     status_payload,
 )
 from octop.infra.agents.providers.store import provider_display_name_from_row
+from octop.infra.desktop import bot_enterprise_enabled
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.knowledge.files import document_path
 from octop.infra.knowledge.gate import (
@@ -280,6 +281,11 @@ class UpdateBaseBody(BaseModel):
         le=10_000,
         description="Per-base document limit. 0 = unlimited.",
     )
+    member_file_access: Literal["download", "cite_only"] | None = Field(
+        default=None,
+        description="download, or cite_only: readers who cannot edit only get search passages "
+        "and their source, not the files. Needs manage access.",
+    )
 
 
 class RenameDocumentBody(BaseModel):
@@ -368,8 +374,14 @@ def _display_kb_icon_url(server: OctopServer, row: Any) -> str:
     return text
 
 
-def _base_payload(server: OctopServer, row: Any) -> dict[str, Any]:
+def _base_payload(server: OctopServer, row: Any, user: User | None = None) -> dict[str, Any]:
     payload = asdict(row)
+    if user is not None:
+        # manage, edit or read: what this caller may do with the base.
+        levels = _knowledge_service(server).access_levels(
+            [row], actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        payload["my_access"] = levels[row.id]
     payload["knowledge_base_id"] = row.id
     payload["icon_url"] = _display_kb_icon_url(server, row)
     access = _group_access(server)
@@ -836,12 +848,10 @@ async def list_bases(
     server: OctopServer = Depends(get_server),
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
-    return [
-        _base_payload(server, base)
-        for base in _knowledge_service(server).list_visible_bases(
-            actor_user_id=user.id, is_admin=_is_admin(user)
-        )
-    ]
+    service = _knowledge_service(server)
+    bases = service.list_visible_bases(actor_user_id=user.id, is_admin=_is_admin(user))
+    levels = service.access_levels(bases, actor_user_id=user.id, is_admin=_is_admin(user))
+    return [{**_base_payload(server, base), "my_access": levels[base.id]} for base in bases]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Create a knowledge base")
@@ -880,7 +890,7 @@ async def create_base(
                 body.visibility,
                 body.group_ids,
             )
-        return _base_payload(server, base)
+        return _base_payload(server, base, user)
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
@@ -893,13 +903,16 @@ async def default_open_bases(
     bases = _knowledge_service(server).list_visible_bases(
         actor_user_id=user.id, is_admin=_is_admin(user)
     )
-    return {
-        "knowledge_base_ids": [
-            base.id
-            for base in bases
-            if base.default_open and int(base.owner_user_id) == int(user.id)
-        ]
-    }
+    ids = [
+        base.id for base in bases if base.default_open and int(base.owner_user_id) == int(user.id)
+    ]
+    if bot_enterprise_enabled() and server.services is not None:
+        from octop.infra.enterprise.knowledge import opened_for  # noqa: PLC0415
+
+        visible = {base.id for base in bases}
+        default, required = opened_for(server.services.repos, user.id)
+        ids += [kb_id for kb_id in default + required if kb_id in visible and kb_id not in ids]
+    return {"knowledge_base_ids": ids}
 
 
 @router.get("/{kb_id}", summary="Get a visible knowledge base")
@@ -915,6 +928,7 @@ async def get_base(
             _knowledge_service(server).get_readable_base(
                 kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
             ),
+            user,
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -949,6 +963,7 @@ async def update_base(
             icon_name=body.icon_name.strip() if body.icon_name is not None else None,
             icon_url=body.icon_url.strip() if body.icon_url is not None else None,
             max_documents=body.max_documents,
+            member_file_access=body.member_file_access,
             is_admin=_is_admin(user),
         )
         if body.visibility is not None and access is not None:
@@ -958,7 +973,7 @@ async def update_base(
                 body.visibility,
                 body.group_ids,
             )
-        return _base_payload(server, updated)
+        return _base_payload(server, updated, user)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1001,7 +1016,7 @@ async def upload_kb_avatar(
     )
 
     try:
-        _knowledge_service(server).require_owner(
+        _knowledge_service(server).get_manageable_base(
             kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
         )
         write_profile_avatar(
@@ -1065,7 +1080,7 @@ async def delete_kb_avatar(
     from octop.infra.users.profile_avatar import delete_profile_avatar  # noqa: PLC0415
 
     try:
-        _knowledge_service(server).require_owner(
+        _knowledge_service(server).get_manageable_base(
             kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
         )
         delete_profile_avatar(_kb_avatars(server), kb_id)
