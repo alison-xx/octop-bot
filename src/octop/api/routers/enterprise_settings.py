@@ -7,7 +7,6 @@ audited. The policy engine (E2a) later serves the same switches from ``org_polic
 from __future__ import annotations
 
 import asyncio
-import json
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -15,11 +14,10 @@ from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.desktop import bot_enterprise_enabled
-from octop.infra.enterprise import action_recording
+from octop.infra.enterprise import settings as company_settings
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 from octop.infra.users.permissions import user_has_permission
-from octop.infra.utils.audit_categories import SECURITY
 
 router = APIRouter()
 
@@ -41,10 +39,7 @@ class EnterpriseSettingsPatch(BaseModel):
 
 
 def _read(server: Any) -> EnterpriseSettings:
-    repos = server.services.repos
-    return EnterpriseSettings(
-        action_recording=action_recording.action_recording_enabled(repos),
-    )
+    return EnterpriseSettings(**company_settings.read(server.services.repos))
 
 
 @router.get(
@@ -76,19 +71,7 @@ async def patch_settings(
     server: Any = Depends(get_server),
 ) -> EnterpriseSettings:
     changes = body.model_dump(exclude_none=True)
-
-    def run() -> EnterpriseSettings:
-        repos = server.services.repos
-        if "action_recording" in changes:
-            action_recording.set_action_recording(repos, bool(changes["action_recording"]))
-        if changes:
-            server.services.audit_repo.write(
-                actor=user.username,
-                action="enterprise.settings.update",
-                target="settings",
-                payload=json.dumps(changes),
-                category=SECURITY,
-            )
-        return _read(server)
-
-    return await asyncio.to_thread(run)
+    values = await asyncio.to_thread(
+        company_settings.update, server.services.repos, actor=user.username, changes=changes
+    )
+    return EnterpriseSettings(**values)

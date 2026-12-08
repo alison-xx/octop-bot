@@ -65,10 +65,39 @@ def test_tracker_joins_streamed_calls_and_results() -> None:
             ],
         }
     )
-    tracker.observe({"type": "tool_result", "messages": [{"tool_call_id": "zz", "name": "x"}]})
+    # The whole thread handed back again (media offload, patched calls): history from earlier
+    # turns and this turn's calls a second time are not new actions.
+    tracker.observe(
+        {
+            "type": "tool_result",
+            "messages": [
+                {"tool_call_id": "zz", "name": "x"},
+                {"tool_call_id": "c1", "name": "read_file"},
+                {"tool_call_id": "c2", "name": "shell"},
+            ],
+        }
+    )
     got = [(a.tool, a.target, a.status) for a in tracker.actions]
-    assert got == [("read_file", "a.md", "ok"), ("shell", "ls", "error"), ("x", None, "ok")]
+    assert got == [("read_file", "a.md", "ok"), ("shell", "ls", "error")]
     assert tracker.actions[0].duration_ms is not None
+
+
+def test_a_bad_url_or_chunk_never_breaks_the_turn() -> None:
+    assert target_of({"url": "https://[invalid"}) is None
+    tracker = ActionTracker()
+    tracker.observe(
+        {
+            "type": "tool_call_chunk",
+            "id": "c1",
+            "name": "fetch",
+            "index": 0,
+            "args": {"url": "https://[invalid"},
+        }
+    )
+    tracker.observe({"type": "tool_result", "messages": [{"tool_call_id": "c1"}]})
+    tracker.observe({"type": "tool_call_chunk", "id": "c2", "index": 1, "args": 7})
+    tracker.observe({"type": "tool_result", "messages": "not a list"})
+    assert [(a.tool, a.target) for a in tracker.actions] == [("fetch", None)]
 
 
 def test_record_writes_bot_action_rows(repos: RepoBundle, monkeypatch, tmp_path) -> None:

@@ -118,7 +118,10 @@ def target_of(args: object) -> str | None:
     for key in _URL_KEYS:
         value = args.get(key)
         if isinstance(value, str) and value.strip():
-            host = urlsplit(value.strip()).hostname
+            try:
+                host = urlsplit(value.strip()).hostname
+            except ValueError:  # e.g. "https://[bad": a malformed URL has no target
+                return None
             return _clip(host) if host else None
     for key in _COMMAND_KEYS:
         value = args.get(key)
@@ -161,13 +164,17 @@ class ActionTracker:
         self.actions: list[Action] = []
 
     def observe(self, chunk: object) -> None:
+        """Note a chunk. Never raises: recording must not break the turn it watches."""
         if not isinstance(chunk, dict):
             return
-        kind = chunk.get("type")
-        if kind == "tool_call_chunk":
-            self._call_chunk(chunk)
-        elif kind == "tool_result":
-            self._result(chunk)
+        try:
+            kind = chunk.get("type")
+            if kind == "tool_call_chunk":
+                self._call_chunk(chunk)
+            elif kind == "tool_result":
+                self._result(chunk)
+        except Exception:  # noqa: BLE001
+            logger.debug("action recording skipped a chunk", exc_info=True)
 
     def _call_chunk(self, chunk: dict[str, Any]) -> None:
         index = chunk.get("index")
@@ -199,16 +206,17 @@ class ActionTracker:
         if not isinstance(messages, list) or not messages:
             messages = [chunk]
         for message in messages:
+            # Only calls this turn opened, each once: media offload and patched tool calls can
+            # hand back the whole thread's history (see ``select_turn_tool_results``).
             call_id = str(_attr(message, "tool_call_id") or _attr(message, "id") or "")
             call = self._calls.pop(call_id, None) if call_id else None
+            if call is None:
+                continue
             name = _attr(message, "name")
-            tool = (call.name if call else "") or (name if isinstance(name, str) else "") or "tool"
+            tool = call.name or (name if isinstance(name, str) else "") or "tool"
             status = "error" if _attr(message, "status") == "error" else "ok"
-            target = None
-            duration = None
-            if call is not None:
-                target = target_of(call.args_obj if call.args_obj is not None else call.args)
-                duration = int((time.monotonic() - call.started) * 1000)
+            target = target_of(call.args_obj if call.args_obj is not None else call.args)
+            duration = int((time.monotonic() - call.started) * 1000)
             if len(self.actions) < _MAX_CALLS:
                 self.actions.append(Action(tool[:120], target, status, duration))
 

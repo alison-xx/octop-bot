@@ -14,10 +14,12 @@ import {
   type AuditFilters,
   type AuditItem,
 } from "../../../api/modules/botEnterpriseAudit";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { useServerTimezone } from "../../../hooks/useServerTimezone";
 import { message } from "@/utils/antdMessage";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { formatServerDateTime } from "../../../utils/formatMessageTime";
+import { userCan } from "../../../utils/permissions";
 import settings from "../BotClientSettings.module.less";
 import SettingsEnterpriseDataSwitches from "./SettingsEnterpriseDataSwitches";
 import styles from "./SettingsEnterprise.module.less";
@@ -54,8 +56,25 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Enterprise instance: the audit log by category, person, department and time, with export. */
+/**
+ * Enterprise instance: the company's data switches, then (with org.audit) the audit log by
+ * category, person, department and time, with export. A member with only org.policies sees the
+ * switches alone.
+ */
 export default function SettingsEnterpriseAudit() {
+  const { t } = useTranslation();
+  const user = useCurrentUser();
+  if (user && !userCan(user, "org.audit"))
+    return (
+      <div className={settings.page}>
+        <h2>{t("botSettings.enterprise.switches.title")}</h2>
+        <SettingsEnterpriseDataSwitches />
+      </div>
+    );
+  return <AuditLog />;
+}
+
+function AuditLog() {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
   const [categories, setCategories] = useState<AuditCategory[]>([]);

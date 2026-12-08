@@ -20,6 +20,13 @@ vi.mock("../../../hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
 
+const currentUser = vi.hoisted(() => ({
+  value: null as null | { role: string; permissions: string[] },
+}));
+vi.mock("../../../hooks/useCurrentUser", () => ({
+  useCurrentUser: () => currentUser.value,
+}));
+
 const TOOL: AuditItem = {
   id: 2,
   ts: 1_700_000_000,
@@ -41,6 +48,7 @@ const TOOL: AuditItem = {
 describe("SettingsEnterpriseAudit", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    currentUser.value = null;
     vi.spyOn(enterpriseApi, "departments").mockResolvedValue([]);
     vi.spyOn(enterpriseApi, "members").mockResolvedValue([]);
     vi.spyOn(enterpriseSettingsApi, "get").mockResolvedValue({
@@ -143,5 +151,23 @@ describe("SettingsEnterpriseAudit", () => {
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith({ action_recording: true }),
     );
+  });
+
+  it("shows a policies-only member the switches but not the log", async () => {
+    currentUser.value = { role: "org_admin", permissions: ["org.policies"] };
+    const list = vi.spyOn(enterpriseAuditApi, "list");
+    vi.spyOn(enterpriseSettingsApi, "get").mockResolvedValue({
+      action_recording: false,
+    });
+    render(<SettingsEnterpriseAudit />);
+    expect(
+      await screen.findByRole("switch", {
+        name: "botSettings.enterprise.switches.action_recording.title",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("botSettings.enterprise.audit.exportCsv"),
+    ).toBeNull();
+    expect(list).not.toHaveBeenCalled();
   });
 });
