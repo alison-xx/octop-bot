@@ -1,7 +1,8 @@
 import Foundation
 
 /// The signed-in Lynxce account's enterprise standing (Octop Bot cloud,
-/// `GET /api/octop-bot/enterprise/discover`).
+/// `GET /api/octop-bot/enterprise/discover`). The iOS page describes the plans and never links
+/// to the website (App Store 3.1.1); Android opens the website's `pricing_url`.
 struct EnterpriseDiscovery: Decodable, Equatable {
     /// Invite the account to open an enterprise plan.
     var offer: Bool
@@ -10,7 +11,6 @@ struct EnterpriseDiscovery: Decodable, Equatable {
     var canManage: Bool
     var organizationName: String?
     var planName: String?
-    var pricingURL: String?
 
     enum CodingKeys: String, CodingKey {
         case offer, active
@@ -18,7 +18,6 @@ struct EnterpriseDiscovery: Decodable, Equatable {
         case canManage = "can_manage"
         case organizationName = "organization_name"
         case planName = "plan_name"
-        case pricingURL = "pricing_url"
     }
 
     init(from decoder: Decoder) throws {
@@ -29,19 +28,6 @@ struct EnterpriseDiscovery: Decodable, Equatable {
         canManage = try c.decodeIfPresent(Bool.self, forKey: .canManage) ?? false
         organizationName = try c.decodeIfPresent(String.self, forKey: .organizationName)
         planName = try c.decodeIfPresent(String.self, forKey: .planName)
-        pricingURL = try c.decodeIfPresent(String.self, forKey: .pricingURL)
-    }
-
-    static let fallbackPricing = "https://octop-bot.lynxce.cn/pricing.html#enterprise"
-
-    /// The enterprise plans on the website, marked as opened from this app.
-    static func plansURL(_ pricing: String?, from client: String = "ios") -> URL? {
-        let base = pricing.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackPricing
-        guard var components = URLComponents(string: base), components.scheme == "https" else { return nil }
-        var items = (components.queryItems ?? []).filter { $0.name != "from" }
-        items.append(URLQueryItem(name: "from", value: client))
-        components.queryItems = items
-        return components.url
     }
 }
 

@@ -82,6 +82,11 @@ nonisolated final class CallAudio: @unchecked Sendable {
             player.removeTap(onBus: 0)
             engine.stop()
         }
+        Self.deactivateSession()
+    }
+
+    /// Gives the audio back to other apps (off the main thread: deactivating can block).
+    static func deactivateSession() {
         DispatchQueue.global().async {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
@@ -165,6 +170,11 @@ nonisolated final class CallAudio: @unchecked Sendable {
     // MARK: Engine
 
     private func configureSession() throws {
+        try Self.configureSession(speaker: speaker)
+    }
+
+    /// The call's session: play and record, mixed with other apps. Dialing sets it up too (CallCuePlayer).
+    static func configureSession(speaker: Bool) throws {
         let session = AVAudioSession.sharedInstance()
         var options: AVAudioSession.CategoryOptions = [.mixWithOthers, .allowBluetoothHFP]
         if speaker { options.insert(.defaultToSpeaker) }

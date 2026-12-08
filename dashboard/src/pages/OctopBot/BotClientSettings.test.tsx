@@ -795,4 +795,18 @@ describe("Octop Bot cloud", () => {
     );
     expect(ownModelKeysApi.remove).not.toHaveBeenCalled();
   });
+
+  it("shows the account's Lynxce model as the current model", async () => {
+    mocks.edition = "cloud";
+    mocks.web = true;
+    mocks.role = "user";
+    vi.mocked(providerApi.listResolvedModels).mockResolvedValue([]);
+    vi.mocked(ownModelKeysApi.list).mockResolvedValue({
+      keys: [],
+      in_use: null,
+      selected_model: "tencent/deepseek-v4.1-flash-1017",
+    });
+    openSettings();
+    expect(await screen.findByText("botModels.current")).toBeInTheDocument();
+  });
 });

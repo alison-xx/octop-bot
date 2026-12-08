@@ -90,7 +90,11 @@ final class CallSession: Identifiable {
     private var hangupTimeout: Task<Void, Never>?
     private var taskFold: Task<Void, Never>?
     private var lastPong = Date()
+    /// Pings sent on this socket since the last pong.
+    private var unansweredPings = 0
     private var lastRTT: TimeInterval?
+    /// Dialing set up the audio session; whoever ends the call gives it back.
+    private var dialed = false
     private var activeObserver: NSObjectProtocol?
     private var droppedAt: Date?
     private var attempt = 0
@@ -152,8 +156,11 @@ final class CallSession: Identifiable {
             return
         }
         guard ending == nil else { return }
-        CallCuePlayer.shared.startDialing()
+        dialed = true
+        CallCuePlayer.shared.startDialing(speaker: speakerOn)
         await Self.endStaleActivities()
+        // Hung up while the old activities were ending.
+        guard ending == nil else { return }
         connect()
     }
 
@@ -162,15 +169,32 @@ final class CallSession: Identifiable {
         guard ending == nil else { return }
         Haptics.tap()
         guard phase == .live, let socket else {
+            // The old socket is gone: tell the server on a short resumed one, or it keeps the call (and bills)
+            // through its 30 s resume window.
+            if phase == .reconnecting { sendHangupOnResume() }
             finish(reason: "hangup")
             return
         }
         hangingUp = true
         socket.send(.string(CallFrame.encode(["type": "hangup"]))) { _ in }
-        hangupTimeout = Task { [weak self] in
+        // Holds the session (strongly) until it has finished, even when no screen shows it any more.
+        hangupTimeout = Task { [self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            self?.finish(reason: "hangup")
+            finish(reason: "hangup")
+        }
+    }
+
+    /// Best effort, a few seconds at most: resume the dropped call only to hang it up.
+    private func sendHangupOnResume() {
+        guard let callId, let resumeToken else { return }
+        let url = server.callSocketURL(agent: bot.id, thread: threadId, voice: nil, resume: (call: callId, token: resumeToken))
+        let task = HTTP.session.webSocketTask(with: url)
+        task.resume()
+        task.send(.string(CallFrame.encode(["type": "hangup"]))) { _ in }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            task.cancel(with: .normalClosure, reason: nil)
         }
     }
 
@@ -201,6 +225,7 @@ final class CallSession: Identifiable {
         socket = task
         task.resume()
         lastPong = Date()
+        unansweredPings = 0
         receiver = Task { [weak self] in
             do {
                 while !Task.isCancelled {
@@ -223,11 +248,21 @@ final class CallSession: Identifiable {
                 try? await Task.sleep(for: .seconds(2))
                 guard let self, !Task.isCancelled, self.socket === task else { return }
                 guard self.phase == .live else { continue }
+                // A half-open connection never answers: drop it (no close frame, so the server keeps the
+                // call) and resume like after any other drop.
+                if self.unansweredPings >= Self.pingsBeforeResume {
+                    task.cancel()
+                    return
+                }
+                self.unansweredPings += 1
                 self.send(["type": "ping", "t": Date().timeIntervalSince1970 * 1000])
                 self.updateNetwork()
             }
         }
     }
+
+    /// Pings in a row without a pong (one every 2 s) before the socket counts as dropped.
+    static let pingsBeforeResume = 4
 
     private func updateNetwork() {
         let quality = CallNetwork.quality(rtt: lastRTT, sincePong: Date().timeIntervalSince(lastPong))
@@ -273,6 +308,7 @@ final class CallSession: Identifiable {
             network = .good
             lastRTT = nil
             lastPong = Date()
+            unansweredPings = 0
             if first { connected() } else if wasReconnecting { cue(.reconnected) }
             updateActivity()
         case .state(let state):
@@ -311,6 +347,7 @@ final class CallSession: Identifiable {
             finish(reason: reason, seconds: seconds, code: Self.endCode(reason))
         case .pong(let sent):
             lastPong = Date()
+            unansweredPings = 0
             lastRTT = max(0, Date().timeIntervalSince1970 * 1000 - sent) / 1000
             updateNetwork()
         case .unknown:
@@ -436,7 +473,12 @@ final class CallSession: Identifiable {
         receiver?.cancel()
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
-        audio?.stop()
+        if let audio {
+            audio.stop()
+        } else if dialed {
+            // Ended before the call's audio started: dialing had set up the session.
+            CallAudio.deactivateSession()
+        }
         audio = nil
         micLevel = 0
         botLevel = 0
@@ -455,7 +497,6 @@ final class CallSession: Identifiable {
     // MARK: Audio
 
     private func connected() {
-        CallCuePlayer.shared.stopDialing()
         if !UserDefaults.standard.bool(forKey: "call.headphoneTipShown") {
             UserDefaults.standard.set(true, forKey: "call.headphoneTipShown")
             showHeadphoneTip = true
@@ -477,9 +518,13 @@ final class CallSession: Identifiable {
             audio.setMuted(muted)
             self.audio = audio
         } catch {
+            // Tear down what start() got going and give the session back.
+            audio.stop()
             finish(reason: "error", code: "MIC_UNAVAILABLE", message: L("voice.micUnavailable"))
             return
         }
+        // Only now: the dialing session kept the app running in the background until the call's audio took over.
+        CallCuePlayer.shared.stopDialing()
         cue(.connected)
         AccessibilityNotification.Announcement(L("call.connected")).post()
         // An interruption that ended while the app was in the background resumes when it comes back.

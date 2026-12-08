@@ -94,6 +94,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    /// The call screen asked for the voice-call settings (a key problem in local mode).
+    @State private var callSettingsOpen = false
 
     var body: some View {
         ZStack {
@@ -121,6 +123,34 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.35), value: model.phase)
+        // The call screen sits above every conversation: changing the Bot on screen never ends a call.
+        .fullScreenCover(item: Binding(get: { model.call }, set: { model.call = $0 }), onDismiss: {
+            // Credits changed during the call: the next tap decides from fresh settings.
+            model.callSettingsRevision += 1
+        }) { call in
+            CallView(call: call, onClose: { thread in
+                // A DEBUG call to another test server's Bot leaves no thread here; nor does a signed-out account.
+                guard let thread, let server = model.server, server === call.server,
+                      server.callAgent(call.bot.id) == call.bot.id,
+                      model.bots.contains(where: { $0.id == call.bot.id }) else { return }
+                Task { await model.session(for: call.bot).openThread(thread) }
+            }, onOpenSettings: {
+                Task {
+                    // After the call screen has gone.
+                    try? await Task.sleep(for: .milliseconds(450))
+                    callSettingsOpen = true
+                }
+            })
+            .tint(call.bot.accent)
+        }
+        .sheet(isPresented: $callSettingsOpen, onDismiss: { model.callSettingsRevision += 1 }) {
+            if let server = model.server {
+                NavigationStack {
+                    VoiceCallSettingsView(server: server)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("common.done") { callSettingsOpen = false } } }
+                }
+            }
+        }
         .tint(Palette.text)
         // Files a Bot links to live on its server; open them with this account's access.
         .environment(\.openURL, OpenURLAction { [server = model.server] url in

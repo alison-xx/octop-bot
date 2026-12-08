@@ -137,7 +137,10 @@ it.each([
       "botWallet.openFailed",
     );
     expect(window.open).not.toHaveBeenCalled();
-    fireEvent.click(button("recharge"));
+    // The button is still loading right after the alert shows; wait until it is ready again.
+    fireEvent.click(
+      await screen.findByRole("button", { name: "botWallet.recharge" }),
+    );
     await waitFor(() => expect(window.open).toHaveBeenCalledOnce());
   },
 );

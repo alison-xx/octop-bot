@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// Settings → Enterprise (Octop Bot cloud): the account's enterprise plan, or an invitation to
-/// open one. Mirrors the web's `SettingsEnterpriseOffer`.
+/// open one. Mirrors the web's `SettingsEnterpriseOffer`, without its link to the website
+/// (App Store 3.1.1): iOS only describes the plans.
 struct EnterpriseView: View {
     var discovery: EnterpriseDiscovery?
-    @Environment(\.openURL) private var openURL
 
     private static let benefits: [(key: String, symbol: String, color: Color)] = [
         ("configure", "building.2", .blue),
@@ -58,26 +58,6 @@ struct EnterpriseView: View {
                         }
                         .padding(.vertical, 2)
                     }
-                }
-                Section {
-                    Button {
-                        if let url = EnterpriseDiscovery.plansURL(discovery?.pricingURL) { openURL(url) }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("enterprise.viewPlans")
-                            Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold))
-                        }
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.brand)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    .accessibilityIdentifier("enterprisePlans")
-                } footer: {
-                    Text("enterprise.footnote").frame(maxWidth: .infinity)
                 }
             }
         }

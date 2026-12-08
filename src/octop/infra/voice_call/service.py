@@ -119,12 +119,13 @@ async def _thread_for_call(
     registry: ThreadRegistry, agent_id: str, user_id: int, thread_id: str | None
 ) -> str:
     if thread_id:
-        thread = registry.get_thread(thread_id)
+        thread = await asyncio.to_thread(registry.get_thread, thread_id)
         if thread is None or thread.agent_id != agent_id or thread.user_id != user_id:
             raise CallError("AGENT_NOT_FOUND")
         return thread_id
     session_key = ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=user_id)
-    return registry.get_bound_thread_id(session_key) or await registry.get_or_create(
+    bound = await asyncio.to_thread(registry.get_bound_thread_id, session_key)
+    return bound or await registry.get_or_create(
         agent_id=agent_id,
         user_id=user_id,
         channel_type=ThreadRegistry.CHANNEL_DASHBOARD,

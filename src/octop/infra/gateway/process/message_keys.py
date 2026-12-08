@@ -139,6 +139,21 @@ def resolve_user_id_for_message(
     return 0
 
 
+def is_owner_turn(msg: InboundMessage, *, agent_owner_id: int | None) -> bool:
+    """The agent's owner wrote this message themselves.
+
+    True for the owner's own dashboard, CLI and MCP turns, and for a Bot group turn
+    the owner started on their own Bot. IM messages and group guests resolve to the
+    owner's user id as well (:func:`resolve_user_id_for_message`), so that id alone
+    does not say who is speaking.
+    """
+    if not isinstance(agent_owner_id, int) or agent_owner_id <= 0:
+        return False
+    if msg.channel_type == ThreadRegistry.CHANNEL_BOT_GROUP:
+        return subject_id_from_message(msg) == str(agent_owner_id)
+    return conversation_api_user_id(msg) == agent_owner_id
+
+
 def conversation_api_user_id(msg: InboundMessage) -> int | None:
     """Octop user who may call ``octop_api`` for this message, or ``None``.
 

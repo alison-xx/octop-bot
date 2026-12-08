@@ -40,6 +40,9 @@ def _ai(text: str, *, tools: bool = False, finish: str = "stop", tokens: int = 0
         "先看下已有专家。",
         "Let me check the existing experts first.",
         "Sure, I'll look that up.",
+        "Looking into it now.",
+        "One moment, checking your calendar.",
+        "First, let me list the files.",
     ],
 )
 def test_announcements(text: str) -> None:
@@ -58,6 +61,12 @@ def test_announcements(text: str) -> None:
         _ai("先说结论：" + "这个方案可行。" * 20),
         _ai("I checked it and everything works."),
         _ai(""),
+        # Ordinary English closings.
+        _ai("Let me know if you need anything else."),
+        _ai("I'll be here if you need more help."),
+        _ai("Looking forward to it."),
+        _ai("Checking in later works too."),
+        _ai("I'll get back to you."),
     ],
 )
 def test_real_endings(message: AIMessage) -> None:
