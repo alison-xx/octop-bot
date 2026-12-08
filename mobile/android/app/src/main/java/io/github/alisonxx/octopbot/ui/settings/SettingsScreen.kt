@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.FormatSize
@@ -111,6 +112,7 @@ import io.github.alisonxx.octopbot.app.SessionState
 import io.github.alisonxx.octopbot.device.HealthConnector
 import io.github.alisonxx.octopbot.model.ModelOption
 import io.github.alisonxx.octopbot.net.DeviceBackend
+import io.github.alisonxx.octopbot.net.EnterpriseOffer
 import io.github.alisonxx.octopbot.net.ServerBackend
 import io.github.alisonxx.octopbot.store.Appearance
 import io.github.alisonxx.octopbot.store.SpeechRate
@@ -174,6 +176,8 @@ data class SettingsState(
     val avatarImage: Any? = null,
     /** Used without signing in: no account to sign out of, a way to sign in instead. */
     val phoneOnly: Boolean = false,
+    /** Octop Bot cloud's enterprise plans: Off hides the row. */
+    val enterprise: EnterpriseOffer = EnterpriseOffer.Off,
 )
 
 /** Why a device connector switch stayed off. */
@@ -213,6 +217,7 @@ class SettingsActions(
     val onFixDevice: () -> Unit = {},
     val onConnections: () -> Unit = {},
     val onCallVoice: () -> Unit = {},
+    val onEnterprise: () -> Unit = {},
 )
 
 @Composable
@@ -223,6 +228,7 @@ fun SettingsScreen(
     onCredits: () -> Unit,
     onConnections: () -> Unit,
     onCallSettings: () -> Unit = {},
+    onEnterprise: () -> Unit = {},
 ) {
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
@@ -282,6 +288,8 @@ fun SettingsScreen(
         deviceNotice = if (healthPermitted) null else DeviceNotice.HealthDenied
     }
     val checkins by model.healthCheckins.collectAsStateWithLifecycle()
+    val enterprise by model.enterprise.collectAsStateWithLifecycle()
+    LaunchedEffect(backend) { model.refreshEnterprise() }
     // Health check-ins: background reading is optional; without it the app syncs only while open.
     val askBackground = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {}
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -313,6 +321,7 @@ fun SettingsScreen(
             showConnections = backend is ServerBackend,
             showCallVoice = backend is ServerBackend,
             phoneOnly = backend is DeviceBackend,
+            enterprise = enterprise,
         ),
         actions = SettingsActions(
             onBack = onBack,
@@ -382,6 +391,7 @@ fun SettingsScreen(
             onFixDevice = { deviceNotice?.let { openDeviceFix(context, it) } },
             onConnections = onConnections,
             onCallVoice = onCallSettings,
+            onEnterprise = onEnterprise,
         ),
     )
 }
@@ -455,6 +465,21 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                     onRetry = actions.onRetryBalance,
                     onSignInLynxce = actions.onSignOut.takeIf { state.phoneOnly },
                 )
+
+            // Octop Bot cloud invites accounts without an active plan to open one (web: account menu).
+            (state.enterprise as? EnterpriseOffer.Standing)?.let { offer ->
+                Group(null) {
+                    row {
+                        Item(
+                            stringResource(if (offer.active) R.string.enterprise_title else R.string.enterprise_menu),
+                            RowIcon(Icons.Rounded.Business, Color(0xFF0A84FF)),
+                            value = offer.discovery?.organizationName?.takeIf { it.isNotBlank() },
+                            chevron = true,
+                            onClick = actions.onEnterprise,
+                        )
+                    }
+                }
+            }
 
             Group(stringResource(R.string.settings_general)) {
                 row {
@@ -785,7 +810,7 @@ private val CardViolet = Color(0xFF8E44AD)
 class RowIcon(val vector: ImageVector, val color: Color)
 
 @Composable
-private fun SettingsIcon(icon: RowIcon) {
+internal fun SettingsIcon(icon: RowIcon) {
     Box(
         Modifier
             .size(30.dp)

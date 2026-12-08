@@ -67,6 +67,7 @@ import io.github.alisonxx.octopbot.ui.onboarding.OnboardingScreen
 import io.github.alisonxx.octopbot.ui.onboarding.ServerConnectScreen
 import io.github.alisonxx.octopbot.ui.settings.ConnectorsScreen
 import io.github.alisonxx.octopbot.ui.settings.CreditsScreen
+import io.github.alisonxx.octopbot.ui.settings.EnterpriseScreen
 import io.github.alisonxx.octopbot.ui.settings.ModelSetupScreen
 import io.github.alisonxx.octopbot.ui.settings.ModelSourcesScreen
 import io.github.alisonxx.octopbot.ui.settings.SettingsScreen
@@ -96,6 +97,7 @@ private object Routes {
     const val MODELS = "settings/model"
     const val CREDITS = "settings/credits"
     const val CONNECTIONS = "settings/connections"
+    const val ENTERPRISE = "settings/enterprise"
 
     fun chat(bot: String) = "chat/$bot"
     fun editor(bot: String?) = if (bot == null) "editor" else "editor?bot=$bot"
@@ -297,7 +299,11 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
                 onCredits = { nav.navigate(Routes.CREDITS) },
                 onConnections = { nav.navigate(Routes.CONNECTIONS) },
                 onCallSettings = { nav.navigate(Routes.CALL_SETTINGS) },
+                onEnterprise = { nav.navigate(Routes.ENTERPRISE) },
             )
+        }
+        composable(Routes.ENTERPRISE) {
+            EnterpriseScreen(model, onBack = { nav.back() })
         }
         composable(Routes.CREDITS) {
             CreditsScreen(model, onBack = { nav.back() })

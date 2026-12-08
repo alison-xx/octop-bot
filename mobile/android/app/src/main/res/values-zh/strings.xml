@@ -867,4 +867,24 @@
     <string name="call_task_failed">没办成</string>
     <string name="call_task_failed_detail">没办成 · %1$s</string>
     <string name="call_task_stopped">已停止</string>
+
+    <!-- Settings → Enterprise (Octop Bot cloud); copy follows the web's botSettings.enterprise.* -->
+    <string name="enterprise_title">企业版</string>
+    <string name="enterprise_menu">开通企业版</string>
+    <string name="enterprise_description">公司统一配好模型、专家 Bot 和知识库，员工打开 Octop Bot 直接用。</string>
+    <string name="enterprise_inactive">%1$s 的企业版套餐未生效</string>
+    <string name="enterprise_inactive_manager">续费或重新开通后，成员即可使用企业空间。</string>
+    <string name="enterprise_inactive_member">请联系公司管理员续费或开通企业版。</string>
+    <string name="enterprise_active">已开通企业版：%1$s · %2$s</string>
+    <string name="enterprise_active_hint">企业空间正在准备中，上线后可在这里进入。</string>
+    <string name="enterprise_view_plans">查看企业版套餐</string>
+    <string name="enterprise_footnote">在 Octop Bot 官网选择套餐并预约开通。</string>
+    <string name="enterprise_benefit_configure_title">统一配置</string>
+    <string name="enterprise_benefit_configure_text">管理员一次配好模型、专家 Bot 和知识库，全员自动同步。</string>
+    <string name="enterprise_benefit_permissions_title">按人授权</string>
+    <string name="enterprise_benefit_permissions_text">按部门、角色分配可用的 Bot 和知识库，资料只给该看的人。</string>
+    <string name="enterprise_benefit_billing_title">集中计费</string>
+    <string name="enterprise_benefit_billing_text">公司钱包统一付费，每个座席每月另含 3,000 Octop 积分。</string>
+    <string name="enterprise_benefit_handover_title">离职交接</string>
+    <string name="enterprise_benefit_handover_text">企业空间里的 Bot 和资料归公司，员工离职一键交接。</string>
 </resources>
