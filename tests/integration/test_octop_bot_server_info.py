@@ -28,6 +28,7 @@ async def test_fresh_web_build_offers_lynxce_sign_in(
             "cloud_computer": False,
             "media_generation": True,
             "file_store": "local",
+            "enterprise_offer": False,
         }
         assert body["version"]
         assert res.headers["cache-control"] == "no-store"

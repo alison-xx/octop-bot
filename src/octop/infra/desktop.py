@@ -104,6 +104,15 @@ def bot_cloud_move_in_enabled() -> bool:
     return bot_cloud_enabled() and raw in {"1", "true", "yes", "on"}
 
 
+def bot_enterprise_offer_enabled() -> bool:
+    """Cloud invites accounts without an active enterprise plan to open one (``OCTOP_BOT_ENTERPRISE_OFFER=1``).
+
+    Off by default: the operator switches it on once the enterprise plans are on sale.
+    """
+    raw = (os.environ.get("OCTOP_BOT_ENTERPRISE_OFFER") or "").strip().lower()
+    return bot_cloud_enabled() and raw in {"1", "true", "yes", "on"}
+
+
 def bot_cloud_origin() -> str:
     """Where the desktop app's Lynxce mode keeps its data (``OCTOP_BOT_CLOUD_ORIGIN`` for tests)."""
     raw = (os.environ.get("OCTOP_BOT_CLOUD_ORIGIN") or "").strip().rstrip("/")

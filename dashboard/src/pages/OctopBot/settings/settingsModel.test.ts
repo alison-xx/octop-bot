@@ -38,6 +38,16 @@ describe("settings centre model", () => {
     ).toEqual(["memory"]);
   });
 
+  it("shows the enterprise section only where plans are offered", () => {
+    const member = { role: "user", permissions: [] };
+    expect(visibleSections({ user: member, cloudTenant: true })).not.toContain(
+      "enterprise",
+    );
+    expect(
+      visibleSections({ user: member, cloudTenant: true, enterprise: true }),
+    ).toContain("enterprise");
+  });
+
   it("leaves knowledge bases out for cloud tenants", () => {
     const admin = { role: "admin", permissions: [] };
     expect(

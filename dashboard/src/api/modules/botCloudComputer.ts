@@ -14,6 +14,8 @@ export interface BotServerInfo {
     /** Off for cloud accounts: the image and video providers are the operator's. */
     media_generation: boolean;
     file_store: "local" | "object";
+    /** Octop Bot cloud offers enterprise plans. */
+    enterprise_offer?: boolean;
   };
 }
 

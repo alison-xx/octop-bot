@@ -77,6 +77,7 @@ export const BOT_SETTINGS_SECTIONS = [
   "tools",
   "knowledge",
   "usage",
+  "enterprise",
   "about",
 ] as const;
 export type BotSettingsSection = (typeof BOT_SETTINGS_SECTIONS)[number];

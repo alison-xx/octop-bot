@@ -1,6 +1,7 @@
 import {
   Blocks,
   BookOpen,
+  Building2,
   CircleUserRound,
   Cpu,
   Gauge,
@@ -32,6 +33,7 @@ export const SECTION_ICONS: Record<BotSettingsSection, LucideIcon> = {
   tools: Blocks,
   knowledge: BookOpen,
   usage: Gauge,
+  enterprise: Building2,
   about: Info,
 };
 
@@ -47,6 +49,7 @@ export const NAV_SECTIONS: readonly BotSettingsSection[] = [
   "tools",
   "knowledge",
   "usage",
+  "enterprise",
 ];
 
 type TabbedSection = keyof typeof BOT_SETTINGS_TABS;
@@ -79,6 +82,8 @@ export interface SettingsScope {
   user: PermissionHolder | null | undefined;
   /** Octop Bot cloud tenant: the host's ACP runners are closed to them. */
   cloudTenant: boolean;
+  /** Octop Bot cloud offers enterprise plans (server-info capability). */
+  enterprise?: boolean;
 }
 
 export function visibleTabs(
@@ -104,9 +109,10 @@ export function visibleTabs(
 }
 
 export function visibleSections(scope: SettingsScope): BotSettingsSection[] {
-  return NAV_SECTIONS.filter(
-    (section) =>
-      !isTabbedSection(section) || visibleTabs(section, scope).length > 0,
+  return NAV_SECTIONS.filter((section) =>
+    section === "enterprise"
+      ? Boolean(scope.enterprise)
+      : !isTabbedSection(section) || visibleTabs(section, scope).length > 0,
   );
 }
 
@@ -211,6 +217,7 @@ export const SECTION_KEYWORDS: Record<BotSettingsSection, string> = {
   tools: "tools 工具 能力",
   knowledge: "knowledge 知识",
   usage: "usage tokens credits 用量 积分 消耗",
+  enterprise: "enterprise company team plan 企业 企业版 公司 套餐",
   about: "about version update feedback 关于 版本 更新 反馈",
 };
 
