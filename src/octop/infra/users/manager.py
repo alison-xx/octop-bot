@@ -10,6 +10,7 @@ import re
 import shutil
 import sqlite3
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -179,21 +180,21 @@ class UserManager:
                     ErrorCode.EMAIL_TAKEN,
                     f"email {normalized_email!r} already exists",
                 )
-            from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+            from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
-            ensure_seat_available(self._services)
             try:
-                uid = self._services.user_repo.create(
-                    username=username,
-                    password_hash=password_hash,
-                    role=role_id,
-                    display_name=display_name,
-                    locale=loc,
-                    email=normalized_email,
-                    sso_provider_id=sso_provider_id,
-                    permissions=keys,
-                    role_name=role_name,
-                )
+                with seat_taken(self._services):
+                    uid = self._services.user_repo.create(
+                        username=username,
+                        password_hash=password_hash,
+                        role=role_id,
+                        display_name=display_name,
+                        locale=loc,
+                        email=normalized_email,
+                        sso_provider_id=sso_provider_id,
+                        permissions=keys,
+                        role_name=role_name,
+                    )
             except Exception as exc:
                 if _is_unique_violation(exc) and normalized_email is not None:
                     raise OctopError(
@@ -279,9 +280,8 @@ class UserManager:
 
             if row is None:
                 from octop.infra.db.repos.user_roles import seeded_user_role_assignment
-                from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+                from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
-                ensure_seat_available(self._services)
                 assignment = seeded_user_role_assignment(self._services.db)
                 sso_role_id = assignment[0] if assignment else Role.USER
                 sso_role_name = assignment[1] if assignment else None
@@ -295,22 +295,24 @@ class UserManager:
                         email = None
                     username = allocate_username(self._services.user_repo, claims, subject)
                     try:
-                        uid = self._services.user_repo.create(
-                            username=username,
-                            password_hash=None,
-                            role=sso_role_id,
-                            display_name=display_name,
-                            email=email,
-                            sso_provider_id=provider_id,
-                            sso_subject=subject,
-                            permissions=sso_permissions,
-                            role_name=sso_role_name,
-                        )
-                        if sso_policies:
-                            self._services.user_policy_repo.merge(uid, dict(sso_policies))
-                        self._services.user_repo.upsert_sso_identity(
-                            uid, provider_id=provider_id, subject=subject
-                        )
+                        # No await inside: the seat lock holds the shared database connection.
+                        with seat_taken(self._services):
+                            uid = self._services.user_repo.create(
+                                username=username,
+                                password_hash=None,
+                                role=sso_role_id,
+                                display_name=display_name,
+                                email=email,
+                                sso_provider_id=provider_id,
+                                sso_subject=subject,
+                                permissions=sso_permissions,
+                                role_name=sso_role_name,
+                            )
+                            if sso_policies:
+                                self._services.user_policy_repo.merge(uid, dict(sso_policies))
+                            self._services.user_repo.upsert_sso_identity(
+                                uid, provider_id=provider_id, subject=subject
+                            )
                     except Exception as exc:
                         if not _is_unique_violation(exc):
                             raise
@@ -872,12 +874,12 @@ class UserManager:
         row = self._services.user_repo.get_by_username(username)
         if row is None:
             raise OctopError(ErrorCode.NOT_FOUND, "user not found")
-        if row.disabled:
-            from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+        from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
-            ensure_seat_available(self._services)
-        self._services.user_repo.set_disabled(row.id, False)
-        self._services.settings_repo.delete(_DISABLED_REASON_KEY.format(row.id))
+        # Re-enabling takes a seat; enabling an enabled account changes nothing.
+        with seat_taken(self._services) if row.disabled else nullcontext():
+            self._services.user_repo.set_disabled(row.id, False)
+            self._services.settings_repo.delete(_DISABLED_REASON_KEY.format(row.id))
         user = User(
             id=row.id,
             username=row.username,

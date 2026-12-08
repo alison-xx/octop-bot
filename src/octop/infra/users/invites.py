@@ -208,26 +208,26 @@ class InviteService:
         if name == "":
             name = None
         normalized_email = parse_optional_email(email)
-        from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+        from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
-        ensure_seat_available(self._services)
         account_role, perm_list, policy_pairs, role_name = _role_defaults_for_invite(
             self._services.db,
             self._usable_invite(cleaned_code),
         )
         try:
-            user_id, _invite = self._repo.redeem_creating_user(
-                code=cleaned_code,
-                username=cleaned_username,
-                password_hash=hash_password(password),
-                display_name=name,
-                locale=loc,
-                email=normalized_email,
-                account_role=account_role,
-                permissions=perm_list,
-                policies=policy_pairs,
-                role_name=role_name,
-            )
+            with seat_taken(self._services):
+                user_id, _invite = self._repo.redeem_creating_user(
+                    code=cleaned_code,
+                    username=cleaned_username,
+                    password_hash=hash_password(password),
+                    display_name=name,
+                    locale=loc,
+                    email=normalized_email,
+                    account_role=account_role,
+                    permissions=perm_list,
+                    policies=policy_pairs,
+                    role_name=role_name,
+                )
         except LookupError as exc:
             raise OctopError(ErrorCode.INVITE_INVALID, "invite not found") from exc
         except ValueError as exc:

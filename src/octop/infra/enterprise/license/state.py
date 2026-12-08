@@ -18,6 +18,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -157,6 +159,30 @@ def ensure_seat_available(services: SharedServices, *, now: int | None = None) -
             "every licensed seat is taken",
             details={"used": status.seats_used, "seats": status.seat_limit},
         )
+
+
+_seat_lock = threading.Lock()
+_SEAT_LOCK_KEY = "octop:enterprise-seats"
+
+
+@contextmanager
+def seat_taken(services: SharedServices, *, now: int | None = None) -> Iterator[None]:
+    """Check for a free seat, then hold it until the block that takes it ends.
+
+    The check and the account write inside the block are one step for every server process
+    and CLI run on this database: SQLite holds its write lock (``BEGIN IMMEDIATE``) and
+    PostgreSQL a transaction advisory lock, so two creations cannot both see the last seat.
+    """
+    if not license_enforced():
+        yield
+        return
+    # One waiter per process: a waiter holds a pooled connection, and the lock holder
+    # still needs one of its own for the write.
+    with _seat_lock, services.db.transaction() as conn:
+        if services.db.dialect == "postgresql":
+            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (_SEAT_LOCK_KEY,))
+        ensure_seat_available(services, now=now)
+        yield
 
 
 _access_lock = threading.Lock()
