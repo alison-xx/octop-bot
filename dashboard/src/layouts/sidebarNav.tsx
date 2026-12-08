@@ -225,7 +225,8 @@ export function buildNavSections(
       labelKey: "nav.skillPackages",
     });
   }
-  if (navAllowed(user, "knowledge-bases")) {
+  // Knowledge bases are switched on per host; a cloud tenant cannot turn them on.
+  if (host && navAllowed(user, "knowledge-bases")) {
     settingsItems.push({
       key: "knowledge-bases",
       path: "/knowledge-bases",

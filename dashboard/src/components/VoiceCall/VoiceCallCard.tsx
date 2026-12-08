@@ -11,9 +11,12 @@ import styles from "./voiceCall.module.less";
 export default function VoiceCallCard({
   data,
   botName,
+  showVoice = true,
 }: {
   data: VoiceCallCardData;
   botName?: string;
+  /** Classic mode shows the expert's own avatar beside the card instead. */
+  showVoice?: boolean;
 }) {
   const { t } = useTranslation();
   const { find } = useVoiceCallVoices();
@@ -44,7 +47,7 @@ export default function VoiceCallCard({
             <span>{formatCallDuration(data.seconds)}</span>
           </span>
         </span>
-        {voice && (
+        {showVoice && voice && (
           <span className={styles.cardVoice} title={voice.name}>
             <VoiceAvatar voice={voice} size={34} />
           </span>

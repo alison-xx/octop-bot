@@ -3024,3 +3024,38 @@ def test_stamp_stream_speaker_sets_agent_alias() -> None:
     )
     assert member["agent_id"] == "doctor"
     assert member["agent"] == "doctor"
+
+
+def test_resolve_harness_model_route_uses_company_default_before_fallback() -> None:
+    processor = GlobalProcessor(
+        agent_manager=MagicMock(),
+        thread_registry=MagicMock(),
+        audit_repo=MagicMock(),
+        agent_repo=MagicMock(),
+        user_repo=MagicMock(),
+        connector_repo=MagicMock(),
+        dispatcher=MagicMock(),
+        usage_repo=MagicMock(),
+        gateway=MagicMock(),
+    )
+    manager = processor._agent_manager
+    manager.bot_account_model_ref.return_value = None
+    manager.get_thread_model.return_value = None
+    processor._agent_repo.get.return_value = MagicMock(default_model=None)
+    processor._user_repo.get.return_value = MagicMock(preferences_json=None)
+    manager.get_config.return_value = {}
+    manager.providers.resolve_explicit_default_model.return_value = None
+    manager.enterprise_default_model_ref.return_value = "p/company"
+    manager.is_auto_route_model_available.return_value = True
+    manager.model_ref_allowed_for_user.return_value = True
+    manager.resolve_fallback_model_ref.return_value = "p/auto"
+    manager.providers.resolve_model_for_multimodal_turn.side_effect = lambda ref, **_: ref
+
+    route = processor._resolve_harness_model_route("a1", "t1", None, needs_multimodal=False)
+    assert route.model_ref == "p/company"
+    manager.enterprise_default_model_ref.assert_called_once()
+
+    # A company default the member may not use (or that is down) falls through.
+    manager.is_auto_route_model_available.return_value = False
+    route = processor._resolve_harness_model_route("a1", "t1", None, needs_multimodal=False)
+    assert route.model_ref == "p/auto"

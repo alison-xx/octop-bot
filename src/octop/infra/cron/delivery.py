@@ -51,6 +51,10 @@ if TYPE_CHECKING:
     from octop.infra.gateway.gateway import Gateway
 
 logger = logging.getLogger(__name__)
+# Sessions the agent's owner chats in themselves (not an IM conversation).
+_OWNER_CHANNELS = frozenset(
+    {ThreadRegistry.CHANNEL_DASHBOARD, ThreadRegistry.CHANNEL_CLI, ThreadRegistry.CHANNEL_MCP}
+)
 
 # A scheduled run that stopped for the user (a question, an approval, a takeover) waits this
 # long for an answer; a paused cloud computer costs next to nothing meanwhile.
@@ -561,6 +565,9 @@ class CronDeliveryService:
             user_id=session.user_id,
             explicit=picked or None,
             apply_defaults=not picked,
+            # Only a schedule in the owner's own chat runs as the owner; IM sessions
+            # resolve to the owner's id without the owner speaking.
+            owner_turn=session.channel_type in _OWNER_CHANNELS,
         )
         if resolved is not None and resolved.failed:
             raise RuntimeError(f"mcp load failed: {', '.join(resolved.failed)}")

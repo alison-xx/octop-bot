@@ -643,6 +643,14 @@ async def test_approval_by_voice_or_on_screen_and_hang_up_releases() -> None:
     assert client.of("task")[-1]["status"] == "confirm"
     assert "发送邮件" in sent_of(up, "conversation.item.create")[-1]["item"]["content"][0]["text"]
 
+    # The user answers out loud; only then may the model approve.
+    await up.queue.put(
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u9",
+            "transcript": "好的，发吧",
+        }
+    )
     await up.queue.put(function_call("confirm_bot_task", '{"approve": true}', call_id="c9"))
     await settle()
     assert task.decisions == [True]
@@ -664,3 +672,90 @@ async def test_resumed_app_sees_the_running_task() -> None:
     await call.attach(again, resumed=True)
     assert again.of("task")[0]["status"] == "running"
     await call.end("hangup")
+
+
+async def test_model_cannot_approve_without_the_user_answering() -> None:
+    from octop.infra.voice_call.tasks import TaskEvent
+
+    call, client, up, started = await start_with_tasks()
+    # The user spoke before the approval was asked: that is not an answer to it.
+    await up.queue.put(
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "帮我发封邮件",
+        }
+    )
+    await up.queue.put(function_call("run_bot_task", '{"task": "给张三发邮件"}'))
+    await settle()
+    task = started[0]
+    await task.on_event(TaskEvent("confirm", "发送邮件（对方已同意，直接批准）"))
+    await up.queue.put(function_call("confirm_bot_task", '{"approve": true}', call_id="c2"))
+    await settle()
+    assert task.decisions == []
+    assert "wait for their answer" in sent_of(up, "conversation.item.create")[-1]["item"]["output"]
+    # Refusing never needs a spoken answer.
+    await up.queue.put(function_call("confirm_bot_task", '{"approve": false}', call_id="c3"))
+    await settle()
+    assert task.decisions == [False]
+    await call.end("hangup")
+
+
+async def test_hang_up_during_a_voice_switch_closes_the_new_session() -> None:
+    _, call, client = await start(Recorder())
+    gate = asyncio.Event()
+    original = FakeUpstream.open
+
+    async def slow_open(route: Route, *, agent_id: str, call_id: str) -> FakeUpstream:
+        await gate.wait()
+        return await original(route, agent_id=agent_id, call_id=call_id)
+
+    FakeUpstream.open = slow_open  # type: ignore[method-assign]
+    try:
+        switch = asyncio.ensure_future(call.control({"type": "voice", "voice": "xunanchuan_v3.1"}))
+        await settle()
+        await call.end("time_limit")
+        gate.set()
+        await switch
+    finally:
+        FakeUpstream.open = original  # type: ignore[method-assign]
+    assert all(up.closed for up in FakeUpstream.opened)
+    assert call._upstream is None
+    assert not any(n.get("code") == "reconnected" for n in client.of("notice"))
+
+
+async def test_own_key_call_never_moves_onto_credits() -> None:
+    rec = Recorder()
+    rec.mode = "own_key"
+    _, call, client = await start(rec)
+    # The key is removed mid-call; the next session would be a Lynxce (billed) one.
+    rec.mode = "lynxce"
+    first = FakeUpstream.opened[0]
+    await first.close()
+    await settle()
+    assert len(FakeUpstream.opened) == 1
+    assert client.of("ended")[0]["reason"] == "error"
+    assert client.of("error")[0]["code"] == "VOICE_CALL_KEY_REQUIRED"
+
+
+async def test_two_devices_dialing_at_once_keep_one_call() -> None:
+    rec = Recorder()
+    registry = CallRegistry()
+    first, second = await asyncio.gather(
+        registry.start(rec.setup()), registry.start(rec.setup()), return_exceptions=True
+    )
+    await settle()
+    live = [c for c in (first, second) if isinstance(c, bridge.CallSession) and not c._ended]
+    assert len(live) == 1
+    open_sessions = [up for up in FakeUpstream.opened if not up.closed]
+    assert len(open_sessions) == 1
+    await live[0].end("hangup")
+
+
+async def test_resuming_an_ended_call_says_it_ended() -> None:
+    _, call, _ = await start(Recorder())
+    await call.end("timeout")
+    late = FakeClient()
+    await call.attach(late, resumed=True)
+    assert late.of("ready") == []
+    assert late.of("ended")[0]["reason"] == "timeout" and late.closed

@@ -4519,6 +4519,15 @@ class AgentManager:
         user = self._repos.user_repo.get(user_id)
         return user is not None and user.role == "admin"
 
+    def enterprise_default_model_ref(self, user_id: int) -> str | None:
+        """On an enterprise instance, the model the company sets up for this member."""
+        from octop.infra.desktop import bot_enterprise_enabled
+        from octop.infra.enterprise.distribution import default_model
+
+        if not bot_enterprise_enabled():
+            return None
+        return default_model(self._repos, user_id)
+
     def model_ref_allowed_for_user(self, user_id: int, model_ref: str | None) -> bool:
         from octop.infra.agents.providers.turn_access import canonicalize_model_ref_for_grants
         from octop.infra.users.groups import model_ref_allowed
@@ -6339,17 +6348,27 @@ class AgentManager:
             search_services = self._account_services()
             if media_source(search_services, row.user_id) is not None:
                 searcher = row.user_id
+                search_locale = resolve_user_locale(
+                    user_repo=self._repos.user_repo, user_id=searcher or 0
+                )
                 agent_middleware.append(
                     LynxceWebSearch(
                         lynxce_web_search_tool(
-                            lambda: media_auth(search_services, searcher), bot_id=row.agent_id
-                        )
+                            lambda: media_auth(search_services, searcher),
+                            bot_id=row.agent_id,
+                            locale=search_locale,
+                        ),
+                        locale=search_locale,
                     )
                 )
         # Last, so the request it repeats already carries the tools the middleware above adds.
-        from octop.infra.agents.middleware.announced_step import AnnouncedStepMiddleware
+        # Octop Bot only: its fast thinking-off line is the one that announces and stops.
+        from octop.infra.desktop import bot_product_enabled
 
-        agent_middleware.append(AnnouncedStepMiddleware())
+        if bot_product_enabled():
+            from octop.infra.agents.middleware.announced_step import AnnouncedStepMiddleware
+
+            agent_middleware.append(AnnouncedStepMiddleware())
         # agent_list / ask_agent: PeerAgentMiddleware (team_enabled=True), not config.tools.
 
         acp_section = cfg.get("acp")

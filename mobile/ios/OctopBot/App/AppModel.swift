@@ -86,6 +86,11 @@ final class AppModel {
 
     var notificationChat: NotificationChat?
     var pushToken: String?
+    /// The voice call on screen. Owned here rather than by a chat, so switching Bots (a notification, a
+    /// deleted Bot) rebuilds the chat underneath without ending the call.
+    var call: CallSession?
+    /// Bumped when the call screen or the voice-call settings it opened close: chats re-read their call settings.
+    var callSettingsRevision = 0
 
     init() {
         selectedModel = UserDefaults.standard.string(forKey: "chat.model")
@@ -664,6 +669,8 @@ final class AppModel {
     }
 
     func signOut() async {
+        // A call belongs to the account that placed it.
+        call?.hangUp()
         CreditStore.shared.clearCatalog()
         Keychain.setCodable(SavedBackend.signedOut, for: Self.backendSelectionKey)
         photoRefresh?.cancel()

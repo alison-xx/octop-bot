@@ -38,13 +38,18 @@ def room_root(services: Any, user_id: int, group_id: str) -> Path:
     return owner_room_dir(services, _owner(services, user_id, group_id), group_id)
 
 
-def owner_room_dir(services: Any, owner: int, group_id: str) -> Path:
-    """Where ``owner`` keeps the local files of their group ``group_id``."""
+def owner_rooms_dir(services: Any, owner: int) -> Path:
+    """The folder holding the local files of every group ``owner`` owns."""
     allowed = effective_workspace_root_dir(
         services.user_policy_repo.get(owner, POLICY_WORKSPACE_ROOT_DIR)
     )
     parent = Path(allowed) if allowed else services.paths.root
-    return parent / "bot-groups" / str(owner) / group_id
+    return parent / "bot-groups" / str(owner)
+
+
+def owner_room_dir(services: Any, owner: int, group_id: str) -> Path:
+    """Where ``owner`` keeps the local files of their group ``group_id``."""
+    return owner_rooms_dir(services, owner) / group_id
 
 
 def room_files(root: Path) -> BackendWorkspace:

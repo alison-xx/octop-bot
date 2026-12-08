@@ -194,6 +194,38 @@ async def test_write_back_runs_inside_the_session_lock() -> None:
     assert repo.appended and repo.appended[0][0] == "thr"
 
 
+async def test_a_stopped_bot_still_gets_the_transcript_in_chat() -> None:
+    from octop.infra.errors import ErrorCode, OctopError
+
+    class Registry:
+        def get_thread(self, thread_id: str) -> Any:
+            return SimpleNamespace(session_key=None)
+
+        def touch_last_active(self, thread_id: str) -> None:
+            pass
+
+        def set_title_if_null(self, thread_id: str, title: str) -> None:
+            pass
+
+    def not_running(_id: str) -> Any:
+        raise OctopError(ErrorCode.AGENT_NOT_RUNNING, "stopped")
+
+    repo = Messages([])
+    await write_call_history(
+        gateway=SimpleNamespace(thread_registry=Registry()),
+        agent_registry=SimpleNamespace(get_agent=not_running),
+        thread_message_repo=repo,
+        agent_id="bot",
+        thread_id="thr",
+        call_id="c1",
+        lines=[ChatLine("user", "你好"), ChatLine("assistant", "嗨")],
+        seconds=12,
+        locale="zh",
+    )
+    assert repo.appended and repo.appended[0][0] == "thr"
+    assert len(repo.appended[0][1]) == 3
+
+
 class Secrets:
     def __init__(self) -> None:
         self.data: dict[str, bytes] = {}

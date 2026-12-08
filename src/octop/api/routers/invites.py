@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from octop.api.common.client_ip import resolve_client_ip
 from octop.api.deps import get_server, require_permission, sign_token
 from octop.api.routers.auth import _user_json
+from octop.infra.enterprise.roles import may_manage_account
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 from octop.infra.users.invites import (
@@ -153,6 +154,8 @@ async def create_invite(
                 ErrorCode.FORBIDDEN,
                 "only an administrator can invite the administrator role",
             )
+        if not may_manage_account(str(actor.role), role.user_role_id):
+            raise OctopError(ErrorCode.FORBIDDEN, "cannot invite this role")
         if not role.is_admin:
             assert_can_assign_permissions(actor, list(role.permissions))
         role_name = role.user_role_name

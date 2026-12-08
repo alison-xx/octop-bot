@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from octop.i18n import tr
+from octop.infra.errors import OctopError
 from octop.infra.history.projection import message_inputs
 from octop.infra.voice_call.instructions import ChatLine
 
@@ -81,16 +83,26 @@ async def write_call_history(
     registry = gateway.thread_registry
 
     async def write() -> None:
-        harness = agent_registry.get_agent(agent_id)
-        appended = await harness.aappend_messages(thread_id, messages)
-        thread_message_repo.append_if_ready(
-            thread_id, message_inputs(appended, dedupe_missing_ids=True)
-        )
-        registry.touch_last_active(thread_id)
+        appended: list[BaseMessage] = messages
+        try:
+            harness = agent_registry.get_agent(agent_id)
+        except OctopError as exc:
+            # A stopped Bot can still take a call; keep the transcript in the chat anyway (the
+            # Bot's own memory of it needs the agent running, so that part is skipped).
+            logger.warning("voice call: Bot not running, transcript kept in chat only: %s", exc)
+        else:
+            appended = await harness.aappend_messages(thread_id, messages)
+        inputs = message_inputs(appended, dedupe_missing_ids=True)
         first_user = next((line.text for line in lines if line.role == "user"), None)
-        registry.set_title_if_null(thread_id, first_user or str(messages[0].content))
 
-    thread = registry.get_thread(thread_id)
+        def save() -> None:
+            thread_message_repo.append_if_ready(thread_id, inputs)
+            registry.touch_last_active(thread_id)
+            registry.set_title_if_null(thread_id, first_user or str(messages[0].content))
+
+        await asyncio.to_thread(save)
+
+    thread = await asyncio.to_thread(registry.get_thread, thread_id)
     session_key = getattr(thread, "session_key", None)
     if session_key and registry.get_session(session_key) is not None:
         await gateway.run_in_session(agent_id, session_key, write)

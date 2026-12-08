@@ -1114,6 +1114,41 @@ def test_on_cvm_beside_old_ags_computers_nothing_but_work_starts_one(
     assert store.download_files(["/generated/old.md"])[0].content == b"from AGS"
 
 
+def test_a_gone_ags_computer_is_reserved_on_the_cvm_that_replaces_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first block names the cloud that will run: a stale AGS id must not bill as AGS."""
+    from octop.infra.cloud.computers.mixed import MixedDriver, billing_provider
+
+    monkeypatch.setattr(computers.ComputerManager, "_start_reaper", lambda self: None)
+    cvm, ags = Driver(), Driver()
+    driver = MixedDriver(cvm, ags)
+    providers: list[str | None] = []
+
+    class ProviderBilling(Billing):
+        def reserve(self, record: Any, minutes: int) -> computers.Reservation:
+            providers.append(billing_provider(driver, record.instance_id))
+            return super().reserve(record, minutes)
+
+    manager = computers.ComputerManager(
+        Services(),  # type: ignore[arg-type]
+        driver,  # type: ignore[arg-type]
+        billing=ProviderBilling(),  # type: ignore[arg-type]
+        clock=Clock(),
+    )
+    # Reclaimed on AGS while the record still names it.
+    manager._save(computers.ComputerRecord(agent_id="old", user_id=8, instance_id="ags-gone"))
+    CloudComputer(manager, user_id=8, agent_id="old").execute("ls")
+    assert cvm.calls == [("start", "old")]
+    assert providers == ["tencent_cvm"]
+    # A paused AGS computer still resumes, and is billed, on AGS.
+    ags.states["ags-old"] = "paused"
+    manager._save(computers.ComputerRecord(agent_id="older", user_id=9, instance_id="ags-old"))
+    CloudComputer(manager, user_id=9, agent_id="older").execute("ls")
+    assert ("resume", "ags-old") in ags.calls
+    assert providers == ["tencent_cvm", "tencent_ags"]
+
+
 def test_shadow_bots_nobody_used_for_30_days_are_deleted_with_their_computers(setup: Any) -> None:
     from types import SimpleNamespace
 

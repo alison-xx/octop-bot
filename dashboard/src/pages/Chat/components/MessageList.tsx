@@ -38,6 +38,7 @@ import {
   parseVoiceCallCard,
 } from "../../../utils/voiceCall/card";
 import GeneratingIndicator from "./GeneratingIndicator";
+import ClassicVoiceCallRow from "./ClassicVoiceCallRow";
 import TurnTimelineRail from "./TurnTimelineRail";
 import { isLiveAssistantTurn } from "./liveAssistantTurn";
 import {
@@ -219,7 +220,11 @@ function renderGroupBody(
           ctx.registerBubbleRef(msg.id, el);
         }}
       >
-        <VoiceCallCard data={voiceCall} botName={ctx.botName} />
+        {isBotClient() ? (
+          <VoiceCallCard data={voiceCall} botName={ctx.botName} />
+        ) : (
+          <ClassicVoiceCallRow data={voiceCall} botName={ctx.botName} />
+        )}
       </div>
     );
   }

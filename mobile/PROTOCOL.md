@@ -220,7 +220,7 @@ thumbnail a file, fetch it with `GET` on that link (Octop Bot cloud: get a signe
 | Recharge (Android) | `POST /api/octop-bot/wallet/recharge` `{source:"cloud", expected_account_id}` | `{url, expires_at}`; open only `https://admin.lynxce.cn/recharge?token=…` |
 | Credit packs (iOS) | `GET /api/octop-bot/wallet/packs` | Lynxce's recharge-packages body (section A) |
 | Buy a pack (iOS) | `POST /api/octop-bot/wallet/apple/intent` `{package_id}` → StoreKit → `POST /api/octop-bot/wallet/apple/transaction` `{signed_transaction}` | Lynxce's `{productId, appAccountToken}` / transaction result |
-| Enterprise standing | `GET /api/octop-bot/enterprise/discover` (only when server-info has `capabilities.enterprise_offer`) | `{offer, is_enterprise, active, can_manage, organization_name, plan_name, pricing_url}`; `offer:false` = an active plan. Open `pricing_url` (https only) with `from=ios`/`from=android` |
+| Enterprise standing | `GET /api/octop-bot/enterprise/discover` (only when server-info has `capabilities.enterprise_offer`) | `{offer, is_enterprise, active, can_manage, organization_name, plan_name, pricing_url}`; `offer:false` = an active plan. Android opens `pricing_url` (https only) with `from=android`; iOS never links to it |
 | Delete account | `POST /api/octop-bot/account/delete` | `{cooling_days}`; the account is disabled on the server too |
 | Open a file a Bot linked to | `POST /api/agents/{id}/workspace/download-link?path=…` (same query as the `…/workspace/download` link in the reply) | `{url, expires_in}`: a signed object-store URL, opened in the system browser |
 
@@ -494,7 +494,7 @@ Phone → server JSON:
 | `{"type":"interrupt"}` | Stop the Bot now (tap on the character). |
 | `{"type":"voice","voice":"<id>"}` | Change voice mid-call; the server reconnects upstream with the text history (~1 s, `notice reconnecting`/`reconnected`). The new voice is also saved for this Bot. |
 | `{"type":"hangup"}` | End the call; the server answers `ended` and closes. |
-| `{"type":"ping","t":<ms>}` | Server answers `{"type":"pong","t":<same>}`; RTT > 800 ms or no pong for 3 s → show "网络不佳". Send every 2 s. |
+| `{"type":"ping","t":<ms>}` | Server answers `{"type":"pong","t":<same>}`; RTT > 800 ms or no pong for 3 s → show "网络不佳". Send every 2 s. 4 pings in a row without a pong: the socket is half-open; drop it without a close frame and resume (below). |
 | `{"type":"task.confirm","approve":bool}` | The approve / refuse buttons on a task waiting for approval (the user can also just say yes or no). |
 | `{"type":"task.cancel"}` | Stop the running task (the 取消 button on the task chip). |
 
@@ -529,7 +529,9 @@ chat reply the user is not watching. The task's model usage counts as chat usage
 
 **Resume.** If the socket drops without `hangup`, the server keeps the call for 30 s. Reconnect with
 `call_id` and `resume` (backoff 0.5, 1, 2, 4 s); `ready` then has `resumed:true` and `elapsed`. After 30 s
-the server ends the call and saves the transcript; a late resume gets close code 4404.
+the server ends the call and saves the transcript; a late resume gets close code 4404. Hanging up while
+reconnecting: open a resume socket only to send `hangup` (best effort, give up after ~3 s), so the server
+does not keep (and bill) the call for the rest of the window.
 
 **Close codes.** 4001 auth failed, 4003 not the Bot's owner, 4404 unknown/expired call, 1000 normal.
 

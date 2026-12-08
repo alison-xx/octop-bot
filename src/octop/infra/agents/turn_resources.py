@@ -57,11 +57,15 @@ async def resolve_turn_mcp(
     user_id: int,
     explicit: list[str] | None,
     apply_defaults: bool | None = None,
+    owner_turn: bool = False,
 ) -> ResolvedTurnMcp | None:
     """Merge expert picks with default-open connectors and load their tools.
 
-    On Octop Bot editions the Bot's own connectors join every turn as well
-    (see ``bot_turn_mcp_servers``); connectors switched off for the agent never do.
+    On Octop Bot editions the Bot's own connectors join the turn as well when
+    ``owner_turn`` is set: the Bot's owner wrote it themselves (their own app,
+    dashboard or CLI). IM channels, group guests and team dispatch resolve
+    ``user_id`` to the owner too, so they must not pass it. Connectors switched
+    off for the agent never join (see ``bot_turn_mcp_servers``).
 
     ``failed`` lists servers that did not load. Callers that abort on any
     failure ignore ``harness`` when it is non-empty. Team dispatch keeps the
@@ -91,11 +95,18 @@ async def resolve_turn_mcp(
         if dropped:
             logger.info("turn MCP agent=%s: off for this agent %s", agent_id, dropped)
         picked = [name for name in picked if name not in off]
-    # Octop Bot: every connector this Bot may use comes along, picked or not.
-    # Picks are kept as well (union), so choosing one never hides the others.
-    implicit = [
-        name for name in agent_manager.bot_turn_mcp_servers(agent_id, user_id) if name not in picked
-    ]
+    # Octop Bot: on the owner's own turns every connector this Bot may use comes
+    # along, picked or not. Picks are kept as well (union), so choosing one never
+    # hides the others. Anyone else talking to the Bot never gets them implicitly.
+    implicit = (
+        [
+            name
+            for name in agent_manager.bot_turn_mcp_servers(agent_id, user_id)
+            if name not in picked
+        ]
+        if owner_turn
+        else []
+    )
     if not picked and not implicit:
         return None
     harness = list(picked)

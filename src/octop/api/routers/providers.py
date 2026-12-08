@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 
+from octop.api.common.bot_cloud import is_cloud_tenant
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.providers.codex_apply import (
     CODEX_PROVIDER_NAME,
@@ -50,10 +51,13 @@ from octop.infra.agents.providers.store import (
     stamp_embedding_models,
     validate_provider_display_name,
 )
+from octop.infra.desktop import bot_enterprise_enabled
+from octop.infra.enterprise import distribution
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_MODEL, GroupAccess, model_resource_key
 from octop.infra.utils.locale import resolve_request_locale
 from octop.infra.utils.secret_fields import Secret, coalesce_secret, model_secret_names
+from octop.infra.utils.ssrf_guard import UnsafeOutboundUrl, validate_public_url_values
 from octop.infra.utils.ulid import new_ulid
 
 logger = logging.getLogger(__name__)
@@ -366,16 +370,37 @@ def _resolve_provider_secret(
     *,
     typed: str | None,
     provider_id: int | None,
+    user: Any,
+    base_url: str | None,
 ) -> str:
-    """Use the typed key, or the stored key when the client left it blank."""
+    """Use the typed key, or the stored key when the client left it blank.
+
+    Outside an administrator account the stored key only goes to the address it was
+    saved with: a draft pointing elsewhere must carry its own key.
+    """
     stored: str | None = None
     if provider_id is not None:
         row = server.services.provider_repo.get(provider_id)
         if row is None:
             raise OctopError(ErrorCode.NOT_FOUND, "provider not found")
         stored = row.api_key
+        reusing = stored and not (typed or "").strip()
+        moved = (base_url or "").strip() != (row.base_url or "").strip()
+        if reusing and moved and not bool(getattr(user, "is_admin", False)):
+            raise OctopError(ErrorCode.FORBIDDEN, "enter the API key to use another address")
     resolved = coalesce_secret(typed, stored)
     return resolved or ""
+
+
+async def _assert_tenant_base_url(user: Any, base_url: str | None) -> None:
+    """A cloud tenant (enterprise admins included) only points models at public https hosts."""
+    cleaned = (base_url or "").strip()
+    if not cleaned or not is_cloud_tenant(user):
+        return
+    try:
+        await validate_public_url_values(cleaned)
+    except UnsafeOutboundUrl as exc:
+        raise OctopError(ErrorCode.FORBIDDEN, "model address must be a public https URL") from exc
 
 
 def _row_to_dict(r: Any) -> dict[str, Any]:
@@ -426,9 +451,13 @@ async def list_resolved_models(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    """Return enabled chat models the caller may select."""
+    """Return enabled chat models the caller may select.
+
+    On an enterprise instance each model also carries ``enterprise_mode``: ``default`` or
+    ``required`` when the company sets it up for the caller, else ``null``.
+    """
     models = _list_resolved_models(server.services.provider_repo.list_all())
-    return GroupAccess(server.services.repos).filter_rows(
+    rows = GroupAccess(server.services.repos).filter_rows(
         models,
         user_id=user.id,
         is_admin=bool(user.is_admin),
@@ -436,6 +465,12 @@ async def list_resolved_models(
         key_of=lambda item: model_resource_key(str(item["provider_name"]), str(item["model"])),
         is_owner=lambda _item: False,
     )
+    if bot_enterprise_enabled():
+        modes = distribution.modes_for(server.services.repos, user.id, RESOURCE_MODEL)
+        for item in rows:
+            mode = modes.get(model_resource_key(str(item["provider_name"]), str(item["model"])))
+            item["enterprise_mode"] = mode if mode in ("default", "required") else None
+    return rows
 
 
 class ActiveModelBody(BaseModel):
@@ -536,7 +571,7 @@ async def admin_list_providers(
 @admin_router.post("", status_code=201)
 async def admin_create_provider(
     body: ProviderCreateBody,
-    _: Any = Depends(require_permission("providers")),
+    user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     import json as _json
@@ -552,6 +587,8 @@ async def admin_create_provider(
         api_key=body.api_key,
         base_url=body.base_url,
     )
+    await _assert_tenant_base_url(user, body.base_url)
+
     models = (
         _sync_model_visibility(server, body.name, body.models) if body.models is not None else None
     )
@@ -581,7 +618,7 @@ async def admin_create_provider(
 async def admin_patch_provider(
     provider_id: int,
     body: ProviderPatchBody,
-    _: Any = Depends(require_permission("providers")),
+    user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     row = server.services.provider_repo.get(provider_id)
@@ -610,6 +647,8 @@ async def admin_patch_provider(
             api_key=effective_key,
             base_url=next_base_url,
         )
+    if "base_url" in body.model_fields_set:
+        await _assert_tenant_base_url(user, body.base_url)
     if body.models is not None:
         body.models = _sync_model_visibility(server, row.name, body.models)
     updates = _provider_patch_updates(body, current_extra_json=row.extra_json)
@@ -667,7 +706,7 @@ async def admin_delete_provider(
 async def admin_test_provider_draft(
     body: ProviderTestDraftBody,
     request: Request,
-    _: Any = Depends(require_permission("providers")),
+    user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Probe connectivity for a provider draft before it is saved.
@@ -675,7 +714,10 @@ async def admin_test_provider_draft(
     A blank ``api_key`` reuses the key stored for ``provider_id``. The stored
     key is not included in the response.
     """
-    api_key = _resolve_provider_secret(server, typed=body.api_key, provider_id=body.provider_id)
+    await _assert_tenant_base_url(user, body.base_url)
+    api_key = _resolve_provider_secret(
+        server, typed=body.api_key, provider_id=body.provider_id, user=user, base_url=body.base_url
+    )
     if not api_key:
         return {"ok": False, "error": "api_key is required"}
     model_id = body.model_id.strip()
@@ -706,7 +748,7 @@ async def admin_test_provider_draft(
 async def admin_fetch_provider_models(
     body: ProviderFetchModelsBody,
     request: Request,
-    _: Any = Depends(require_permission("providers")),
+    user: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Fetch remote model ids via OpenAI-compatible ``GET /models`` (openai kind only).
@@ -719,7 +761,10 @@ async def admin_fetch_provider_models(
             "ok": False,
             "error": "fetch models is only supported for openai-compatible providers",
         }
-    api_key = _resolve_provider_secret(server, typed=body.api_key, provider_id=body.provider_id)
+    await _assert_tenant_base_url(user, body.base_url)
+    api_key = _resolve_provider_secret(
+        server, typed=body.api_key, provider_id=body.provider_id, user=user, base_url=body.base_url
+    )
     if not api_key:
         return {"ok": False, "error": "api_key is required"}
     draft = SimpleNamespace(extra_json=body.extra_json)

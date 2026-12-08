@@ -444,7 +444,7 @@ async def test_openai_provider_rejects_empty_api_key_while_allowing_null_revoke(
     with pytest.raises(OctopError) as create_exc:
         await admin_create_provider(
             body=ProviderCreateBody(name="custom-oai", kind="openai", api_key="   "),
-            _=None,
+            user=None,
             server=server,
         )
     assert create_exc.value.status == 422
@@ -461,7 +461,7 @@ async def test_openai_provider_rejects_empty_api_key_while_allowing_null_revoke(
         await admin_patch_provider(
             provider_id=1,
             body=ProviderPatchBody.model_validate({"api_key": ""}),
-            _=None,
+            user=None,
             server=server,
         )
     assert patch_exc.value.status == 422
@@ -472,7 +472,7 @@ async def test_openai_provider_rejects_empty_api_key_while_allowing_null_revoke(
     await admin_patch_provider(
         provider_id=1,
         body=ProviderPatchBody.model_validate({"api_key": None}),
-        _=None,
+        user=None,
         server=server,
     )
     server.services.provider_repo.update.assert_called_with(1, api_key=None)

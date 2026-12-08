@@ -13591,38 +13591,6 @@
         }
       }
     },
-    "enterprise.viewPlans": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See enterprise plans"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看企业版套餐"
-          }
-        }
-      }
-    },
-    "enterprise.footnote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick a plan and book activation on the Octop Bot website."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Octop Bot 官网选择套餐并预约开通。"
-          }
-        }
-      }
-    },
     "enterprise.benefits.configure.title": {
       "localizations": {
         "en": {

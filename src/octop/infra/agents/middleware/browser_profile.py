@@ -55,6 +55,9 @@ def _adopt_default_screenshots(
     ``batch`` takes no screenshot path, so its closing capture lands beside browser
     logins and the reply's image card would 404. Copy each such file into this agent's
     ``outbound/screenshots`` and point the result at the copy.
+
+    The result text can quote the page, so a match is only a candidate: it must resolve
+    (``..`` and symlinks followed) to a regular file inside octop-browser's folder.
     """
     if not isinstance(result, ToolMessage) or not isinstance(result.content, str):
         return result
@@ -62,10 +65,18 @@ def _adopt_default_screenshots(
     if default_dir is None:
         return result
     content = result.content
+    root = default_dir.resolve()
     pattern = re.compile(re.escape(str(default_dir)) + r"[/\\][^\s\"'\]\)]+")
     for match in set(pattern.findall(content)):
-        source = Path(match)
-        if source.suffix.lower() not in _IMAGE_SUFFIXES or not source.is_file():
+        try:
+            source = Path(match).resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if (
+            source.suffix.lower() not in _IMAGE_SUFFIXES
+            or not source.is_relative_to(root)
+            or not source.is_file()
+        ):
             continue
         target = screenshots_dir / source.name
         try:

@@ -93,6 +93,47 @@ async def test_no_results_is_an_error_not_an_empty_answer(monkeypatch: pytest.Mo
     assert "没有找到相关网页" in out
 
 
+async def test_messages_follow_the_owners_locale(monkeypatch: pytest.MonkeyPatch) -> None:
+    replies = [
+        httpx.Response(402, json={}),
+        httpx.Response(
+            200, json={"choices": [{"message": {"content": "Gold", "search_results": RESULTS}}]}
+        ),
+    ]
+    _client(monkeypatch, lambda _r: replies.pop(0))
+    tool = lynxce_search.lynxce_web_search_tool(_auth, locale="en")
+    out = await tool.ainvoke({"query": "q"})
+    assert out.startswith("Web search failed") and "credits" in out
+
+    out = await tool.ainvoke({"query": "gold price"})
+    assert out.startswith("Gold\n\nSources:\n") and "来源" not in out
+
+
+async def test_web_search_off_the_line_is_refused_without_searching(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A thread's history can name ``web_search`` on another model: no search, no charge."""
+    from langchain_core.messages import ToolMessage
+
+    monkeypatch.setattr(lynxce_search, "get_config", lambda: {"configurable": {}})
+    seen = _client(monkeypatch, lambda _r: httpx.Response(200, json={}))
+    middleware = lynxce_search.LynxceWebSearch(
+        lynxce_search.lynxce_web_search_tool(_auth), locale="en"
+    )
+    handled: list[str] = []
+
+    async def handler(request: Any) -> ToolMessage:
+        handled.append(request.tool_call["name"])
+        return ToolMessage(content="ran", tool_call_id="c1")
+
+    call = {"name": "web_search", "args": {"query": "gold"}, "id": "c1"}
+    out = await middleware.awrap_tool_call(SimpleNamespace(tool_call=call), handler)  # type: ignore[arg-type]
+
+    assert isinstance(out, ToolMessage) and out.status == "error"
+    assert out.tool_call_id == "c1" and "not available" in str(out.content)
+    assert handled == [] and seen == []
+
+
 @pytest.mark.parametrize(
     ("on_line", "kept"),
     [(True, ["read_file", "web_search"]), (False, ["read_file", "searchfree_search"])],
