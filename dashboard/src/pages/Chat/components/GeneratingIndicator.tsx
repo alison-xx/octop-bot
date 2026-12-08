@@ -32,7 +32,13 @@ interface GeneratingIndicatorProps {
  * Bottom-left live status for the turn. Stop/cancel stays on the composer —
  * this row is status text only so it can remain visible the whole time.
  */
-function GeneratingAvatar({ agentId }: { agentId?: string | null }) {
+export function SpeakerAvatar({
+  agentId,
+  working = true,
+}: {
+  agentId?: string | null;
+  working?: boolean;
+}) {
   const { t } = useTranslation();
   const { agents, activeAgent } = useAgent();
   const isTeamRoom = isTeamAgent(activeAgent);
@@ -60,7 +66,7 @@ function GeneratingAvatar({ agentId }: { agentId?: string | null }) {
   return (
     <div className={styles.avatarCol}>
       <ExpertMessageAvatar
-        working
+        working={working}
         name={expert?.name || avatarProfileId}
         color={expert?.color}
         iconName={expert?.icon_name}
@@ -120,7 +126,7 @@ export default function GeneratingIndicator({
   return (
     <div className={styles.turnInset}>
       <div className={styles.generatingIndicator}>
-        {showAvatar ? <GeneratingAvatar agentId={agentId} /> : null}
+        {showAvatar ? <SpeakerAvatar agentId={agentId} /> : null}
         <div
           className={styles.generatingStatus}
           data-generation-status=""
