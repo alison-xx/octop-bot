@@ -832,6 +832,7 @@ async def install_published_expert(
             quick_prompts=_quick_prompts_from_body(body),
         ),
     )
+    expert_library.record_install(server.services, user, expert_id, str(result["agent_id"]))
     if body.visibility is not None:
         await apply_agent_audience(
             server,

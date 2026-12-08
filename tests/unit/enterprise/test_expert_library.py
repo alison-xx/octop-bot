@@ -19,6 +19,12 @@ from octop.infra.enterprise.expert_library import part_of_path
         ("skills/report/SKILL.md", "skills"),
         (".octop/skills/x/SKILL.md", "skills"),
         (".octop", "skills"),
+        # Other spellings of a locked file are that file.
+        (".octop/./skills/x/SKILL.md", "skills"),
+        (".octop//skills/x/SKILL.md", "skills"),
+        ("notes/../SOUL.md", "persona"),
+        ("Soul.md", "persona"),
+        ("Skills/x/SKILL.md", "skills"),
         ("USER.md", None),
         ("notes.md", None),
         ("agents/data.json", None),

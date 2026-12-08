@@ -8,9 +8,11 @@ from typing import Any
 
 import pytest
 
+from octop.infra.agents.settings.profile import parse_config_json
 from octop.infra.enterprise import expert_library
 from octop.infra.enterprise.license import state as license_state
 from octop.infra.enterprise.roles import ORG_ADMIN_PERMISSIONS, seed_enterprise_roles
+from octop.infra.errors import OctopError
 from tests.support.auth import create_user, resolve_user_id
 
 posix_only = pytest.mark.skipif(
@@ -121,6 +123,9 @@ async def test_default_bots_arrive_once_and_stay_deleted(company):
     r = await c.delete(f"/api/agents/{again}", headers=sales)
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "ENTERPRISE_MANAGED_LOCKED"
+    # Chief's delete tool is held to the same rule.
+    with pytest.raises(OctopError):
+        expert_library.assert_not_required(srv.services, again)
 
 
 @posix_only
@@ -153,7 +158,7 @@ async def test_locked_parts_refuse_member_edits_and_take_pushes(company):
             json={"content": content},
         )
 
-    for path in ("SOUL.md", "skills/new/SKILL.md", "agents/helper.md"):
+    for path in ("SOUL.md", "skills/new/SKILL.md", "agents/helper.md", "./skills//new/SKILL.md"):
         r = await write(path, "member edit")
         assert r.status_code == 403, path
         assert r.json()["error"]["code"] == "ENTERPRISE_MANAGED_LOCKED"
@@ -164,6 +169,17 @@ async def test_locked_parts_refuse_member_edits_and_take_pushes(company):
     assert r.status_code == 403
     r = await c.patch(f"/api/agents/{agent_id}", headers=sales, json={"name": "My desk"})
     assert r.status_code == 200, r.text
+    # A whole-config update keeps the Bot's own skill settings.
+    before = srv.app_runtime.agent_registry.get_row(agent_id)
+    r = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=sales,
+        json={"config": {"skill_package_ids": ["other"], "skills_disabled": ["example"]}},
+    )
+    assert r.status_code == 200, r.text
+    after = srv.app_runtime.agent_registry.get_row(agent_id)
+    assert after.skill_package_ids == before.skill_package_ids
+    assert "skills_disabled" not in parse_config_json(after.config_json)
     r = await c.post(f"/api/agents/{agent_id}/skills/example/disable", headers=sales)
     assert r.status_code == 403
 
@@ -221,3 +237,43 @@ async def test_push_makes_missing_default_bots_and_unpublish_frees_them(company)
     row = (await c.get(f"/api/agents/{managed['agent_id']}", headers=sales)).json()
     assert row["managed_by"] is None and row["locked_fields"] == []
     assert srv.services.org_assignment_repo.for_resource("expert_template", expert_id) == []
+
+
+async def test_a_library_install_is_managed_and_a_push_keeps_to_its_template(company):
+    c, srv, ops, sales, _dev, ids, expert_id, _source_id = company
+    second = await c.post("/api/agents/from-expert/default", headers=ops, json={"name": "Back"})
+    assert second.status_code == 201, second.text
+    await _running(c, ops, second.json()["agent_id"])
+    other = await c.post(
+        f"/api/agents/{second.json()['agent_id']}/publish-expert",
+        headers=ops,
+        json={"name": "Back office"},
+    )
+    assert other.status_code == 201, other.text
+    other_id = other.json()["id"]
+    for key in (expert_id, other_id):
+        await _rules(
+            c,
+            ops,
+            key,
+            [{"subject_type": "user", "subject_id": str(ids["sales"]), "mode": "default"}],
+        )
+    r = await c.post(f"/api/enterprise/experts/{expert_id}/push", headers=ops)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"updated": 0, "installed": 1}
+    held = {
+        row.resource_key
+        for row in srv.services.org_install_repo.for_resource("expert_template", expert_id)
+    } | {
+        row.resource_key
+        for row in srv.services.org_install_repo.for_resource("expert_template", other_id)
+    }
+    assert held == {expert_id}
+
+    # A member who picks the other template from the library gets a managed Bot too.
+    r = await c.post(
+        f"/api/experts/published/{other_id}/install", headers=sales, json={"name": "Mine"}
+    )
+    assert r.status_code == 201, r.text
+    row = await _running(c, sales, r.json()["agent_id"])
+    assert (row["managed_by"], row["managed_template_id"]) == ("enterprise", other_id)

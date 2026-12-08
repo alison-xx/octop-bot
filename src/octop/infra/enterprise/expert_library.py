@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import posixpath
 import shutil
 import tempfile
 from pathlib import Path
@@ -35,19 +36,23 @@ PART_SKILLS = "skills"
 LOCKABLE_PARTS = (PART_PERSONA, PART_SKILLS)
 
 PERSONA_FILES = frozenset(
-    {"SOUL.md", "IDENTITY.md", "AGENTS.md", "TOOLS.md", "HEARTBEAT.md", "PROACTIVE.md"}
+    {"soul.md", "identity.md", "agents.md", "tools.md", "heartbeat.md", "proactive.md"}
 )
 SKILL_ROOTS = ("skills", ".octop/skills")
+# Skill settings a Bot's config holds; a locked Bot keeps its own values.
+SKILL_CONFIG_KEYS = ("skills_disabled", "skills_enabled")
 
 _install_locks: dict[int, asyncio.Lock] = {}
 _tasks: set[asyncio.Task[list[str]]] = set()
 
 
 def part_of_path(path: str) -> str | None:
-    """Which lockable part a workspace-relative path belongs to, if any."""
-    rel = path.strip().replace("\\", "/").lstrip("/")
-    while rel.startswith("./"):
-        rel = rel[2:]
+    """Which lockable part a workspace-relative path belongs to, if any.
+
+    Spellings of the same file (``./``, ``//``, ``a/../``, letter case on a case-insensitive
+    disk) count as that file.
+    """
+    rel = posixpath.normpath("/" + path.strip().replace("\\", "/")).lstrip("/").casefold()
     if (
         rel in PERSONA_FILES
         or rel == "agents"
@@ -143,22 +148,70 @@ def managed_fields(services: Any, agent_id: str) -> dict[str, Any]:
     }
 
 
-def before_delete(services: Any, user: Any, agent_id: str) -> None:
-    """A member cannot delete a Bot the company requires. (Deleting a default one sticks:
-    the agent manager marks its install removed.)"""
+def keep_locked_config(
+    services: Any, agent_id: str, current: dict[str, Any], new: dict[str, Any]
+) -> None:
+    """A whole-config update cannot change the skills of a Bot whose skills are locked.
+
+    The locked Bot keeps its own skill settings in *new*, and ``skill_package_ids`` is
+    dropped from it so the stored list stays as it is.
+    """
+    if PART_SKILLS not in locked_parts(services, agent_id):
+        return
+    new.pop("skill_package_ids", None)
+    for key in SKILL_CONFIG_KEYS:
+        if key in current:
+            new[key] = current[key]
+        else:
+            new.pop(key, None)
+
+
+def assert_not_required(services: Any, agent_id: str) -> None:
+    """A Bot the company requires cannot be deleted by its member, by any route."""
     install = services.org_install_repo.for_agent(agent_id) if bot_enterprise_enabled() else None
     if install is None:
         return
     modes = modes_for(services.repos, install.user_id, install.resource_type)
-    if modes.get(install.resource_key) == MODE_REQUIRED and not can_manage_templates(user):
+    if modes.get(install.resource_key) == MODE_REQUIRED:
         raise OctopError.localized(ErrorCode.ENTERPRISE_MANAGED_LOCKED, status=403)
 
 
-async def install_assigned(services: Any, registry: Any, user: Any) -> list[str]:
+def before_delete(services: Any, user: Any, agent_id: str) -> None:
+    """A member cannot delete a Bot the company requires; template managers can. (Deleting
+    a default one sticks: the agent manager marks its install removed.)"""
+    if not can_manage_templates(user):
+        assert_not_required(services, agent_id)
+
+
+def record_install(services: Any, user: Any, expert_id: str, agent_id: str) -> None:
+    """A member installed a company template from the library: the Bot is managed like one
+    the company handed out. A second copy, beside a managed one, stays an ordinary Bot."""
+    if not bot_enterprise_enabled() or bool(getattr(user, "is_admin", False)):
+        return
+    row = services.published_expert_repo.get(expert_id)
+    if row is None:
+        return
+    prior = services.org_install_repo.get(RESOURCE_EXPERT_TEMPLATE, row.id, int(user.id))
+    if (
+        prior is not None
+        and not prior.removed
+        and prior.agent_id
+        and services.agent_repo.get(prior.agent_id) is not None
+    ):
+        return
+    services.org_install_repo.record(
+        RESOURCE_EXPERT_TEMPLATE, row.id, int(user.id), agent_id, row.version
+    )
+
+
+async def install_assigned(
+    services: Any, registry: Any, user: Any, *, only: str | None = None
+) -> list[str]:
     """Make the Bots the company gives this member by default. Returns the new agent ids.
 
     A ``default`` template the member already removed stays removed; a ``required`` one
-    comes back. Runs on every sign-in, so it only installs what is missing.
+    comes back. Runs on every sign-in, so it only installs what is missing. *only* limits
+    it to one template.
     """
     from octop.infra.agents.experts.published_creation import (  # noqa: PLC0415
         PublishedExpertInstallOptions,
@@ -172,7 +225,7 @@ async def install_assigned(services: Any, registry: Any, user: Any) -> list[str]
     async with lock:
         modes = modes_for(services.repos, int(user.id), RESOURCE_EXPERT_TEMPLATE)
         for key, mode in sorted(modes.items()):
-            if mode not in (MODE_DEFAULT, MODE_REQUIRED):
+            if mode not in (MODE_DEFAULT, MODE_REQUIRED) or (only is not None and key != only):
                 continue
             row = services.published_expert_repo.get(key)
             if row is None:
@@ -203,7 +256,9 @@ async def install_assigned(services: Any, registry: Any, user: Any) -> list[str]
     return created
 
 
-async def install_for_members(services: Any, registry: Any, users: Any) -> int:
+async def install_for_members(
+    services: Any, registry: Any, users: Any, *, only: str | None = None
+) -> int:
     """Run :func:`install_assigned` for every active member now. Returns Bots made."""
     made = 0
     for row in services.user_repo.list(include_disabled=False):
@@ -211,7 +266,7 @@ async def install_for_members(services: Any, registry: Any, users: Any) -> int:
             continue
         user = users.get_by_id(row.id)
         if user is not None:
-            made += len(await install_assigned(services, registry, user))
+            made += len(await install_assigned(services, registry, user, only=only))
     return made
 
 
@@ -227,13 +282,10 @@ def install_assigned_soon(services: Any, registry: Any, user: Any) -> None:
 async def push_template(services: Any, registry: Any, expert_id: str) -> int:
     """Bring the locked parts of the template's current version into its managed Bots.
 
-    Unlocked parts belong to the member and stay as they are. Returns how many Bots moved
-    to the current version.
+    Unlocked parts (and the welcome manifest) belong to the member and stay as they are.
+    Returns how many Bots moved to the current version.
     """
-    from octop.infra.agents.experts.catalog import (  # noqa: PLC0415
-        discover_seed_paths,
-        seed_expert_directory,
-    )
+    from octop.infra.agents.experts.catalog import discover_seed_paths  # noqa: PLC0415
     from octop.infra.agents.experts.snapshot_store import materialize_snapshot  # noqa: PLC0415
 
     row = services.published_expert_repo.get(expert_id)
@@ -260,20 +312,23 @@ async def push_template(services: Any, registry: Any, expert_id: str) -> int:
             for path in await asyncio.to_thread(discover_seed_paths, snapshot_dir)
             if part_of_path(path) in locked
         ]
+        files = await asyncio.to_thread(_read_files, snapshot_dir, paths)
         moved = 0
         for install in stale:
             workspace = registry.workspace_for_agent(install.agent_id)
             if workspace is None:
                 continue
-            if paths:
-                await seed_expert_directory(
-                    expert_dir=snapshot_dir, workspace=workspace, seed_paths=paths
-                )
+            if files:
+                await workspace.aupload_many(files)
             services.org_install_repo.set_version(install.agent_id, row.version)
             moved += 1
         return moved
     finally:
         await asyncio.to_thread(shutil.rmtree, staging, ignore_errors=True)
+
+
+def _read_files(root: Path, paths: list[str]) -> list[tuple[str, bytes]]:
+    return [(rel.lstrip("/"), (root / rel).read_bytes()) for rel in paths if (root / rel).is_file()]
 
 
 def forget_template(services: Any, expert_id: str) -> None:
@@ -286,6 +341,7 @@ __all__ = [
     "LOCKABLE_PARTS",
     "assert_paths_unlocked",
     "assert_template_visible",
+    "assert_not_required",
     "assert_unlocked",
     "before_delete",
     "can_manage_templates",
@@ -293,11 +349,13 @@ __all__ = [
     "install_assigned",
     "install_for_members",
     "install_assigned_soon",
+    "keep_locked_config",
     "locked_parts",
     "managed_fields",
     "managed_template",
     "part_of_path",
     "push_template",
+    "record_install",
     "template_visible",
     "visible_templates",
 ]

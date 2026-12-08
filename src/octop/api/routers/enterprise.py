@@ -454,7 +454,9 @@ async def push_enterprise_expert(
     registry = server.app_runtime.agent_registry
     row = _template(services, expert_id)
     updated = await expert_library.push_template(services, registry, row.id)
-    installed = await expert_library.install_for_members(services, registry, server.user_manager)
+    installed = await expert_library.install_for_members(
+        services, registry, server.user_manager, only=row.id
+    )
     services.audit_repo.write(
         actor=user.username,
         action="enterprise.expert.push",

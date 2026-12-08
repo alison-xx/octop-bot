@@ -498,6 +498,9 @@ async def patch_agent(
     if "skill_package_ids" in sent:
         expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     if body.config is not None and isinstance(body.config, dict):
+        expert_library.keep_locked_config(
+            server.services, agent_id, parse_config_json(row.config_json), body.config
+        )
         assert_user_backend_root_dirs(
             user,
             body.config.get("backend"),

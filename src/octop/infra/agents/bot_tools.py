@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, GetPydanticSchema
 from octop.infra.agents.bot_appearance import Character, bot_appearance, set_character
 from octop.infra.agents.bot_sections import SectionAction, SectionName, read_layout, section_action
 from octop.infra.agents.bot_workspace import can_join_bot_group, chief_key, is_private_bot
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 
 if TYPE_CHECKING:
@@ -464,6 +465,7 @@ def chief_tools(
             row = registry.get_row(resource_id)
             if row is None or row.user_id != owner or row.kind == "team" or is_private_bot(row):
                 raise OctopError(ErrorCode.FORBIDDEN, "bot cannot be removed")
+            expert_library.assert_not_required(services, resource_id)
             await registry.delete(resource_id)
         return resource_id
 
