@@ -857,4 +857,14 @@
     <string name="call_card_speaker">%1$s：</string>
     <string name="call_voice_selected">已选中</string>
     <string name="call_voice_stop">停止试听%1$s</string>
+    <string name="call_task_working">正在处理…</string>
+    <string name="call_task_stop">取消</string>
+    <string name="call_task_needs_ok">需要你同意：%1$s</string>
+    <string name="call_task_needs_ok_plain">需要你同意</string>
+    <string name="call_task_refuse">拒绝</string>
+    <string name="call_task_approve">同意</string>
+    <string name="call_task_done">已完成</string>
+    <string name="call_task_failed">没办成</string>
+    <string name="call_task_failed_detail">没办成 · %1$s</string>
+    <string name="call_task_stopped">已停止</string>
 </resources>

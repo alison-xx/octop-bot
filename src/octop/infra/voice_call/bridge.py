@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from octop.i18n import tr
+from octop.infra.voice_call import tasks
 from octop.infra.voice_call.instructions import ChatLine
 from octop.infra.voice_call.upstream import (
     QUOTED_CREDITS_PER_MINUTE,
@@ -74,6 +75,8 @@ class CallSetup:
     greeting: bool = False
     # The call's model usage, summed over every answer, recorded once when it ends.
     record_usage: Callable[[dict[str, int]], Awaitable[None]] | None = None
+    # Hands work to the Bot as a chat turn; None keeps the call talk-only.
+    start_task: tasks.StartTask | None = None
 
 
 @dataclass
@@ -128,6 +131,14 @@ class CallSession:
         self._idle_closed = False
         self._drops: list[float] = []
         self._usage: dict[str, int] = {}
+        self._task: tasks.TaskHandle | None = None
+        self._task_view: dict[str, Any] | None = None
+        # A function result went in: ask for the spoken answer once the current response ends.
+        self._answer_after_response = False
+        # Things the model should hear about (a task finished, needs a yes), sent when it is idle.
+        self._notes: list[str] = []
+        self._title = ""
+        self._step = ""
 
     # -- lifecycle --------------------------------------------------------------------------
 
@@ -144,12 +155,20 @@ class CallSession:
         upstream = await Upstream.open(route, agent_id=self.setup.agent_id, call_id=self.call_id)
         try:
             instructions = await self.setup.instructions(self._turns.chat_lines())
+            can_task = self.setup.start_task is not None
+            instructions += "\n" + tr(
+                f"voice_call.instructions.{'tasks' if can_task else 'no_tools'}", self.setup.locale
+            )
             if greet:
                 instructions += "\n" + tr("voice_call.instructions.greeting", self.setup.locale)
             await upstream.send(
                 {
                     "type": "session.update",
-                    "session": session_config(instructions=instructions, voice=voice),
+                    "session": session_config(
+                        instructions=instructions,
+                        voice=voice,
+                        tools=tasks.tool_specs() if can_task else None,
+                    ),
                 }
             )
             events = upstream.events()
@@ -201,6 +220,8 @@ class CallSession:
             }
         )
         await self._send({"type": "state", "state": self._state})
+        if self._task_view is not None:
+            await self._send(self._task_view)
 
     def detach(self, client: CallClient) -> None:
         """The App's socket dropped: keep the call for a while so it can come back."""
@@ -218,6 +239,10 @@ class CallSession:
             return
         self._ended = True
         self._registry.forget(self)
+        if self._task is not None:
+            # The task goes on in the chat (and pushes when done); the call stops following it.
+            self._task.release()
+            self._task = None
         current = asyncio.current_task()
         for task in [self._reader, self._grace, *self._timers]:
             if task is not None and task is not current:
@@ -290,6 +315,15 @@ class CallSession:
             await self._switch_voice(frame["voice"])
         elif kind == "hangup":
             await self.end("hangup")
+        elif kind == "task.cancel" and self._task is not None:
+            await self._task.cancel()
+            await self._note(tr("voice_call.notes.cancelled_on_screen", self.setup.locale))
+        elif kind == "task.confirm" and self._task is not None:
+            approve = frame.get("approve") is True
+            if await self._task.decide(approve):
+                await self._show_task("running")
+                key = "approved_on_screen" if approve else "rejected_on_screen"
+                await self._note(tr(f"voice_call.notes.{key}", self.setup.locale))
 
     async def _interrupt(self, *, cancel: bool) -> None:
         """Stop the Bot's current answer, including audio the App still has queued."""
@@ -428,6 +462,8 @@ class CallSession:
             line.text = str(event.get("transcript") or line.text)
         elif kind == "response.done":
             await self._on_response_done(event.get("response") or {})
+        elif kind == "response.function_call_arguments.done":
+            await self._on_function_call(event)
         elif kind == "lynxce.session":
             self._on_lynxce_session(event)
         elif kind == "lynxce.low_balance":
@@ -491,7 +527,135 @@ class CallSession:
                 )
         if self._response == response_id:
             self._response = None
+        if self._answer_after_response:
+            self._answer_after_response = False
+            await self._upstream_send({"type": "response.create"})
+        else:
+            await self._flush_notes()
         self._spawn(self._listening_after_playback())
+
+    # -- Bot tasks ----------------------------------------------------------------------------
+
+    async def _upstream_send(self, event: dict[str, Any]) -> None:
+        if self._upstream is None:
+            return
+        with contextlib.suppress(Exception):
+            await self._upstream.send(event)
+
+    async def _on_function_call(self, event: dict[str, Any]) -> None:
+        call_id = str(event.get("call_id") or "")
+        if not call_id:
+            return
+        result = await self._run_tool(
+            str(event.get("name") or ""), tasks.arguments(event.get("arguments"))
+        )
+        await self._upstream_send(
+            {
+                "type": "conversation.item.create",
+                "item": {"type": "function_call_output", "call_id": call_id, "output": result},
+            }
+        )
+        # The model speaks again once it has the result; not while its response is still open.
+        if self._response is None:
+            await self._upstream_send({"type": "response.create"})
+        else:
+            self._answer_after_response = True
+
+    async def _run_tool(self, name: str, args: dict[str, Any]) -> str:
+        start = self.setup.start_task
+        if name == tasks.RUN and start is not None:
+            text = str(args.get("task") or "").strip()
+            if not text:
+                return tasks.output(ok=False, error="empty task")
+            if self._task is not None:
+                return tasks.output(ok=False, error="another task is running", running=self._title)
+            try:
+                handle = await start(text, self._on_task_event)
+            except tasks.TaskBusy:
+                return tasks.output(ok=False, error="the Bot is busy answering in the chat")
+            except Exception:
+                logger.exception("voice call: task start failed call=%s", self.call_id)
+                return tasks.output(ok=False, error="could not start the task")
+            self._task, self._title = handle, tasks.title(text)
+            self._step = ""
+            await self._show_task("running")
+            return tasks.output(
+                ok=True,
+                status="started",
+                note="The Bot is on it. Say so in a few words; the result will come as a message.",
+            )
+        if name == tasks.CANCEL:
+            if self._task is None:
+                return tasks.output(ok=False, error="no task is running")
+            await self._task.cancel()
+            return tasks.output(ok=True, status="cancelled")
+        if name == tasks.CONFIRM:
+            if self._task is None or not await self._task.decide(args.get("approve") is True):
+                return tasks.output(ok=False, error="nothing is waiting for approval")
+            await self._show_task("running")
+            return tasks.output(ok=True, status="continuing")
+        return tasks.output(ok=False, error=f"unknown function {name}")
+
+    async def _on_task_event(self, event: tasks.TaskEvent) -> None:
+        if self._ended or self._task is None:
+            return
+        locale = self.setup.locale
+        if event.kind == "step":
+            self._step = event.text
+            await self._show_task("running")
+        elif event.kind == "confirm":
+            await self._show_task("confirm", summary=event.text)
+            await self._note(tr("voice_call.notes.confirm", locale, summary=event.text or "-"))
+        else:
+            self._task = None
+            result = tasks.short_result(event.text)
+            await self._show_task(event.kind, summary=result)
+            if event.kind == "done":
+                await self._note(tr("voice_call.notes.done", locale, result=result or "-"))
+            elif event.kind == "failed":
+                await self._note(tr("voice_call.notes.failed", locale, error=result or "-"))
+
+    async def _show_task(self, status: tasks.TaskStatus, *, summary: str = "") -> None:
+        handle_id = self._task.task_id if self._task is not None else None
+        task_id = handle_id or (self._task_view or {}).get("task_id")
+        self._task_view = {
+            "type": "task",
+            "task_id": task_id,
+            "status": status,
+            "title": self._title,
+            "step": self._step,
+            "summary": summary,
+        }
+        await self._send(self._task_view)
+
+    async def _note(self, text: str) -> None:
+        self._notes.append(text)
+        await self._flush_notes()
+
+    async def _flush_notes(self) -> None:
+        """Tell the model, between answers, and have it speak (never over the user)."""
+        if (
+            not self._notes
+            or self._upstream is None
+            or self._response is not None
+            or self._answer_after_response
+            or self._state == "user_speaking"
+        ):
+            return
+        prefix = tr("voice_call.notes.prefix", self.setup.locale)
+        notes, self._notes = self._notes, []
+        for note in notes:
+            await self._upstream_send(
+                {
+                    "type": "conversation.item.create",
+                    "item": {
+                        "type": "message",
+                        "role": "user",
+                        "content": [{"type": "input_text", "text": f"{prefix}{note}"}],
+                    },
+                }
+            )
+        await self._upstream_send({"type": "response.create"})
 
     async def _listening_after_playback(self) -> None:
         await asyncio.sleep(max(0.0, self._playback_until - time.monotonic()))

@@ -10937,6 +10937,19 @@
         "thinking": "Thinking…",
         "bot_speaking": "Speaking…"
       }
+    },
+    "task": {
+      "label": "Bot task",
+      "working": "Working on it…",
+      "stop": "Stop",
+      "needsOk": "Needs your OK: {{summary}}",
+      "needsOkShort": "Needs your OK",
+      "refuse": "Refuse",
+      "approve": "Approve",
+      "done": "Done",
+      "failed": "Couldn't finish",
+      "failedWithSummary": "Couldn't finish · {{summary}}",
+      "cancelled": "Stopped"
     }
   }
 }

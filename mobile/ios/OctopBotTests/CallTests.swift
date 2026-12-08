@@ -177,4 +177,31 @@ final class CallProtocolTests: XCTestCase {
         XCTAssertEqual(CallView.clock(75), "01:15")
         XCTAssertEqual(call.motion, .waiting)
     }
+    func testTaskFrames() {
+        XCTAssertEqual(
+            CallFrame.parse(#"{"type":"task","task_id":"t1","status":"running","title":"查天气","step":"网页搜索","summary":""}"#),
+            .task(CallTask(id: "t1", status: .running, title: "查天气", step: "网页搜索", summary: ""))
+        )
+        XCTAssertEqual(
+            CallFrame.parse(#"{"type":"task","task_id":"t1","status":"confirm","title":"发邮件","summary":"给张三发邮件"}"#),
+            .task(CallTask(id: "t1", status: .confirm, title: "发邮件", step: "", summary: "给张三发邮件"))
+        )
+        XCTAssertEqual(CallFrame.parse(#"{"type":"task","task_id":"t1","status":"paused"}"#), .unknown)
+        XCTAssertEqual(CallFrame.parse(#"{"type":"task","status":"done"}"#), .unknown)
+    }
+
+    @MainActor
+    func testTaskChipFollowsTheTask() {
+        let server = ServerBackend(session: .init(baseURL: URL(string: "https://example.invalid")!, token: "t", displayName: "A"))
+        let bot = BotProfile(id: "b", name: "B", look: Look(shape: "gumdrop", color: "blue"), isChief: false)
+        let call = CallSession(bot: bot, server: server, thread: nil, settings: nil)
+        XCTAssertFalse(call.working)
+        call.apply(.task(CallTask(id: "t1", status: .running, title: "查天气", step: "", summary: "")))
+        XCTAssertTrue(call.working)
+        call.apply(.task(CallTask(id: "t1", status: .confirm, title: "查天气", step: "", summary: "发邮件")))
+        XCTAssertTrue(call.working)
+        call.apply(.task(CallTask(id: "t1", status: .done, title: "查天气", step: "", summary: "多云")))
+        XCTAssertFalse(call.working)
+        XCTAssertEqual(call.task?.summary, "多云")
+    }
 }

@@ -238,8 +238,16 @@ struct CallView: View {
         if let ending = call.ending {
             endPanel(ending)
         } else {
-            CallCaptions(call: call, expanded: $captionsExpanded, compactHeight: landscape)
-                .padding(.horizontal, 16)
+            VStack(spacing: 10) {
+                if let task = call.task {
+                    CallTaskChip(task: task, answered: call.taskAnswered, cancel: call.cancelTask, confirm: call.confirmTask)
+                        .id(task.id)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                CallCaptions(call: call, expanded: $captionsExpanded, compactHeight: landscape)
+            }
+            .padding(.horizontal, 16)
+            .animation(.snappy, value: call.task)
         }
     }
 
@@ -674,6 +682,93 @@ private struct CallControl: View {
             }
         }
         .buttonStyle(PressDown())
+    }
+}
+
+/// The Bot task the call started: what it is doing, its approval request, or how it ended.
+struct CallTaskChip: View {
+    let task: CallTask
+    /// A button was tapped and the server has not answered yet.
+    var answered = false
+    let cancel: () -> Void
+    let confirm: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                icon.frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: task.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.text)
+                        .lineLimit(1)
+                    if let detail {
+                        Text(verbatim: detail)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.secondary)
+                            .lineLimit(2)
+                            .contentTransition(.opacity)
+                    }
+                }
+                Spacer(minLength: 0)
+                if task.status == .running {
+                    Button("call.task.cancel", action: cancel)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.secondary)
+                        .accessibilityIdentifier("callTaskCancel")
+                }
+            }
+            if task.status == .confirm {
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+                    Button("call.task.refuse") { confirm(false) }
+                        .buttonStyle(PillButtonStyle())
+                        .accessibilityIdentifier("callTaskRefuse")
+                    Button("call.task.approve") { confirm(true) }
+                        .buttonStyle(PillButtonStyle(filled: true))
+                        .accessibilityIdentifier("callTaskApprove")
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .disabled(answered)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("callTask")
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        switch task.status {
+        case .running:
+            ProgressView().controlSize(.small).tint(Palette.secondary)
+        case .confirm:
+            Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+        case .done:
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .failed:
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .cancelled:
+            Image(systemName: "stop.circle").foregroundStyle(Palette.secondary)
+        }
+    }
+
+    /// The second line.
+    private var detail: String? {
+        switch task.status {
+        case .running:
+            return task.step.isEmpty ? L("call.task.working") : task.step
+        case .confirm:
+            return L("call.task.needsApproval %@", task.summary)
+        case .done:
+            return task.summary.isEmpty ? L("call.task.done") : task.summary
+        case .failed:
+            return task.summary.isEmpty ? L("call.task.failed") : L("call.task.failed") + " · " + task.summary
+        case .cancelled:
+            return L("call.task.cancelled")
+        }
     }
 }
 

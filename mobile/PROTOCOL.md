@@ -494,6 +494,8 @@ Phone → server JSON:
 | `{"type":"voice","voice":"<id>"}` | Change voice mid-call; the server reconnects upstream with the text history (~1 s, `notice reconnecting`/`reconnected`). The new voice is also saved for this Bot. |
 | `{"type":"hangup"}` | End the call; the server answers `ended` and closes. |
 | `{"type":"ping","t":<ms>}` | Server answers `{"type":"pong","t":<same>}`; RTT > 800 ms or no pong for 3 s → show "网络不佳". Send every 2 s. |
+| `{"type":"task.confirm","approve":bool}` | The approve / refuse buttons on a task waiting for approval (the user can also just say yes or no). |
+| `{"type":"task.cancel"}` | Stop the running task (the 取消 button on the task chip). |
 
 Server → phone JSON:
 
@@ -506,7 +508,23 @@ Server → phone JSON:
 | `{"type":"bot.transcript","id","text","final":bool}` | The Bot's words (full text, not a delta); replace by `id`. Sent once its voice starts, so an answer the user cut off before hearing it never shows. |
 | `{"type":"notice","code":"low_balance","minutes_left":n}` · `{"code":"reconnecting"}` · `{"code":"reconnected","voice"}` · `{"code":"time_limit","seconds_left":n}` | Non-fatal banners. |
 | `{"type":"error","code","message"}` | Fatal; `message` is localized. Codes: `LYNXCE_ACCOUNT_REQUIRED`, `INSUFFICIENT_CREDITS`, `VOICE_CALL_UNAVAILABLE`, `VOICE_CALL_BUSY`, `AGENT_NOT_FOUND`, `NETWORK_ERROR`, and in `own_key` mode `VOICE_CALL_KEY_REQUIRED`, `VOICE_CALL_KEY_INVALID` (rejected by DashScope), `VOICE_CALL_KEY_NO_BALANCE` (the Alibaba account is in arrears). `INSUFFICIENT_CREDITS` → offer top-up as for chats; the three key codes → offer the voice-call settings. |
+| `{"type":"task","task_id","status":"running"\|"confirm"\|"done"\|"failed"\|"cancelled","title","step","summary"}` | The Bot task the call started (see **Tasks** below); the full state each time, replace the chip. Re-sent after a resume. |
 | `{"type":"ended","reason":"hangup"\|"balance"\|"time_limit"\|"error"\|"timeout","seconds","thread_id"}` | Last frame, then the server closes the socket; the transcript is already in `thread_id` (refresh that chat). A new call from the same account ends the old one with `reason:"error"`. |
+
+**Tasks.** On a call the Bot can do real work: when the user asks for something that needs its
+skills, connectors, files, scheduled tasks, cloud computer or team, the model hands it over and the
+server runs it as an ordinary chat turn in the call's thread (the user's words become the user message,
+the Bot's answer the reply, as if typed in the chat). One task at a time. The call screen shows one chip:
+
+- `running`: `title` (the task, one line) and `step` (the tool the Bot is using now, localized, may be
+  empty), a spinner and a 取消 button (`task.cancel`).
+- `confirm`: the task needs approval; `summary` says what (e.g. "发送邮件"). Show 同意 / 拒绝
+  (`task.confirm`). The Bot also asks out loud; either way works.
+- `done` / `failed` / `cancelled`: `summary` is the start of the answer (or the error); show it for about
+  6 seconds, then fold the chip. The full answer is in the chat the call belongs to; the Bot says the gist.
+
+Hanging up does not stop a task: it finishes in the chat, and the server pushes its answer like any
+chat reply the user is not watching. The task's model usage counts as chat usage, apart from the call.
 
 **Resume.** If the socket drops without `hangup`, the server keeps the call for 30 s. Reconnect with
 `call_id` and `resume` (backoff 0.5, 1, 2, 4 s); `ready` then has `resumed:true` and `elapsed`. After 30 s

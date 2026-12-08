@@ -133,6 +133,22 @@ nonisolated enum CallState: String, Sendable {
     case listening, userSpeaking = "user_speaking", thinking, botSpeaking = "bot_speaking"
 }
 
+/// The Bot task a call started (`task` frame): the whole state each time.
+nonisolated struct CallTask: Equatable, Sendable {
+    enum Status: String, Sendable { case running, confirm, done, failed, cancelled }
+
+    var id: String
+    var status: Status
+    /// The task in one line.
+    var title: String
+    /// The tool the Bot is using now (localized), while running.
+    var step: String
+    /// What needs approval (`confirm`), or the start of the answer / the error.
+    var summary: String
+
+    var isActive: Bool { status == .running || status == .confirm }
+}
+
 /// A JSON frame from the server.
 nonisolated enum CallFrame: Equatable, Sendable {
     struct Ready: Equatable, Sendable {
@@ -157,6 +173,7 @@ nonisolated enum CallFrame: Equatable, Sendable {
     case interrupted
     case transcript(Speaker, id: String, text: String, final: Bool)
     case notice(code: String, value: Int?)
+    case task(CallTask)
     case error(code: String, message: String?)
     case ended(reason: String, seconds: TimeInterval, threadId: String?)
     case pong(sent: Double)
@@ -200,6 +217,17 @@ nonisolated enum CallFrame: Equatable, Sendable {
         case "notice":
             let value = number("minutes_left") ?? number("seconds_left")
             return .notice(code: string("code") ?? "", value: value.map { Int($0) })
+        case "task":
+            guard let id = string("task_id"), let status = string("status").flatMap(CallTask.Status.init(rawValue:)) else {
+                return .unknown
+            }
+            return .task(CallTask(
+                id: id,
+                status: status,
+                title: frame["title"] as? String ?? "",
+                step: frame["step"] as? String ?? "",
+                summary: frame["summary"] as? String ?? ""
+            ))
         case "error":
             return .error(code: string("code") ?? "NETWORK_ERROR", message: string("message"))
         case "ended":

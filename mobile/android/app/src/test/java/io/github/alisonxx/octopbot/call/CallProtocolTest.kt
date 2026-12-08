@@ -77,11 +77,31 @@ class CallProtocolTest {
     }
 
     @Test
+    fun taskFramesCarryTheWholeState() {
+        assertEquals(
+            CallFrame.Task(CallTask("k1", CallTaskStatus.Running, "订明早的会议室", "日历", "")),
+            CallProtocol.parse("""{"type":"task","task_id":"k1","status":"running","title":"订明早的会议室","step":"日历","summary":""}"""),
+        )
+        val statuses = listOf("running", "confirm", "done", "failed", "cancelled").map {
+            (CallProtocol.parse("""{"type":"task","task_id":"k1","status":"$it"}""") as CallFrame.Task).task.status
+        }
+        assertEquals(CallTaskStatus.entries.toList(), statuses)
+        assertEquals(listOf(false, false, true, true, true), statuses.map { it.finished })
+        // Missing fields read as empty; an unknown status or no id drops the frame.
+        assertEquals(CallTask("k2", CallTaskStatus.Confirm, "", "", "发送邮件"), (CallProtocol.parse("""{"type":"task","task_id":"k2","status":"confirm","step":null,"summary":"发送邮件"}""") as CallFrame.Task).task)
+        assertNull(CallProtocol.parse("""{"type":"task","task_id":"k1","status":"paused"}"""))
+        assertNull(CallProtocol.parse("""{"type":"task","status":"running"}"""))
+    }
+
+    @Test
     fun outgoingFrames() {
         assertEquals("""{"type":"ping","t":42}""", CallProtocol.ping(42))
         assertEquals("""{"type":"interrupt"}""", CallProtocol.interrupt)
         assertEquals("""{"type":"hangup"}""", CallProtocol.hangup)
         assertEquals("""{"type":"voice","voice":"Emily_v3.1"}""", CallProtocol.voice("Emily_v3.1"))
+        assertEquals("""{"type":"task.cancel"}""", CallProtocol.taskCancel)
+        assertEquals("""{"type":"task.confirm","approve":true}""", CallProtocol.taskConfirm(true))
+        assertEquals("""{"type":"task.confirm","approve":false}""", CallProtocol.taskConfirm(false))
         assertEquals("""{"voice":null}""", CallProtocol.voiceBody(null).toString())
     }
 

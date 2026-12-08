@@ -48,6 +48,24 @@ export interface CallNotice {
   at: number;
 }
 
+export type CallTaskStatus =
+  | "running"
+  | "confirm"
+  | "done"
+  | "failed"
+  | "cancelled";
+
+/** The Bot task the call handed over (§V **Tasks**); the server sends its full state. */
+export interface CallTask {
+  id: string;
+  status: CallTaskStatus;
+  title: string;
+  /** The tool the Bot is using now (``running``), localized; may be empty. */
+  step: string;
+  /** What needs approval (``confirm``) or the start of the answer / error. */
+  summary: string;
+}
+
 export interface CallSnapshot {
   phase: CallPhase;
   botState: BotState;
@@ -67,6 +85,10 @@ export interface CallSnapshot {
   notice: CallNotice | null;
   error: { code: string; message: string } | null;
   ended: { reason: string; seconds: number } | null;
+  /** The task chip; null when there is none or it has folded away. */
+  task: CallTask | null;
+  /** The user pressed a chip button; cleared by the next ``task`` frame. */
+  taskAnswered: boolean;
   /** Bumped on every interruption, so the UI can flash. */
   interruptions: number;
 }
@@ -84,6 +106,15 @@ type Json = Record<string, unknown>;
 const READY_TIMEOUT_MS = 15_000;
 const PING_EVERY_MS = 2_000;
 const HANGUP_GRACE_MS = 2_000;
+/** A finished task's chip stays this long, then folds away. */
+export const TASK_FOLD_MS = 6_000;
+const TASK_STATUSES: CallTaskStatus[] = [
+  "running",
+  "confirm",
+  "done",
+  "failed",
+  "cancelled",
+];
 /** Cues that are never held back for the Bot's voice. */
 const ALWAYS_CUES: CueName[] = ["ended", "failed"];
 
@@ -137,6 +168,8 @@ export class VoiceCallEngine {
       notice: null,
       error: null,
       ended: null,
+      task: null,
+      taskAnswered: false,
       interruptions: 0,
     };
   }
@@ -376,6 +409,8 @@ export class VoiceCallEngine {
       }
       case "notice":
         return this.onNotice(frame);
+      case "task":
+        return this.onTask(frame);
       case "error":
         return this.fail(
           typeof frame.code === "string"
@@ -459,6 +494,26 @@ export class VoiceCallEngine {
     else if (code === "reconnected") this.cue("reconnected");
   }
 
+  private onTask(frame: Json) {
+    const status = frame.status as CallTaskStatus;
+    if (!TASK_STATUSES.includes(status)) return;
+    const str = (value: unknown) => (typeof value === "string" ? value : "");
+    const task: CallTask = {
+      id: str(frame.task_id),
+      status,
+      title: str(frame.title),
+      step: str(frame.step),
+      summary: str(frame.summary),
+    };
+    this.patch({ task, taskAnswered: false });
+    if (status === "done" || status === "failed" || status === "cancelled") {
+      // Fold unless a newer frame replaced it meanwhile.
+      this.later(() => {
+        if (this.state.task === task) this.patch({ task: null });
+      }, TASK_FOLD_MS);
+    }
+  }
+
   // ── user actions ────────────────────────────────────────────────────────
   setMuted(muted: boolean) {
     if (muted === this.state.muted) return;
@@ -483,6 +538,26 @@ export class VoiceCallEngine {
     this.sendJson({ type: "voice", voice });
   }
 
+  /** Stop the running task (the chip's 取消). */
+  cancelTask() {
+    if (!this.canAnswerTask()) return;
+    this.sendJson({ type: "task.cancel" });
+    this.patch({ taskAnswered: true });
+  }
+
+  /** Answer a task waiting for approval. */
+  confirmTask(approve: boolean) {
+    if (!this.canAnswerTask()) return;
+    this.sendJson({ type: "task.confirm", approve });
+    this.patch({ taskAnswered: true });
+  }
+
+  /** One answer per ``task`` frame, so a double click sends once. */
+  private canAnswerTask() {
+    const { phase, task, taskAnswered } = this.state;
+    return phase === "live" && !!task && !taskAnswered;
+  }
+
   hangup() {
     const { phase } = this.state;
     if (phase === "ended" || phase === "failed") return;
@@ -505,6 +580,7 @@ export class VoiceCallEngine {
       phase: "ended",
       ended: { reason, seconds: Math.max(0, Math.round(seconds)) },
       threadId: threadId ?? this.state.threadId,
+      task: null,
     });
     this.cue("ended");
     this.closeSocket();
@@ -520,6 +596,7 @@ export class VoiceCallEngine {
       phase: "failed",
       error: { code, message },
       ended: { reason: "error", seconds: Math.round(seconds) },
+      task: null,
     });
     this.cue("failed");
     this.closeSocket();

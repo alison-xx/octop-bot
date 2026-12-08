@@ -68,13 +68,18 @@ data class CallUiState(
     val interrupts: Int = 0,
     /** Counts warnings worth a buzz (low balance). */
     val alerts: Int = 0,
-    /** The Bot is carrying out a task for this call ("执行中" on the floating window); not driven by the protocol yet. */
-    val working: Boolean = false,
+    /** The Bot task this call started (the chip above the controls); finished ones fold away after [CallManager.TASK_FOLD_MS]. */
+    val task: CallTask? = null,
+    /** Stop / approve / refuse was sent; the chip's buttons wait for the next task frame. */
+    val taskPending: Boolean = false,
     /** A new number for every call, so screens can tell calls apart. */
     val serial: Long = 0,
 ) {
     val active: Boolean get() = bot != null && phase != CallPhase.Ended
     val speaker: Boolean get() = route?.kind == RouteKind.Speaker
+
+    /** The Bot is carrying out a task for this call ("执行中" on the floating window). */
+    val working: Boolean get() = task?.status == CallTaskStatus.Running || task?.status == CallTaskStatus.Confirm
 
     val motion: BotMotion get() = if (phase == CallPhase.Live) CallProtocol.motion(state) else BotMotion.Idle
 
@@ -202,6 +207,12 @@ object CallManager {
     /** Switch voices mid-call (~1 s; saved for this Bot too). */
     fun changeVoice(id: String) = session?.post(Event.Voice(id))
 
+    /** Stop the running task (the chip's stop button). */
+    fun cancelTask() = session?.post(Event.TaskCancel)
+
+    /** Approve or refuse a task waiting for the user. */
+    fun confirmTask(approve: Boolean) = session?.post(Event.TaskConfirm(approve))
+
     /** The ended call was shown; forget it. */
     fun dismiss() {
         if (!_state.value.active) _state.value = CallUiState(serial = serial)
@@ -218,6 +229,9 @@ object CallManager {
         data object MicFailed : Event
         data object Tick : Event
         data class Paused(val paused: Boolean) : Event
+        data object TaskCancel : Event
+        data class TaskConfirm(val approve: Boolean) : Event
+        data class TaskFold(val task: CallTask) : Event
     }
 
     private class Session(private val context: Context, private val request: Request, inject: File?) {
@@ -253,6 +267,7 @@ object CallManager {
         private var slowRtt = false
         private var reconnectJob: Job? = null
         private var ticker: Job? = null
+        private var taskFold: Job? = null
 
         fun post(event: Event) {
             events.trySend(event)
@@ -350,6 +365,10 @@ object CallManager {
                     finish("error", null, null)
                 }
                 Event.Tick -> tick()
+                Event.TaskCancel -> if (ready && socket?.send(CallProtocol.taskCancel) == true) _state.update { it.copy(taskPending = true) }
+                is Event.TaskConfirm -> if (ready && socket?.send(CallProtocol.taskConfirm(event.approve)) == true) _state.update { it.copy(taskPending = true) }
+                // Only if no newer frame replaced it meanwhile.
+                is Event.TaskFold -> if (_state.value.task == event.task) _state.update { it.copy(task = null) }
             }
         }
 
@@ -410,6 +429,16 @@ object CallManager {
                 }
                 is CallFrame.Error -> _state.update { it.copy(error = CallError(frame.code, frame.message)) }
                 is CallFrame.Ended -> finish(frame.reason, frame.seconds, frame.threadId)
+                is CallFrame.Task -> {
+                    taskFold?.cancel()
+                    if (frame.task.status.finished) {
+                        taskFold = scope.launch {
+                            delay(TASK_FOLD_MS)
+                            post(Event.TaskFold(frame.task))
+                        }
+                    }
+                    _state.update { it.copy(task = frame.task, taskPending = false) }
+                }
                 is CallFrame.Pong -> {
                     pingSentAt = null
                     val rtt = (SystemClock.elapsedRealtime() - frame.sentAt).coerceAtLeast(0)
@@ -473,6 +502,7 @@ object CallManager {
             ready = false
             ticker?.cancel()
             reconnectJob?.cancel()
+            taskFold?.cancel()
             socket?.close(1000, null)
             socket = null
             audio.stop()
@@ -489,6 +519,8 @@ object CallManager {
                     weakNetwork = false,
                     notice = null,
                     paused = false,
+                    task = null,
+                    taskPending = false,
                 )
             }
             if (session === this) session = null
@@ -502,4 +534,6 @@ object CallManager {
     const val AUTH_FAILED = "AUTH_FAILED"
     private const val HANGUP_WAIT_MS = 2_500L
     private const val VOICE_CHANGE_QUIET_MS = 5_000L
+    /** A finished task stays on screen this long. */
+    const val TASK_FOLD_MS = 6_000L
 }

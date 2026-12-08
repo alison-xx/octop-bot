@@ -162,7 +162,10 @@ async def test_ready_session_and_a_full_turn() -> None:
     up = FakeUpstream.opened[0]
     session = up.sent[0]["session"]
     assert session["voice"] == "longanqian_v3.1"
-    assert session["instructions"] == "be brief"
+    # A talk-only call: no functions, and the model is told it can't do work on the phone.
+    assert session["instructions"].startswith("be brief\n")
+    assert "不能操作文件" in session["instructions"]
+    assert "tools" not in session
     assert session["turn_detection"]["type"] == "server_vad"
     ready = client.of("ready")[0]
     assert ready["credits_per_minute"] == 2.5
@@ -409,7 +412,7 @@ async def test_greeting_answers_first_only_on_the_first_session() -> None:
     await call.control({"type": "voice", "voice": "Andy_v3.1"})
     await settle()
     second = FakeUpstream.opened[1]
-    assert second.sent[0]["session"]["instructions"] == "be brief"
+    assert "先用一句简短" not in second.sent[0]["session"]["instructions"]
     assert [e["type"] for e in second.sent] == ["session.update"]
     await call.control({"type": "hangup"})
 
@@ -484,3 +487,180 @@ async def test_usage_is_summed_and_recorded_once() -> None:
     assert rec.usage == [
         {"input_tokens": 200, "output_tokens": 80, "total_tokens": 280, "model_calls": 2}
     ]
+
+
+# -- Bot tasks ---------------------------------------------------------------------------------
+
+
+class FakeTask:
+    def __init__(self, text: str, on_event: Any) -> None:
+        self.task_id = "t1"
+        self.text = text
+        self.on_event = on_event
+        self.cancelled = False
+        self.decisions: list[bool] = []
+        self.released = False
+
+    async def cancel(self) -> None:
+        self.cancelled = True
+
+    async def decide(self, approve: bool) -> bool:
+        self.decisions.append(approve)
+        return True
+
+    def release(self) -> None:
+        self.released = True
+
+
+async def start_with_tasks(
+    busy: bool = False,
+) -> tuple[bridge.CallSession, FakeClient, FakeUpstream, list[FakeTask]]:
+    from octop.infra.voice_call import tasks
+
+    started: list[FakeTask] = []
+
+    async def start_task(text: str, on_event: Any) -> FakeTask:
+        if busy:
+            raise tasks.TaskBusy
+        task = FakeTask(text, on_event)
+        started.append(task)
+        return task
+
+    setup = Recorder().setup()
+    setup.start_task = start_task
+    call = await CallRegistry().start(setup)
+    client = FakeClient()
+    await call.attach(client, resumed=False)
+    return call, client, FakeUpstream.opened[0], started
+
+
+def function_call(name: str, arguments: str, call_id: str = "c1") -> dict[str, Any]:
+    return {
+        "type": "response.function_call_arguments.done",
+        "response_id": "r1",
+        "call_id": call_id,
+        "name": name,
+        "arguments": arguments,
+    }
+
+
+def sent_of(up: FakeUpstream, kind: str) -> list[dict[str, Any]]:
+    return [e for e in up.sent if e["type"] == kind]
+
+
+async def test_tasks_offer_functions_and_say_how_to_use_them() -> None:
+    _, _, up, _ = await start_with_tasks()
+    session = up.sent[0]["session"]
+    names = [t["function"]["name"] for t in session["tools"]]
+    assert names == ["run_bot_task", "cancel_bot_task", "confirm_bot_task"]
+    assert "run_bot_task" in session["instructions"]
+    assert "不能操作文件" not in session["instructions"]
+
+
+async def test_run_task_starts_a_turn_and_answers_after_the_response() -> None:
+    call, client, up, started = await start_with_tasks()
+    for event in [
+        {"type": "response.created", "response": {"id": "r1"}},
+        function_call("run_bot_task", '{"task": "把周报发给张三"}'),
+    ]:
+        await up.queue.put(event)
+    await settle()
+    assert started[0].text == "把周报发给张三"
+    output = sent_of(up, "conversation.item.create")[0]["item"]
+    assert output["type"] == "function_call_output" and output["call_id"] == "c1"
+    assert '"ok": true' in output["output"]
+    # Not while the function-call response is still open.
+    assert sent_of(up, "response.create") == []
+    assert client.of("task")[-1] | {"title": None} == {
+        "type": "task",
+        "task_id": "t1",
+        "status": "running",
+        "title": None,
+        "step": "",
+        "summary": "",
+    }
+    await up.queue.put({"type": "response.done", "response": {"id": "r1", "status": "completed"}})
+    await settle()
+    assert len(sent_of(up, "response.create")) == 1
+
+    # A second task while one runs is refused to the model, not started.
+    await up.queue.put(function_call("run_bot_task", '{"task": "再订个会"}', call_id="c2"))
+    await settle()
+    assert len(started) == 1
+    assert "another task" in sent_of(up, "conversation.item.create")[-1]["item"]["output"]
+    await call.end("hangup")
+
+
+async def test_a_busy_thread_refuses_the_task() -> None:
+    call, _, up, started = await start_with_tasks(busy=True)
+    await up.queue.put(function_call("run_bot_task", '{"task": "查快递"}'))
+    await settle()
+    assert started == []
+    assert "busy" in sent_of(up, "conversation.item.create")[0]["item"]["output"]
+    # No response open: the model answers at once.
+    assert len(sent_of(up, "response.create")) == 1
+    await call.end("hangup")
+
+
+async def test_result_is_told_to_the_model_between_answers() -> None:
+    from octop.infra.voice_call.tasks import TaskEvent
+
+    call, client, up, started = await start_with_tasks()
+    await up.queue.put(function_call("run_bot_task", '{"task": "查明天上海天气"}'))
+    await settle()
+    task = started[0]
+    await task.on_event(TaskEvent("step", "网页搜索"))
+    assert client.of("task")[-1]["step"] == "网页搜索"
+
+    # The model is speaking: the note waits for the end of its answer.
+    await up.queue.put({"type": "response.created", "response": {"id": "r2"}})
+    await settle()
+    before = len(sent_of(up, "response.create"))
+    await task.on_event(TaskEvent("done", "明天上海多云，12 到 18 度。"))
+    assert client.of("task")[-1]["status"] == "done"
+    assert client.of("task")[-1]["summary"] == "明天上海多云，12 到 18 度。"
+    assert len(sent_of(up, "response.create")) == before
+    await up.queue.put({"type": "response.done", "response": {"id": "r2", "status": "completed"}})
+    await settle()
+    note = sent_of(up, "conversation.item.create")[-1]["item"]
+    assert note["type"] == "message" and note["role"] == "user"
+    text = note["content"][0]["text"]
+    assert text.startswith("【系统消息") and "12 到 18 度" in text
+    assert len(sent_of(up, "response.create")) == before + 1
+    await call.end("hangup")
+    # Finished tasks are not released again by the hang-up.
+    assert task.released is False
+
+
+async def test_approval_by_voice_or_on_screen_and_hang_up_releases() -> None:
+    from octop.infra.voice_call.tasks import TaskEvent
+
+    call, client, up, started = await start_with_tasks()
+    await up.queue.put(function_call("run_bot_task", '{"task": "给张三发邮件"}'))
+    await settle()
+    task = started[0]
+    await task.on_event(TaskEvent("confirm", "发送邮件"))
+    assert client.of("task")[-1]["status"] == "confirm"
+    assert "发送邮件" in sent_of(up, "conversation.item.create")[-1]["item"]["content"][0]["text"]
+
+    await up.queue.put(function_call("confirm_bot_task", '{"approve": true}', call_id="c9"))
+    await settle()
+    assert task.decisions == [True]
+    assert client.of("task")[-1]["status"] == "running"
+
+    await call.control({"type": "task.confirm", "approve": False})
+    assert task.decisions == [True, False]
+    await call.control({"type": "task.cancel"})
+    assert task.cancelled
+    await call.end("hangup")
+    assert task.released
+
+
+async def test_resumed_app_sees_the_running_task() -> None:
+    call, client, up, _ = await start_with_tasks()
+    await up.queue.put(function_call("run_bot_task", '{"task": "整理相册"}'))
+    await settle()
+    again = FakeClient()
+    await call.attach(again, resumed=True)
+    assert again.of("task")[0]["status"] == "running"
+    await call.end("hangup")

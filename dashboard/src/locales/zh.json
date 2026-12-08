@@ -10937,6 +10937,19 @@
         "thinking": "在想…",
         "bot_speaking": "在说…"
       }
+    },
+    "task": {
+      "label": "Bot 任务",
+      "working": "正在处理…",
+      "stop": "取消",
+      "needsOk": "需要你同意：{{summary}}",
+      "needsOkShort": "需要你同意",
+      "refuse": "拒绝",
+      "approve": "同意",
+      "done": "已完成",
+      "failed": "没办成",
+      "failedWithSummary": "没办成 · {{summary}}",
+      "cancelled": "已停止"
     }
   }
 }

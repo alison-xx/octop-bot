@@ -877,4 +877,14 @@
     <string name="call_card_speaker">%1$s: </string>
     <string name="call_voice_selected">Selected</string>
     <string name="call_voice_stop">Stop preview of %1$s</string>
+    <string name="call_task_working">Working on it…</string>
+    <string name="call_task_stop">Stop</string>
+    <string name="call_task_needs_ok">Needs your OK: %1$s</string>
+    <string name="call_task_needs_ok_plain">Needs your OK</string>
+    <string name="call_task_refuse">Refuse</string>
+    <string name="call_task_approve">Approve</string>
+    <string name="call_task_done">Done</string>
+    <string name="call_task_failed">Couldn\'t finish</string>
+    <string name="call_task_failed_detail">Couldn\'t finish · %1$s</string>
+    <string name="call_task_stopped">Stopped</string>
 </resources>
