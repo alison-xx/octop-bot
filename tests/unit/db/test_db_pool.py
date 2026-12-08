@@ -614,6 +614,28 @@ def test_transaction_rolls_back_on_exception(db: SqlitePool):
     assert n == 0
 
 
+def test_nested_transaction_is_a_savepoint_of_the_outer_one(db: SqlitePool):
+    insert = "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, 0)"
+    with db.transaction() as conn:
+        conn.execute(insert, ("kept", "h", "user"))
+        with pytest.raises(RuntimeError), db.transaction() as inner:
+            inner.execute(insert, ("undone", "h", "user"))
+            raise RuntimeError("inner")
+        with db.transaction() as inner:
+            inner.execute(insert, ("inner", "h", "user"))
+        assert conn.in_transaction
+    with db.connect() as conn:
+        names = {r[0] for r in conn.execute("SELECT username FROM users")}
+    assert names == {"kept", "inner"}
+
+    with pytest.raises(RuntimeError), db.transaction():
+        with db.transaction() as inner:
+            inner.execute(insert, ("gone", "h", "user"))
+        raise RuntimeError("outer")
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM users WHERE username = 'gone'").fetchone()[0] == 0
+
+
 def test_v7_sql_files_declare_identity_rebuild() -> None:
     """The numbered v7 pair must contain the table rebuild, not only ADD COLUMN."""
     root = Path(__file__).resolve().parents[3] / "src/octop/infra/db/migrations"

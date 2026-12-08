@@ -101,9 +101,8 @@ def create_user_offline(
             and svc.user_repo.get_by_email(normalized_email) is not None
         ):
             raise OctopError(ErrorCode.EMAIL_TAKEN, f"email {normalized_email!r} already exists")
-        from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+        from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
-        ensure_seat_available(svc)
         permissions = None
         role_name = None
         policies: list[tuple[str, str]] = []
@@ -113,15 +112,16 @@ def create_user_offline(
             assignment = seeded_user_role_assignment(svc.db)
             if assignment is not None:
                 role, role_name, permissions, policies = assignment
-        uid = svc.user_repo.create(
-            username=username,
-            password_hash=hash_password(password),
-            role=role,
-            display_name=display_name,
-            email=normalized_email,
-            permissions=permissions,
-            role_name=role_name,
-        )
+        with seat_taken(svc):
+            uid = svc.user_repo.create(
+                username=username,
+                password_hash=hash_password(password),
+                role=role,
+                display_name=display_name,
+                email=normalized_email,
+                permissions=permissions,
+                role_name=role_name,
+            )
         if policies:
             svc.user_policy_repo.merge(uid, dict(policies))
         row = svc.user_repo.get(uid)
