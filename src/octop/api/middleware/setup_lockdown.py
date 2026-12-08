@@ -17,7 +17,6 @@ from octop.infra.extensions import extension_public_paths
 _OPEN_PREFIXES = (
     "/api/ops/",  # Protected by the dedicated operations dependency.
     "/api/setup/",
-    "/api/health/",
     # Bot web build claims a fresh instance by signing in with Lynxce.
     "/api/auth/lynxce/",
 )
@@ -33,7 +32,7 @@ def install(app: Any, server: Any) -> None:
         if not path.startswith("/api/"):
             return await call_next(request)
         cfg = server.services.config if server.services else getattr(server, "config", None)
-        open_exact = ["/api/health", "/api/octop-bot/server-info"]
+        open_exact = ["/api/health", "/api/health/", "/api/octop-bot/server-info"]
         if cfg and cfg.enable_api_docs:
             open_exact.extend(("/api/docs", "/api/openapi.json"))
         if path in open_exact or any(path.startswith(p) for p in _OPEN_PREFIXES):

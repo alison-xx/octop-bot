@@ -14,7 +14,7 @@ import { ollamaModelApi } from "../../../../../api/modules/ollamaModel";
 import { onnxModelApi } from "../../../../../api/modules/onnxModel";
 import { isOllamaProviderRow, isOnnxProviderRow } from "../../presetUtils";
 import type { ProviderRow } from "../../useProviders";
-import { providerHasCredential } from "../../useProviders";
+import { providerDisplayName, providerHasCredential } from "../../useProviders";
 import { ProviderConfigModal } from "../modals/ProviderConfigModal";
 import {
   getProviderLogo,
@@ -103,7 +103,7 @@ export function ProviderCard({
             : "";
         message.success(
           t("models.testConnectionSuccess", {
-            name: provider.name,
+            name: providerDisplayName(provider),
             latency,
           }),
         );
@@ -124,18 +124,17 @@ export function ProviderCard({
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
+    const label = providerDisplayName(provider);
     modal.confirm({
       title: t("models.deleteProviderTitle"),
-      content: t("models.deleteProviderConfirmSimple", { name: provider.name }),
+      content: t("models.deleteProviderConfirmSimple", { name: label }),
       okText: t("common.delete"),
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
       onOk: async () => {
         try {
           await request(`${apiPrefix}/${provider.id}`, { method: "DELETE" });
-          message.success(
-            t("models.providerDeletedSimple", { name: provider.name }),
-          );
+          message.success(t("models.providerDeletedSimple", { name: label }));
           await onSaved();
         } catch (err) {
           message.error(
@@ -286,12 +285,12 @@ export function ProviderCard({
     </div>
   );
 
-  const statusToneStyle =
+  const stateTone =
     statusTone === "active"
-      ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
+      ? "success"
       : statusTone === "configured"
-      ? { color: "#1677ff", background: "rgba(22, 119, 255, 0.12)" }
-      : { color: "#8c8c8c", background: "rgba(140, 140, 140, 0.12)" };
+      ? "info"
+      : "neutral";
 
   if (catalog) {
     return (
@@ -307,16 +306,14 @@ export function ProviderCard({
             <OctopCardIcon style={{ background: "transparent" }}>
               <img
                 src={logo}
-                alt={provider.name}
+                alt={providerDisplayName(provider)}
                 className={styles.catalogLogo}
               />
             </OctopCardIcon>
             <OctopCardTitleBlock>
               <OctopCardNameRow>
-                <OctopCardName>{provider.name}</OctopCardName>
-                <OctopCardState style={statusToneStyle}>
-                  {statusLabel}
-                </OctopCardState>
+                <OctopCardName>{providerDisplayName(provider)}</OctopCardName>
+                <OctopCardState tone={stateTone}>{statusLabel}</OctopCardState>
               </OctopCardNameRow>
             </OctopCardTitleBlock>
             <OctopCardHeaderActions
@@ -428,11 +425,13 @@ export function ProviderCard({
               {logo && (
                 <img
                   src={logo}
-                  alt={provider.name}
+                  alt={providerDisplayName(provider)}
                   className={styles.providerLogo}
                 />
               )}
-              <span title={provider.name}>{provider.name}</span>
+              <span title={providerDisplayName(provider)}>
+                {providerDisplayName(provider)}
+              </span>
             </span>
             <div className={styles.statusContainer}>
               <span

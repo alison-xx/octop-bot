@@ -170,6 +170,10 @@ class HitlPendingStore:
             ):
                 continue
             if _actions_equivalent(existing.action_requests, action_requests):
+                if resume_agent_id:
+                    existing.resume_agent_id = resume_agent_id
+                if resume_thread_id:
+                    existing.resume_thread_id = resume_thread_id
                 return existing
         for existing in list(self._records.values()):
             if not _same_pause_slot(
@@ -334,6 +338,18 @@ class HitlPendingStore:
             record.status = "expired"
             return False
         return True
+
+    def bound_to_thread(self, thread_id: str) -> list[HitlPendingRecord]:
+        """Records whose room thread or member resume thread is *thread_id*."""
+        room = thread_id.strip()
+        if not room:
+            return []
+        self._gc()
+        return [
+            record
+            for record in self._find("thread_id", room)
+            if record.thread_id == room or (record.resume_thread_id or "") == room
+        ]
 
     def list_pending_for_session(
         self,
