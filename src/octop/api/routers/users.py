@@ -381,6 +381,8 @@ async def create_user(
         server, body.role
     )
     _require_admin_to_grant_admin(actor, role_id)
+    # Creating an account at a role is granting it: an enterprise admin cannot mint an owner.
+    _assert_may_manage(actor, role_id)
     if role_id == Role.ADMIN:
         permissions: list[str] = []
     elif "permissions" in body.model_fields_set:
