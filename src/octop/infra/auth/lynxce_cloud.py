@@ -66,6 +66,7 @@ _HANDOFF = re.compile(r"wb-handoff\.[A-Za-z0-9_-]{16,1024}\.[A-Za-z0-9_-]{43}")
 _READS = {
     "/api/user/quota": set(),
     "/api/user/my-enterprise": set(),
+    "/api/user/enterprise/departments": set(),
     "/api/user/cloud-work/capabilities": set(),
     "/api/user/cloud-work/tasks": {"sessionId"},
     "/api/user/web-chat-sessions": {"limit", "cursor"},

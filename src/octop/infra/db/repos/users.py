@@ -70,6 +70,8 @@ class UserRow:
     role_name: str | None = None
     avatar_icon: str | None = None
     last_login_at: int | None = None
+    department_id: str | None = None
+    employment_status: str = "active"
 
     @classmethod
     def from_row(cls, r: DbRow) -> UserRow:
@@ -103,6 +105,10 @@ class UserRow:
             avatar_icon=avatar_icon or None,
             last_login_at=(
                 int(r["last_login_at"]) if "last_login_at" in keys and r["last_login_at"] else None
+            ),
+            department_id=(r["department_id"] or None) if "department_id" in keys else None,
+            employment_status=(
+                str(r["employment_status"] or "active") if "employment_status" in keys else "active"
             ),
         )
 
@@ -324,6 +330,16 @@ class UserRepo:
         with self._db.transaction() as conn:
             conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
 
+    def set_directory_fields(
+        self, user_id: int, *, department_id: str | None, employment_status: str
+    ) -> None:
+        """The member's main department and employment status, as the company directory says."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE users SET department_id = ?, employment_status = ? WHERE id = ?",
+                (department_id, employment_status, user_id),
+            )
+
     def bump_session_version(self, user_id: int) -> None:
         with self._db.transaction() as conn:
             conn.execute(
@@ -425,9 +441,12 @@ class UserRepo:
             return int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
 
     def count_active(self) -> int:
-        """Enabled accounts (enterprise license seats)."""
+        """Enabled, employed accounts (enterprise license seats)."""
         with self._db.connect() as conn:
-            return int(conn.execute("SELECT COUNT(*) FROM users WHERE disabled = 0").fetchone()[0])
+            row = conn.execute(
+                "SELECT COUNT(*) FROM users WHERE disabled = 0 AND employment_status = 'active'"
+            ).fetchone()
+            return int(row[0])
 
     def count_by_role(self, role: str) -> int:
         with self._db.connect() as conn:

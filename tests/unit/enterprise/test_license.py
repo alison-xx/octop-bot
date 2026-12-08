@@ -63,6 +63,7 @@ def test_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(license_token.PUBLIC_KEYS, "test", _pem(KEY))
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
     monkeypatch.delenv("OCTOP_BOT_CLOUD", raising=False)
+    monkeypatch.delenv("OCTOP_BOT_ENTERPRISE_ORG_ID", raising=False)
     license_state._clear_access_cache()
 
 
@@ -250,7 +251,11 @@ def test_stored_license_that_no_longer_verifies_counts_as_none(services: Any) ->
 
 @pytest.mark.parametrize(
     ("env", "enforced"),
-    [({}, False), ({"OCTOP_BOT_ENTERPRISE": "1", "OCTOP_BOT_CLOUD": "1"}, False)],
+    [
+        ({}, False),
+        ({"OCTOP_BOT_ENTERPRISE": "1", "OCTOP_BOT_CLOUD": "1"}, False),
+        ({"OCTOP_BOT_ENTERPRISE": "1", "OCTOP_BOT_ENTERPRISE_ORG_ID": "org-x"}, False),
+    ],
 )
 def test_no_checks_off_private_deployments(
     services: Any, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], enforced: bool

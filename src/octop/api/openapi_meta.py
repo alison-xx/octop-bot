@@ -68,7 +68,8 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "users", "description": "Admin user management, roles, and user groups."},
     {
         "name": "enterprise",
-        "description": "Octop Bot enterprise edition: seat license and enterprise codes.",
+        "description": "Enterprise edition: the company directory (departments, members), each "
+        "member's place in it, and the private deployment's seat license and enterprise codes.",
     },
     {
         "name": "agents",

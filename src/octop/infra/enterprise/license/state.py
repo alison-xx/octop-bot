@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from octop.infra.desktop import bot_cloud_enabled, bot_enterprise_enabled
+from octop.infra.desktop import bot_cloud_enabled, bot_enterprise_enabled, bot_enterprise_org_id
 from octop.infra.enterprise.license.token import License, LicenseError, verify_license
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.permissions import user_has_permission
@@ -43,8 +43,11 @@ LicenseState = Literal["unlicensed", "invalid", "valid", "grace", "expired"]
 
 
 def license_enforced() -> bool:
-    """A private enterprise deployment, where seats come from an installed license."""
-    return bot_enterprise_enabled() and not bot_cloud_enabled()
+    """A private enterprise deployment, where seats come from an installed license.
+
+    An instance bound to a Lynxce organization is hosted by Lynxce, which counts its seats.
+    """
+    return bot_enterprise_enabled() and not bot_cloud_enabled() and bot_enterprise_org_id() is None
 
 
 @dataclass(frozen=True)

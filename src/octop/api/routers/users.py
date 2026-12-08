@@ -13,6 +13,7 @@ from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.auth.ldap.config import LDAP_KIND
 from octop.infra.auth.mfa import MfaService
 from octop.infra.desktop import bot_enterprise_enabled
+from octop.infra.enterprise.roles import may_manage_account
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import Role, User
 from octop.infra.users.permissions import (
@@ -193,6 +194,12 @@ def _user_avatar_url(server: Any, user_id: int) -> str | None:
         str(user_id),
         f"/api/users/{user_id}/avatar",
     )
+
+
+def _assert_may_manage(actor: Any, target_role: str) -> None:
+    """Account managers cannot change an account above them (see ``may_manage_account``)."""
+    if not may_manage_account(str(getattr(actor, "role", "")), str(target_role)):
+        raise OctopError(ErrorCode.FORBIDDEN, "cannot manage this account")
 
 
 def _require_admin_to_grant_admin(actor: Any, role_id: str) -> None:
@@ -475,6 +482,12 @@ async def _batch_apply_one(
             code=ErrorCode.NOT_FOUND.value,
             error="user not found",
         )
+    if not may_manage_account(str(actor.role), str(row.role)):
+        return _batch_fail(
+            user_id,
+            code=ErrorCode.FORBIDDEN.value,
+            error="cannot manage this account",
+        )
     try:
         if action == "enable":
             await server.user_manager.enable(row.username)
@@ -585,6 +598,7 @@ async def patch_user(
     row = server.user_manager.get_row(user_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    _assert_may_manage(actor, row.role)
     if body.permissions is not None:
         assert_can_assign_permissions(actor, body.permissions)
         # An administrator account keeps full access. The form stores that as
@@ -606,6 +620,10 @@ async def patch_user(
         if user_id == actor.id and role_id != Role.ADMIN:
             raise OctopError(ErrorCode.FORBIDDEN, "cannot demote yourself")
         _require_admin_to_grant_admin(actor, role_id)
+        _assert_may_manage(actor, role_id)
+        if body.permissions is None:
+            # The template's keys become this account's: the same rule as a direct grant.
+            assert_can_assign_permissions(actor, template_perms)
         await server.user_manager.set_role(row.username, role_id)
         if "role_name" not in body.model_fields_set:
             server.services.user_repo.set_role_name(user_id, template_name)
@@ -651,13 +669,14 @@ async def patch_user(
 @router.post("/{user_id}/unlock-login", status_code=204, summary="Clear login lockout")
 async def unlock_user_login(
     user_id: int,
-    _: Any = Depends(require_permission("users")),
+    actor: Any = Depends(require_permission("users")),
     server: Any = Depends(get_server),
 ) -> None:
     """Clear failed-login counter and temporary lock for a user."""
     row = server.user_manager.get_row(user_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    _assert_may_manage(actor, row.role)
     await server.user_manager.unlock_login(row.username)
 
 
@@ -671,6 +690,7 @@ async def admin_reset_mfa(
     row = server.user_manager.get_row(user_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    _assert_may_manage(actor, row.role)
     MfaService(server.services).admin_reset(target_user_id=user_id, actor=actor.username)
     return Response(status_code=204)
 
@@ -679,12 +699,13 @@ async def admin_reset_mfa(
 async def reset_password(
     user_id: int,
     body: ResetPasswordBody,
-    _: Any = Depends(require_permission("users")),
+    actor: Any = Depends(require_permission("users")),
     server: Any = Depends(get_server),
 ) -> None:
     row = server.user_manager.get_row(user_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    _assert_may_manage(actor, row.role)
     await server.user_manager.reset_password(row.username, body.new_password)
 
 
@@ -699,6 +720,7 @@ async def delete_user(
     row = server.user_manager.get_row(user_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    _assert_may_manage(actor, row.role)
     registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
     await server.user_manager.remove(row.username, agent_manager=registry)
 
@@ -707,11 +729,13 @@ async def delete_user(
 async def upload_user_avatar(
     user_id: int,
     file: UploadFile = File(...),  # noqa: B008
-    _: Any = Depends(require_permission("users")),
+    actor: Any = Depends(require_permission("users")),
     server: Any = Depends(get_server),
 ) -> dict[str, str | None]:
-    if server.user_manager.get_row(user_id) is None:
+    target = server.user_manager.get_row(user_id)
+    if target is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    _assert_may_manage(actor, target.role)
     from octop.infra.users.profile_avatar import write_profile_avatar
 
     write_profile_avatar(
@@ -739,11 +763,13 @@ async def get_user_avatar(
 @router.delete("/{user_id}/avatar", status_code=204)
 async def delete_user_avatar(
     user_id: int,
-    _: Any = Depends(require_permission("users")),
+    actor: Any = Depends(require_permission("users")),
     server: Any = Depends(get_server),
 ) -> None:
-    if server.user_manager.get_row(user_id) is None:
+    target = server.user_manager.get_row(user_id)
+    if target is None:
         raise OctopError(ErrorCode.NOT_FOUND, "user not found")
+    _assert_may_manage(actor, target.role)
     from octop.infra.users.profile_avatar import delete_profile_avatar
 
     delete_profile_avatar(server.services.avatars("user"), str(user_id))
