@@ -1190,7 +1190,7 @@
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{{used}}/{{quota}}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{{used}}/{{quota}}）。",
     "ENTERPRISE_SEATS_FULL": "企业许可证的席位已用完（{{used}}/{{seats}}）。请联系管理员停用不用的账号或增加席位。",
-    "ENTERPRISE_LICENSE_EXPIRED": "企业的 Octop Bot 许可证已过期，请联系管理员安装新的许可证。",
+    "ENTERPRISE_LICENSE_EXPIRED": "企业的 Octop Bot 许可证已过期或无法验证，请联系管理员安装新的许可证。",
     "ENTERPRISE_LICENSE_INVALID": "这个许可证不能用：{{reason}}。",
     "BOT_COUNT_LIMIT": "这个账号最多有 {{limit}} 个 Bot，已经满了。删掉不用的 Bot 后再建。",
     "BOT_GROUP_COUNT_LIMIT": "这个账号最多有 {{limit}} 个群聊，已经满了。删掉不用的群聊后再建。",
@@ -10751,7 +10751,67 @@
         }
       },
       "viewPlans": "查看企业版套餐",
-      "footnote": "在 Octop Bot 官网选择套餐并预约开通。"
+      "footnote": "在 Octop Bot 官网选择套餐并预约开通。",
+      "tabs": {
+        "members": "成员与部门",
+        "models": "模型",
+        "license": "许可证"
+      },
+      "models": {
+        "title": "企业模型",
+        "description": "决定每位成员能用哪些模型。设为「默认」或「必选」的模型会成为他们新对话的默认模型；成员自己选过的模型优先。没有规则的模型全员可用。",
+        "loadFailed": "模型列表加载失败，请稍后再试。",
+        "none": "这个实例还没有可用的模型。",
+        "open": "全员可用",
+        "rules": "{{count}} 条规则",
+        "pushed": {
+          "default": "有人设为默认",
+          "required": "有人设为必选"
+        },
+        "edit": "谁能用",
+        "editTitle": "谁能用「{{name}}」",
+        "editHint": "按全企业、部门、分组、角色或个人设置。同一个人命中多条规则时，「禁用」优先，其余取最高一档：必选 > 默认 > 可用。"
+      },
+      "rules": {
+        "empty": "还没有规则：所有成员都能用。",
+        "subject": "对象",
+        "who": "选择对象",
+        "pick": "请选择",
+        "mode": "方式",
+        "subjects": {
+          "org": "全企业",
+          "department": "部门",
+          "group": "分组",
+          "role": "角色",
+          "user": "个人"
+        },
+        "modes": {
+          "available": "可用",
+          "default": "默认",
+          "required": "必选",
+          "denied": "禁用"
+        },
+        "roles": {
+          "user": "普通成员",
+          "org_admin": "企业管理员",
+          "org_owner": "企业所有者"
+        },
+        "children": "含子部门",
+        "remove": "删除这条规则",
+        "add": "添加规则",
+        "preview": "将影响 {{count}} 人（共 {{total}} 名在职成员）",
+        "counts": {
+          "available": "可用 {{count}}",
+          "default": "默认 {{count}}",
+          "required": "必选 {{count}}",
+          "open": "未设规则 {{count}}",
+          "hidden": "看不到 {{count}}"
+        },
+        "save": "保存",
+        "cancel": "取消",
+        "saved": "已保存",
+        "saveFailed": "保存失败"
+      }
     }
   },
   "botFriends": {

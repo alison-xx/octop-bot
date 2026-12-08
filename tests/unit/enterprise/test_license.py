@@ -247,6 +247,12 @@ def test_stored_license_that_no_longer_verifies_counts_as_none(services: Any) ->
     services.settings_repo.set("enterprise.license", "OCTOPLIC1.e30.AAAA")
     status = license_status(services)
     assert (status.state, status.seat_limit) == ("invalid", UNLICENSED_SEATS)
+    # Fails narrow: members are shut out like after expiry; managers still get in.
+    assert status.members_blocked
+    with pytest.raises(OctopError) as refused:
+        ensure_member_access(services, _member())
+    assert refused.value.code is ErrorCode.ENTERPRISE_LICENSE_EXPIRED
+    ensure_member_access(services, _member(permissions=["org.overview"]))
 
 
 @pytest.mark.parametrize(

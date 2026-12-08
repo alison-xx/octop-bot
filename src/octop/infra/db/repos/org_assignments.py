@@ -120,6 +120,39 @@ class OrgAssignmentRepo:
                     ),
                 )
 
+    def replace_resource(
+        self,
+        resource_type: str,
+        resource_key: str,
+        rows: Iterable[tuple[str, str, str, bool]],
+        *,
+        created_by: int | None = None,
+    ) -> None:
+        """Make *rows* (``subject_type, subject_id, mode, include_children``) all of one
+        resource's rows."""
+        now = now_ts()
+        with self._db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM org_assignments WHERE resource_type = ? AND resource_key = ?",
+                (resource_type, resource_key),
+            )
+            for subject_type, subject_id, mode, include_children in rows:
+                conn.execute(
+                    "INSERT INTO org_assignments(resource_type, resource_key, subject_type,"
+                    " subject_id, mode, include_children, created_by, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        resource_type,
+                        resource_key,
+                        subject_type,
+                        subject_id,
+                        mode,
+                        int(include_children),
+                        created_by,
+                        now,
+                    ),
+                )
+
     def delete_resource(self, resource_type: str, resource_key: str) -> None:
         with self._db.transaction() as conn:
             conn.execute(

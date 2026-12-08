@@ -64,8 +64,10 @@ class LicenseStatus:
 
     @property
     def members_blocked(self) -> bool:
-        """Past the grace period: only company managers may sign in."""
-        return self.state == "expired"
+        """Past the grace period, or the stored license no longer verifies: only company
+        managers may sign in (to install a good license). Failing narrow keeps a damaged
+        license from lifting the expiry block."""
+        return self.state in ("expired", "invalid")
 
 
 def _now(now: int | None) -> int:
@@ -146,7 +148,9 @@ def ensure_seat_available(services: SharedServices, *, now: int | None = None) -
     if status.seats_used == 0:
         return  # The first account sets the server up; it can then install the license.
     if status.members_blocked:
-        raise OctopError(ErrorCode.ENTERPRISE_LICENSE_EXPIRED, "enterprise license has expired")
+        raise OctopError(
+            ErrorCode.ENTERPRISE_LICENSE_EXPIRED, "enterprise license expired or invalid"
+        )
     if status.seats_full:
         raise OctopError(
             ErrorCode.ENTERPRISE_SEATS_FULL,
@@ -173,7 +177,7 @@ def _members_blocked_cached(services: SharedServices) -> bool:
     if cached is not None and cached[0] > clock:
         return cached[1]
     found, invalid = _stored_license(services)
-    blocked = _state_of(found, invalid, _now(None))[0] == "expired"
+    blocked = _state_of(found, invalid, _now(None))[0] in ("expired", "invalid")
     with _access_lock:
         _access_cache = (clock + _ACCESS_CACHE_SECONDS, blocked)
     return blocked
@@ -189,4 +193,6 @@ def ensure_member_access(services: SharedServices, user: User) -> None:
     if not license_enforced() or is_license_manager(user):
         return
     if _members_blocked_cached(services):
-        raise OctopError(ErrorCode.ENTERPRISE_LICENSE_EXPIRED, "enterprise license has expired")
+        raise OctopError(
+            ErrorCode.ENTERPRISE_LICENSE_EXPIRED, "enterprise license expired or invalid"
+        )

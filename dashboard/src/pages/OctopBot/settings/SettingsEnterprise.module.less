@@ -74,3 +74,33 @@
 .licenseInstall {
   margin-top: 10px;
 }
+.rules {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  > :global(.octop-btn-dashed) {
+    align-self: flex-start;
+  }
+}
+.rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.rulesEmpty {
+  margin: 0;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+}
+.preview {
+  margin: 8px 0 0;
+  font-size: 13px;
+  small {
+    display: block;
+    margin-top: 2px;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+  }
+}

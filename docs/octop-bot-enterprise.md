@@ -516,6 +516,15 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - 部门（迁移 037）：`org_departments` 存部门树，`path` 是从根到本部门的 id 链；`users` 加 `department_id`、`employment_status`。部门下发默认含子部门，Python 和 SQL 两条判断路径一致。
 - 账号管理边界：持有 `users` 权限不等于能管所有人。只有 admin 能改 admin 账号；只有 admin 或企业所有者能改企业所有者、或把别人设为企业所有者；按模板改角色时，模板里的权限编辑者自己也得有。
 
+### 13.2 E1b 下发规则与企业模型（实现说明）
+
+- 下发规则按资源整体编辑：`PUT /api/enterprise/assignments` 一次替换某个资源的全部规则，空列表表示重新对全员开放。改哪类资源要对应的 `org.*` 权限：模型 `org.models`，专家和共享 Bot `org.bots`，知识库 `org.knowledge`，技能包和插件 `org.skills`，连接器 `org.connectors`，存储 `org.computers`。
+- 规则里点名的部门、分组、角色（模板 id 或内置 `user`）和成员必须存在，同一对象不能写两条，每个资源最多 200 条。
+- `POST /api/enterprise/assignments/preview` 不保存，按在职、非运营者 admin 的成员数出「将影响 N 人」，并分成必选、默认、可用、未设规则、看不到五类。
+- 企业默认模型：成员命中某个模型的 `required` 或 `default` 规则时，这个模型排在「成员自己选的模型」之后、全局兜底之前；同时命中多个时必选优先，再按规则先建的优先。成员不能用或模型当前不可用时跳过。
+- `GET /api/providers/resolved` 在企业实例上给每个模型加 `enterprise_mode`（`default`、`required` 或 `null`），客户端的模型选择器用它标「企业默认」。
+- 设置 → 企业里按权限分「成员与部门」「模型」两个标签；模型页每个模型一行，「谁能用」打开规则编辑器。编辑器是通用组件，E1c 的专家、知识库沿用。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

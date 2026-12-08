@@ -4233,6 +4233,15 @@ class AgentManager:
         user = self._repos.user_repo.get(user_id)
         return user is not None and user.role == "admin"
 
+    def enterprise_default_model_ref(self, user_id: int) -> str | None:
+        """On an enterprise instance, the model the company sets up for this member."""
+        from octop.infra.desktop import bot_enterprise_enabled
+        from octop.infra.enterprise.distribution import default_model
+
+        if not bot_enterprise_enabled():
+            return None
+        return default_model(self._repos, user_id)
+
     def model_ref_allowed_for_user(self, user_id: int, model_ref: str | None) -> bool:
         from octop.infra.users.groups import model_ref_allowed
 

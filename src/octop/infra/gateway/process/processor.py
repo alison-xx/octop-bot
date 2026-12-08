@@ -1031,6 +1031,17 @@ class GlobalProcessor:
             ):
                 model_ref = preferred
                 automatic = True
+        company_default = getattr(self._agent_manager, "enterprise_default_model_ref", None)
+        if not model_ref and callable(company_default):
+            candidate = company_default(user_id)
+            if (
+                isinstance(candidate, str)
+                and candidate
+                and self._agent_manager.is_auto_route_model_available(candidate)
+                and self._agent_manager.model_ref_allowed_for_user(user_id, candidate)
+            ):
+                model_ref = candidate
+                automatic = True
         if not model_ref:
             fallback = self._agent_manager.resolve_fallback_model_ref()
             candidate = fallback.strip() if isinstance(fallback, str) and fallback.strip() else None

@@ -1,24 +1,68 @@
+import { useState } from "react";
+import TabBar from "../../../components/TabLabel/TabBar";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { userCan } from "../../../utils/permissions";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
+import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
 
+type Tab = "members" | "models" | "license";
+
+const TABS = [
+  {
+    key: "members",
+    labelKey: "botSettings.enterprise.tabs.members",
+    permission: "org.members",
+  },
+  {
+    key: "models",
+    labelKey: "botSettings.enterprise.tabs.models",
+    permission: "org.models",
+  },
+  {
+    // Private deployments only: the seat license installed on this instance.
+    key: "license",
+    labelKey: "botSettings.enterprise.tabs.license",
+    permission: "org.overview",
+  },
+] as const;
+
 /**
- * The enterprise section: the company's directory on its own instance, else the plan offer.
- * A private deployment also shows its seat license.
+ * The enterprise section: on the company's own instance its management pages, one tab per
+ * permission the member holds; elsewhere the plan offer.
  */
 export default function SettingsEnterprise({
   mode,
   license = false,
 }: {
   mode: "manage" | "offer";
-  /** A private deployment: show its seat license. */
+  /** A private deployment: offer the seat license tab. */
   license?: boolean;
 }) {
+  const user = useCurrentUser();
+  const tabs = TABS.filter(
+    (tab) =>
+      (tab.key !== "license" || license) &&
+      (!user || userCan(user, tab.permission)),
+  );
+  const [picked, setPicked] = useState<Tab>("members");
   if (mode === "offer") return <SettingsEnterpriseOffer />;
+  const active = tabs.some((tab) => tab.key === picked)
+    ? picked
+    : tabs[0]?.key ?? "members";
   return (
     <>
-      {license && <SettingsEnterpriseLicense />}
-      <SettingsEnterpriseMembers />
+      {tabs.length > 1 && (
+        <TabBar tabs={tabs} activeKey={active} onChange={setPicked} plain />
+      )}
+      {active === "models" ? (
+        <SettingsEnterpriseModels />
+      ) : active === "license" ? (
+        <SettingsEnterpriseLicense />
+      ) : (
+        <SettingsEnterpriseMembers />
+      )}
     </>
   );
 }
