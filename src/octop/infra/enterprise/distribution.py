@@ -24,6 +24,7 @@ from octop.infra.enterprise.assignments import (
     SUBJECT_TYPES,
     effective_mode,
     viewer_for,
+    viewers_for,
     visible,
 )
 from octop.infra.errors import ErrorCode, OctopError
@@ -126,10 +127,14 @@ def preview(repos: Any, rules: Sequence[Rule]) -> dict[str, int]:
     the resource stays open to everyone). Owners and the operator's admins are not counted.
     """
     counts: Counter[str] = Counter()
-    for row in repos.user_repo.list(include_disabled=False):
-        if row.role == "admin" or row.employment_status != "active":
-            continue
-        viewer = viewer_for(repos, row.id)
+    members = [
+        row
+        for row in repos.user_repo.list(include_disabled=False)
+        if row.role != "admin" and row.employment_status == "active"
+    ]
+    viewers = viewers_for(repos, members)
+    for row in members:
+        viewer = viewers[row.id]
         mode = effective_mode(rules, viewer)
         if not visible(rules, viewer):
             counts["hidden"] += 1

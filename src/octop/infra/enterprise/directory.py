@@ -112,6 +112,8 @@ def department_rows(
             seen.add(current)
             out.append(ids[current])
             current = _text(by_external[current].get("parentId"))
+        if current is not None and current in seen:
+            return [ids[ext]]  # its parents loop back: a root, as the docstring says
         return list(reversed(out))
 
     rows: list[OrgDepartmentRow] = []
@@ -156,10 +158,13 @@ async def apply_directory(services: SharedServices, users: Any, directory: Direc
     }
     services.settings_repo.set(ORGANIZATION_NAME_KEY, directory.organization_name or "")
     rows = department_rows(directory.departments, known)
-    removed = await asyncio.to_thread(services.org_department_repo.replace_all, rows)
-    for department_id in removed:
-        services.org_assignment_repo.delete_subject("department", department_id)
-    by_external = {row.external_id: row.department_id for row in rows}
+    # Rules naming a removed department stay: they match nobody now, so whatever they
+    # narrowed stays narrowed instead of opening to everyone.
+    await asyncio.to_thread(services.org_department_repo.replace_all, rows)
+    by_external = {
+        row.external_id: row.department_id
+        for row in await asyncio.to_thread(services.org_department_repo.list_all)
+    }
     provider_id = await asyncio.to_thread(_lynxce_provider_id, services)
     templates = UserRoleRepo(services.db)
     for row in await asyncio.to_thread(services.user_repo.list, include_disabled=True):
