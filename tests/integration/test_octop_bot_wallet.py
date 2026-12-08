@@ -196,10 +196,11 @@ async def test_model_wallet_checks_grant_scope_and_account_switches(
     minted: list[str] = []
     entered, release = asyncio.Event(), asyncio.Event()
     hold = deny = False
+    balance: dict[str, float] = {"credits": 0}
 
     async def account(req: web.Request) -> web.Response:
         reads.append(req.headers["Authorization"])
-        return web.json_response({"object": "account", "balance": {"credits": 0}})
+        return web.json_response({"object": "account", "balance": balance})
 
     async def checkout(req: web.Request) -> web.Response:
         assert not await req.read()
@@ -230,6 +231,12 @@ async def test_model_wallet_checks_grant_scope_and_account_switches(
             and wallet.json()["connection_id"] == legacy
             and wallet.json()["account_id"] is None
         )
+        # Octop-only membership credits count too: available_credits wins when the server sends it.
+        balance["available_credits"] = 7800
+        member = await client.get(API, params={"source": "model"}, headers=alice)
+        assert member.json()["credits"] == 7800
+        del balance["available_credits"]
+        reads.pop()
         body = {"source": "model", "expected_connection_id": legacy}
         old = await client.post(API + "/recharge", headers=alice, json=body)
         assert (
