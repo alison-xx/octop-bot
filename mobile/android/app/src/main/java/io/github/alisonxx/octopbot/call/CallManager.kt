@@ -148,10 +148,14 @@ object CallManager {
         scope.launch { CallVoiceCatalog.load(server, refresh = true) }
         runCatching {
             ContextCompat.startForegroundService(context, Intent(context, CallService::class.java).setAction(CallService.ACTION_START))
-        }.onFailure {
-            pending = null
-            _state.update { state -> state.copy(phase = CallPhase.Ended, error = CallError(MIC_FAILED, null), endReason = "error") }
-        }
+        }.onFailure { startFailed() }
+    }
+
+    /** The microphone service could not start (or enter the foreground): the call ends before it began. */
+    internal fun startFailed() {
+        pending = null
+        if (!_state.value.active || session != null) return
+        _state.update { state -> state.copy(phase = CallPhase.Ended, error = CallError(MIC_FAILED, null), endReason = "error") }
     }
 
     /** From [CallService], once it is in the foreground. */
@@ -264,6 +268,8 @@ object CallManager {
         private var droppedAt: Long? = null
         private var attempt = 0
         private var pingSentAt: Long? = null
+        /** Ticks (one ping each) since [pingSentAt] went unanswered. */
+        private var missedTicks = 0
         private var slowRtt = false
         private var reconnectJob: Job? = null
         private var ticker: Job? = null
@@ -315,6 +321,28 @@ object CallManager {
             )
         }
 
+        /** Best effort, a few seconds at most: resume the dropped call only to hang it up. */
+        private fun sendHangupOnResume() {
+            val call = callId ?: return
+            val token = resume ?: return
+            val url = request.server.callSocketUrl(request.botId, request.threadId, null, call, token)
+            val hangup = Http.client.newWebSocket(Http.request(url).build(), object : WebSocketListener() {})
+            // Queued until the socket opens; the server answers `ended` and closes.
+            hangup.send(CallProtocol.hangup)
+            scope.launch {
+                delay(DROPPED_HANGUP_WAIT_MS)
+                hangup.close(1000, null)
+            }
+        }
+
+        /** A half-open connection: drop it without a close frame (the server keeps the call) and resume. */
+        private fun dropSilentSocket() {
+            val dead = socket
+            closedSocket = generation
+            dead?.cancel()
+            closed(1006)
+        }
+
         private fun sendAudio(frame: ByteArray) {
             if (ready && !finished) socket?.send(frame.toByteString())
         }
@@ -338,6 +366,9 @@ object CallManager {
                             post(Event.HangupTimeout)
                         }
                     } else {
+                        // Reconnecting: the old socket is gone, so tell the server on a short resumed one, or it
+                        // keeps the call (and bills) through its 30 s resume window.
+                        if (droppedAt != null) sendHangupOnResume()
                         finish("hangup", null, null)
                     }
                 }
@@ -381,6 +412,9 @@ object CallManager {
                     ready = true
                     droppedAt = null
                     attempt = 0
+                    // Pings on the old socket will never be answered.
+                    pingSentAt = null
+                    missedTicks = 0
                     reconnectJob?.cancel()
                     val now = SystemClock.elapsedRealtime()
                     val wall = System.currentTimeMillis()
@@ -441,6 +475,7 @@ object CallManager {
                 }
                 is CallFrame.Pong -> {
                     pingSentAt = null
+                    missedTicks = 0
                     val rtt = (SystemClock.elapsedRealtime() - frame.sentAt).coerceAtLeast(0)
                     slowRtt = rtt > CallProtocol.SLOW_RTT_MS
                     _state.update { it.copy(weakNetwork = slowRtt, rttMs = rtt, network = CallProtocol.network(rtt, pongOverdue = false)) }
@@ -490,6 +525,10 @@ object CallManager {
             val now = SystemClock.elapsedRealtime()
             val waiting = pingSentAt
             val lost = waiting != null && now - waiting > CallProtocol.PONG_TIMEOUT_MS
+            if (waiting != null && ++missedTicks >= CallProtocol.PINGS_BEFORE_RESUME) {
+                dropSilentSocket()
+                return
+            }
             _state.update { it.copy(weakNetwork = slowRtt || lost, network = CallProtocol.network(it.rttMs, lost)) }
             // One ping at a time, so a missing pong is measured from the first one unanswered.
             if (waiting == null) pingSentAt = now
@@ -505,10 +544,12 @@ object CallManager {
             taskFold?.cancel()
             socket?.close(1000, null)
             socket = null
-            audio.stop()
             cues.stopDialing()
             val failed = _state.value.error != null || (reason == "error" && !hangingUp)
-            cues.play(if (failed) Cue.Failed else Cue.Ended, botSpeaking = false)
+            val last = if (failed) Cue.Failed else Cue.Ended
+            cues.play(last, botSpeaking = false)
+            // The tone plays on the call's route; the phone gets its audio mode back once it has sounded.
+            audio.stop(restoreAfterMs = last.millis + 150)
             cues.release(afterMs = 1_000)
             _state.update {
                 it.copy(
@@ -533,6 +574,8 @@ object CallManager {
     const val MIC_FAILED = "MIC_FAILED"
     const val AUTH_FAILED = "AUTH_FAILED"
     private const val HANGUP_WAIT_MS = 2_500L
+    /** How long the hang-up sent on a resumed socket (while reconnecting) may take. */
+    private const val DROPPED_HANGUP_WAIT_MS = 3_000L
     private const val VOICE_CHANGE_QUIET_MS = 5_000L
     /** A finished task stays on screen this long. */
     const val TASK_FOLD_MS = 6_000L

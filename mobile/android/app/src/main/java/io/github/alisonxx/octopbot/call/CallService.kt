@@ -55,8 +55,13 @@ class CallService : Service() {
                     ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(CallManager.state.value), type)
                 }
                 if (started.isFailure) {
-                    // Not allowed (no microphone permission, or the app was not visible): end the call cleanly.
-                    CallManager.hangup()
+                    // Not allowed (no microphone permission, or the app was not visible). A service started with
+                    // startForegroundService that stops without entering the foreground crashes the app, so enter
+                    // it briefly with a type that needs no permission, then leave and end the call.
+                    val fallback = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else 0
+                    runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(CallManager.state.value), fallback) }
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    CallManager.startFailed()
                     stopSelf()
                     return START_NOT_STICKY
                 }

@@ -17,7 +17,6 @@ struct ChatScreen: View {
     @State private var cloudFloat: CloudFloat?
     /// Server Bots only: whether this Bot can take a voice call (nil until known, or on servers without calls).
     @State private var callSettings: CallSettings?
-    @State private var call: CallSession?
     @State private var callUnavailable: String?
     @State private var callSheet: CallSheet?
     @State private var callSettingsOpen = false
@@ -54,20 +53,7 @@ struct ChatScreen: View {
         .sheet(isPresented: $showHistory) { HistorySheet(chat: chat) }
         .sheet(isPresented: $editing) { BotEditor(bot: chat.bot) }
         .fullScreenCover(isPresented: $showVoice) { VoiceModeView(chat: chat) }
-        // Credits changed during the call: the next tap decides from fresh settings.
-        .fullScreenCover(item: $call, onDismiss: refreshCallSettings) { call in
-            CallView(call: call, onClose: { thread in
-                // A DEBUG call to another test server's Bot leaves no thread here.
-                guard let thread, model.server?.callAgent(chat.bot.id) == chat.bot.id else { return }
-                Task { await chat.openThread(thread) }
-            }, onOpenSettings: {
-                Task {
-                    // After the call screen has gone.
-                    try? await Task.sleep(for: .milliseconds(450))
-                    callSettingsOpen = true
-                }
-            })
-        }
+        // The call screen itself is shown app-wide (RootView), so rebuilding this chat never ends a call.
         .sheet(item: $callSheet, onDismiss: {
             if settingsAfterSheet {
                 settingsAfterSheet = false
@@ -103,7 +89,8 @@ struct ChatScreen: View {
         } message: {
             Text(verbatim: callUnavailable ?? "")
         }
-        .task(id: chat.bot.id) {
+        // Again after a call or its settings closed (credits, key).
+        .task(id: "\(chat.bot.id)#\(model.callSettingsRevision)") {
             guard !chat.bot.isLocal, let server = model.server else { return }
             callSettings = try? await server.callSettings(agent: chat.bot.id)
         }
@@ -192,7 +179,7 @@ struct ChatScreen: View {
 
     /// Dial at once unless something must come first: the microphone, credits, a 千问 key.
     private func startCall() {
-        guard let server = model.server, call == nil else { return }
+        guard let server = model.server, model.call == nil else { return }
         Haptics.tap()
         func decide(_ settings: CallSettings?) -> CallPreflight {
             CallPreflight.decide(
@@ -204,7 +191,7 @@ struct ChatScreen: View {
         // (the server still checks the key). Otherwise read the balance afresh, briefly, so a user who just
         // spent their credits gets the top-up sheet instead of a dial tone and a refusal.
         if let cached = callSettings, cached.mode == "own_key", decide(cached) == .dial, chat.bot.canSend {
-            call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: cached)
+            model.call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: cached)
             return
         }
         let agent = chat.bot.id
@@ -228,7 +215,9 @@ struct ChatScreen: View {
                     callUnavailable = L("call.code.AGENT_NOT_RUNNING")
                     return
                 }
-                call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: settings)
+                // Not if another call started meanwhile (a double tap while the settings loaded).
+                guard model.call == nil else { return }
+                model.call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: settings)
             case .explainMicrophone:
                 callSheet = .explainMicrophone
             case .microphoneDenied:
