@@ -980,6 +980,7 @@
   },
   "apiErrors": {
     "BOT_CLOUD_ACCOUNT_REQUIRED": "Sign in to Lynxce Cloud. If you switched accounts, reopen this action.",
+    "ENTERPRISE_NOT_MEMBER": "This Octop Bot belongs to one company. Sign in with a Lynxce account that is an active member of it.",
     "BOT_COMPUTER_OPERATION_TIMEOUT": "The cloud computer did not respond in time. The action may still be running. Check the computer before trying again.",
     "BOT_CLOUD_REVERIFY_REQUIRED": "Verify your Lynxce account again to enable the cloud computer.",
     "BOT_COMPUTER_TRANSFERS_BUSY": "Two file transfers are already in progress. Try again when one finishes.",
@@ -10684,8 +10685,25 @@
       "done": "I've saved it"
     },
     "enterprise": {
+      "members": {
+        "description": "Departments and members come from the Lynxce enterprise space and are read-only here. After adding people, moving departments or changing roles in Lynxce, select Sync from Lynxce, or wait for the member's next sign-in.",
+        "sync": "Sync from Lynxce",
+        "synced": "Synced",
+        "syncFailed": "Sync failed",
+        "loadFailed": "Couldn't load the company directory. Try again later.",
+        "departments": "Departments",
+        "members": "Members",
+        "noDepartments": "No departments yet",
+        "noMembers": "No member has signed in yet",
+        "noDepartment": "No department",
+        "memberCount": "{{count}} people",
+        "status": {
+          "active": "Active",
+          "suspended": "Suspended",
+          "left": "Left"
+        }
+      },
       "manageTitle": "Organization",
-      "manageDescription": "Set up members, models, Bots, knowledge and policies for the whole company here, so employees can start right away in the client. These tools are on their way.",
       "menu": "Get Enterprise",
       "description": "Your company sets up models, expert Bots and knowledge bases once; everyone opens Octop Bot and starts working.",
       "inactive": "{{organization}}'s enterprise plan is not active",
