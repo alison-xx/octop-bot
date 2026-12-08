@@ -79,3 +79,20 @@ async def test_filter_page_and_export(company):
     sec = await c.get("/api/enterprise/audit", headers=ops, params={"category": "security"})
     exports = [i for i in sec.json()["items"] if i["action"] == "audit.export"]
     assert len(exports) == 2 and exports[0]["actor"] == "ops"
+
+
+async def test_action_recording_switch(company):
+    c, srv, ops, sales = company
+    r = await c.get("/api/enterprise/settings", headers=ops)
+    assert r.status_code == 200 and r.json() == {"action_recording": False}
+    assert (await c.get("/api/enterprise/settings", headers=sales)).status_code == 403
+    r = await c.patch("/api/enterprise/settings", headers=sales, json={"action_recording": True})
+    assert r.status_code == 403
+
+    r = await c.patch("/api/enterprise/settings", headers=ops, json={"action_recording": True})
+    assert r.status_code == 200 and r.json() == {"action_recording": True}
+    from octop.infra.enterprise.action_recording import action_recording_enabled
+
+    assert action_recording_enabled(srv.services.repos)
+    sec = await c.get("/api/enterprise/audit", headers=ops, params={"category": "security"})
+    assert [i["action"] for i in sec.json()["items"]] == ["enterprise.settings.update"]
