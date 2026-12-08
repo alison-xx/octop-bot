@@ -11,7 +11,7 @@ import { apiErrorMessage } from "../../../utils/apiError";
 import { userCan } from "../../../utils/permissions";
 import settings from "../BotClientSettings.module.less";
 
-const SWITCHES = ["action_recording"] as const;
+const SWITCHES = ["action_recording", "watermark"] as const;
 
 /** The company's data switches; only members with org.policies may change them. */
 export default function SettingsEnterpriseDataSwitches() {
