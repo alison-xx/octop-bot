@@ -26,6 +26,8 @@ STORAGE_FEATURE_KEY = "feature"  # legacy feature-wide key; prefer backend name
 RESOURCE_PLUGIN = "plugin"
 RESOURCE_BRIDGE = "bridge"
 RESOURCE_EXPERT = "expert"
+RESOURCE_EXPERT_TEMPLATE = "expert_template"
+"""A published expert (company Bot template), keyed by ``published_expert_id``."""
 
 RESOURCE_TYPES = frozenset(
     {
@@ -37,6 +39,7 @@ RESOURCE_TYPES = frozenset(
         RESOURCE_PLUGIN,
         RESOURCE_BRIDGE,
         RESOURCE_EXPERT,
+        RESOURCE_EXPERT_TEMPLATE,
     }
 )
 

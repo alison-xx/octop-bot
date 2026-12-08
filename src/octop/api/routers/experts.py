@@ -81,6 +81,7 @@ from octop.infra.agents.experts.snapshot_store import (
     read_published_avatar,
     read_snapshot_manifest,
 )
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.history.trajectory.settings import apply_enable_trajectory
 from octop.infra.market import (
@@ -591,14 +592,17 @@ def _require_published_expert(server: Any, expert_id: str) -> Any:
 
 @router.get("/experts/published", summary="List published expert templates")
 async def list_published_experts(
-    _: Any = Depends(current_user),
+    user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    """List expert snapshots published by users and available for private installation."""
-    return [
-        _published_summary_dict(row, server)
-        for row in server.services.published_expert_repo.list_all()
-    ]
+    """List expert snapshots published by users and available for private installation.
+
+    On an enterprise instance a template's distribution rules decide who sees it.
+    """
+    rows = expert_library.visible_templates(
+        server.services.repos, server.services.published_expert_repo.list_all(), user
+    )
+    return [_published_summary_dict(row, server) for row in rows]
 
 
 @router.get(
@@ -633,11 +637,12 @@ async def get_published_expert_avatar(
 @router.get("/experts/published/{expert_id}", summary="Get published expert template detail")
 async def get_published_expert(
     expert_id: str,
-    _: Any = Depends(current_user),
+    user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Return published-expert metadata and a previewable snapshot file inventory."""
     row = _require_published_expert(server, expert_id)
+    expert_library.assert_template_visible(server.services.repos, row, user)
     staging = Path(tempfile.mkdtemp(prefix="octop-published-"))
     snapshot_dir = staging / "snapshot"
     try:

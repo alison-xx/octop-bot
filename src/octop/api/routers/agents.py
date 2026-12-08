@@ -41,6 +41,7 @@ from octop.infra.agents.settings.runtime_limits import (
     agent_runtime_values,
 )
 from octop.infra.cron.script_policy import can_agent_run_cron_script
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
 from octop.infra.users.permissions import user_has_permission
@@ -246,7 +247,11 @@ def _row_dict(
         "kind": getattr(row, "kind", None) or "expert",
         **agent_runtime_values(cfg),
         "compaction": compaction_for_api(cfg),
+        "managed_by": None,
+        "locked_fields": [],
     }
+    if server is not None and getattr(server, "services", None) is not None:
+        payload.update(expert_library.managed_fields(server.services, row.agent_id))
     if payload["kind"] == "team":
         registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
         teams = getattr(registry, "teams", None)
@@ -482,6 +487,11 @@ async def patch_agent(
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     _assert_agent_owner(row, user)
+    sent = body.model_fields_set
+    if sent & {"system_prompt", "persona_mbti"}:
+        expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_PERSONA)
+    if "skill_package_ids" in sent:
+        expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     if body.config is not None and isinstance(body.config, dict):
         assert_user_backend_root_dirs(
             user,
@@ -558,6 +568,7 @@ async def delete_agent(
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     _assert_agent_owner(row, user)
+    expert_library.before_delete(server.services, user, agent_id)
     await server.app_runtime.agent_registry.delete(agent_id)
 
 

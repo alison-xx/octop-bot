@@ -2,11 +2,12 @@ import { useState } from "react";
 import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCan } from "../../../utils/permissions";
+import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
 
-type Tab = "members" | "models";
+type Tab = "members" | "models" | "bots";
 
 const TABS = [
   {
@@ -18,6 +19,11 @@ const TABS = [
     key: "models",
     labelKey: "botSettings.enterprise.tabs.models",
     permission: "org.models",
+  },
+  {
+    key: "bots",
+    labelKey: "botSettings.enterprise.tabs.bots",
+    permission: "org.bots",
   },
 ] as const;
 
@@ -44,6 +50,8 @@ export default function SettingsEnterprise({
       )}
       {active === "models" ? (
         <SettingsEnterpriseModels />
+      ) : active === "bots" ? (
+        <SettingsEnterpriseBots />
       ) : (
         <SettingsEnterpriseMembers />
       )}

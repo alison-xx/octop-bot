@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +13,8 @@ from octop.api.routers.workspace import (
     _workspace_io_path,
 )
 from octop.infra.errors import OctopError
+
+_SERVER = SimpleNamespace(services=None)
 
 
 def test_from_workspace_false_slash_is_host_absolute() -> None:
@@ -53,15 +56,15 @@ def test_default_from_workspace_is_false() -> None:
 
 
 def test_mutable_host_path_stays_inside_workspace() -> None:
-    assert _assert_workspace_mutable("/etc/passwd") == "etc/passwd"
+    assert _assert_workspace_mutable("/etc/passwd", _SERVER, "a1") == "etc/passwd"
 
 
 def test_mutable_path_rejects_parent_and_file_url() -> None:
     with pytest.raises(OctopError) as parent:
-        _assert_workspace_mutable("../octop.db")
+        _assert_workspace_mutable("../octop.db", _SERVER, "a1")
     assert parent.value.code.value == "FORBIDDEN"
     with pytest.raises(OctopError):
-        _assert_workspace_mutable("file:///etc/passwd")
+        _assert_workspace_mutable("file:///etc/passwd", _SERVER, "a1")
 
 
 def test_read_guard_rejects_parent_and_system_root(tmp_path: Path) -> None:

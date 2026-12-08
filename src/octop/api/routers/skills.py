@@ -50,6 +50,7 @@ from octop.infra.agents.manager import (
 from octop.infra.agents.manager import (
     skills_disabled_set as _disabled_set,
 )
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.skills.presentation import apply_skill_presentation
 from octop.infra.skills.skill_archive import build_skill_zip, build_skills_zip
@@ -331,6 +332,7 @@ async def replace_skill_package_mounts(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, list[str]]:
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
     assert server.app_runtime is not None
     package_ids = skill_package_ids_list({"skill_package_ids": body.package_ids})
@@ -402,6 +404,7 @@ async def copy_skill_package_to_workspace(
     user: Any = Depends(require_permission("skill_packages")),
     server: Any = Depends(get_server),
 ) -> dict[str, list[str]]:
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     store = _skill_package_store(server)
     package_row = store.repo.get(package_id)
     if package_row is None:
@@ -680,6 +683,7 @@ async def create_skill(
     user: Any = Depends(require_permission("skills")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
     try:
         name = validate_skill_slug(body.name)
@@ -733,6 +737,7 @@ async def update_skill(
     ``files`` payload replaces the whole skill directory, matching
     create-with-overwrite / re-import semantics.
     """
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
     try:
         slug = validate_skill_slug(name)
@@ -825,6 +830,7 @@ async def copy_skill_from_agent(
     user: Any = Depends(require_permission("skills")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     dest = await _ctx(agent_id, user=user, as_user=as_user, server=server)
     require_agent_owner_row(body.source_agent_id, user=user, as_user=as_user, server=server)
     assert server.app_runtime is not None
@@ -861,6 +867,7 @@ async def import_skill_from_url(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Import a skill bundle from a supported external URL into the agent workspace."""
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     from urllib.error import HTTPError, URLError
 
     from octop.infra.skills.install import (  # noqa: PLC0415
@@ -951,6 +958,7 @@ async def delete_skill(
     server: Any = Depends(get_server),
 ) -> None:
     """Soft-delete via marker — see module docstring for rationale."""
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
     try:
         slug = validate_skill_slug(name)
@@ -1014,6 +1022,7 @@ async def enable_skill(
     user: Any = Depends(require_permission("skills")),
     server: Any = Depends(get_server),
 ) -> None:
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
     disabled = _disabled_set(ctx.config)
     keys = await _skill_disable_keys(ctx, name)
@@ -1030,6 +1039,7 @@ async def disable_skill(
     user: Any = Depends(require_permission("skills")),
     server: Any = Depends(get_server),
 ) -> None:
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     ctx = await _ctx(agent_id, user=user, as_user=as_user, server=server)
     disabled = _disabled_set(ctx.config)
     disabled |= await _skill_disable_keys(ctx, name)
@@ -1161,6 +1171,7 @@ async def hub_install_skill(
 
     The package is downloaded and validated over HTTP.
     """
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_SKILLS)
     from fastapi import HTTPException  # noqa: PLC0415
 
     from octop.infra.skills.install import (  # noqa: PLC0415

@@ -30,6 +30,7 @@ from octop.api.common.agent import require_agent_owner_row
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.subagents.catalog import SubagentDefinition
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.locale import (
     Locale,
@@ -229,6 +230,7 @@ async def install_subagent(
         owner_only=True,
     )
     dest = f"agents/{slug}.md"
+    expert_library.assert_paths_unlocked(server.services, agent_id, [dest])
     await workspace.aupload_bytes(dest, content.encode("utf-8"))
 
     assert server.app_runtime is not None
