@@ -263,8 +263,12 @@ export default function BotClientSettings() {
   // A model chosen on the account (Lynxce or one of my keys) wins over this
   // computer's configured services until "use local models" clears it.
   const accountModel = ownModel || personalModel || null;
+  // Cloud lists no host services; the account's own choice is the model.
   const currentModel =
-    accountModel || (cloudEdition ? null : models?.[0]?.model ?? null);
+    accountModel ||
+    (cloudEdition
+      ? ownKeys?.selected_model ?? null
+      : models?.[0]?.model ?? null);
   const ready = cloudEdition || Boolean(accountModel || models?.length);
   const returnToChat = () =>
     navigate(back, {
