@@ -305,11 +305,11 @@ async def patch_user_role(
     if "description" in body.model_fields_set:
         description = _clean_description(body.description)
     avatar_icon: str | None | object = ...
-    if "avatar_icon" in body.model_fields_set:
-        from octop.infra.users.profile_avatar import clean_avatar_icon, delete_profile_avatar
+    avatar_icon_updated = "avatar_icon" in body.model_fields_set
+    if avatar_icon_updated:
+        from octop.infra.users.profile_avatar import clean_avatar_icon
 
         avatar_icon = clean_avatar_icon(body.avatar_icon)
-        delete_profile_avatar(server.services.avatars("role"), user_role_id)
     if current.is_admin:
         if name is None and description is ... and avatar_icon is ...:
             return _public(server, current)
@@ -324,6 +324,10 @@ async def patch_user_role(
             _name_taken(exc)
             raise
         assert updated is not None
+        if avatar_icon_updated:
+            from octop.infra.users.profile_avatar import delete_profile_avatar
+
+            delete_profile_avatar(server.services.avatars("role"), user_role_id)
         server.services.audit_repo.write(
             actor=actor.username,
             action="user_role.update",
@@ -359,11 +363,22 @@ async def patch_user_role(
         _name_taken(exc)
         raise
     assert updated is not None
+    if avatar_icon_updated:
+        from octop.infra.users.profile_avatar import delete_profile_avatar
+
+        delete_profile_avatar(server.services.avatars("role"), user_role_id)
     if permissions is not None:
         # Holders follow the template; their own additions and removals stay.
-        await server.user_manager.reapply_role_template(
+        changed = await server.user_manager.reapply_role_template(
             user_role_id, list(current.permissions), list(updated.permissions)
         )
+        if changed:
+            server.services.audit_repo.write(
+                actor=actor.username,
+                action="user_role.sync_users",
+                target=user_role_id,
+                payload=str(len(changed)),
+            )
     server.services.audit_repo.write(
         actor=actor.username,
         action="user_role.update",

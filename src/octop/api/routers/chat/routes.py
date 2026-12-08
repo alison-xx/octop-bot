@@ -111,6 +111,9 @@ async def iter_dashboard_hitl_resume_chunks(
     Follow-up interrupts during resume must land in the pending store so history
     reload / refresh can reinject the approval card (same as the initial turn).
     """
+    if pending is not None and hitl_coordinator.try_handoff(pending.pending_id, decisions):
+        yield {"type": "done", "cron_continuing": True}
+        return
     rejected = any(isinstance(d, dict) and d.get("type") == "reject" for d in decisions)
     if pending is not None and pending.resume_agent_id:
         from octop.i18n.domains.slash import tr as slash_tr  # noqa: PLC0415
@@ -314,7 +317,9 @@ async def polish_prompt(
 ) -> dict[str, str]:
     """Compat alias for ``POST /api/text/assist`` with ``kind=chat.prompt``."""
     assert_agent_access(server, agent_id, user)
-    async with assist_models(server_agent_registry(server), user.id, body.default_model) as (
+    async with assist_models(
+        server_agent_registry(server), user.id, body.default_model, check_grants=True
+    ) as (
         models,
         model,
     ):

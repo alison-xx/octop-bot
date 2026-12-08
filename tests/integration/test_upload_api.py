@@ -82,3 +82,17 @@ async def test_cloud_upload_and_reopen_zip_and_preview_while_bot_is_stopped(
             assert unquote(opened.headers["content-disposition"]).endswith(name)
             with zipfile.ZipFile(io.BytesIO(opened.content)) as saved:
                 assert saved.read("目录/原文.txt").decode() == "完整内容"
+
+
+async def test_upload_schedules_workspace_archive(env_with_agent: Any, monkeypatch: Any) -> None:
+    client, srv, auth, aid = env_with_agent
+    scheduled: list[str] = []
+    monkeypatch.setattr(
+        srv.app_runtime.agent_registry,
+        "schedule_workspace_archive",
+        lambda agent_id: scheduled.append(agent_id),
+    )
+    files = {"file": ("note.txt", b"hello", "text/plain")}
+    r = await client.post(f"/api/agents/{aid}/upload", files=files, headers=auth)
+    assert r.status_code == 200, r.text
+    assert scheduled == [aid]
