@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
+from octop.infra.agents.providers.store import provider_display_name_from_row
 from octop.infra.enterprise.assignments import (
     assignment_visibility_sql,
     viewer_for,
@@ -271,6 +272,7 @@ def _model_catalog(repos: Any) -> tuple[dict[str, str], set[str]]:
     usable: set[str] = set()
     for provider in repos.provider_repo.list_all():
         provider_on = bool(provider.enabled)
+        provider_label = provider_display_name_from_row(provider) or provider.name
         for model in provider.get_models():
             if not isinstance(model, dict):
                 continue
@@ -279,7 +281,7 @@ def _model_catalog(repos: Any) -> tuple[dict[str, str], set[str]]:
                 continue
             name = str(model.get("name") or model_id).strip() or model_id
             key = model_resource_key(provider.name, model_id)
-            labels[key] = f"{name} · {provider.name}"
+            labels[key] = f"{name} · {provider_label}"
             if provider_on and model.get("enabled") is not False:
                 usable.add(key)
     return labels, usable

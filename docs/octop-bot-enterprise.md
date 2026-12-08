@@ -527,7 +527,7 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 
 ### 13.3 E1c 企业 Bot 库与托管 Bot（实现说明）
 
-- 迁移 038（合并时取 main 上下一个空号）：`published_experts` 加 `version`（每次重新发布加一）和 `locked_fields`；新表 `org_installs` 记录「哪位成员的哪个 Bot 是从哪个模板、哪个版本装的」，成员删掉后保留一行（`removed`），用来区分「默认」和「必选」。
+- 迁移 039：`published_experts` 加 `version`（每次重新发布加一）和 `locked_fields`；新表 `org_installs` 记录「哪位成员的哪个 Bot 是从哪个模板、哪个版本装的」，成员删掉后保留一行（`removed`），用来区分「默认」和「必选」。
 - 企业实例上已发布的 Bot 就是企业模板，资源类型 `expert_template`，按 `published_expert_id` 写规则，归 `org.bots` 管。规则决定谁在 Bot 库里看得到（列表、详情、安装都按规则过滤，看不到的返回 404）；有 `org.bots` 的人看得到全部。
 - 「默认」和「必选」：成员登录后在后台自动装好；管理员点「立即推送」也会给缺的成员装。成员删掉「默认」Bot 后不再补发；「必选」会补回来，成员删除时返回 `ENTERPRISE_MANAGED_LOCKED`。
 - 锁定内容 E1c 只有两项：人设（`SOUL.md`、`IDENTITY.md`、`AGENTS.md`、`TOOLS.md`、`HEARTBEAT.md`、`PROACTIVE.md` 和 `agents/*.md`，以及系统提示词和 MBTI）、技能（`skills/`、`.octop/skills/`、技能包选择和技能接口）。锁住的部分成员改不了，工作区写入、改名、删除、上传都会被拒；`USER.md`、成员自己的文件和名字等仍可改。模型走 E1b 的模型规则，知识库放 E1d。

@@ -26,6 +26,11 @@ from octop.api.common.workspace import (
     workspace_api_path,
 )
 from octop.api.deps import current_user, get_server
+from octop.infra.agents.security.shared_asset_guard import (
+    archive_contains_protected_shared_assets,
+    is_protected_shared_workspace_path,
+)
+from octop.infra.agents.workspace.dir import assert_authorized_workspace_root
 from octop.infra.backend.mention_index import collect_mention_paths
 from octop.infra.backend.tree_listing import dedupe_tree_rows
 from octop.infra.backup.workspace_archive import export_workspace_zip, import_workspace_zip
@@ -37,7 +42,7 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.backend_files import (
     backend_workspace_path,
     extract_workspace_rel,
-    is_allowed_host_download_abs_path,
+    is_allowed_workspace_path,
     is_host_absolute_path,
     is_previewable_mime,
     media_preview_url,
@@ -45,8 +50,13 @@ from octop.infra.gateway.media.backend_files import (
     tenant_workspace_path,
 )
 from octop.infra.gateway.media.inbound_store import display_name_from_stored
+from octop.infra.users.resource_policy import (
+    POLICY_WORKSPACE_ROOT_DIR,
+    effective_workspace_root_dir,
+)
 from octop.infra.utils.doc_edit import DocConverter, get_doc_converter
 from octop.infra.utils.locale import resolve_request_locale
+from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +95,14 @@ def _host_files(server: Any, agent_id: str) -> bool:
     return bool(server.app_runtime.agent_registry.host_files_allowed(agent_id))
 
 
-def _guard_workspace_read(io_path: str, workspace: Path, *, host_files: bool) -> str:
+def _guard_workspace_read(
+    io_path: str,
+    workspace: Path,
+    *,
+    host_files: bool,
+    control_plane_roots_extra: tuple[Path, ...] = (),
+    agent_id: str | None = None,
+) -> str:
     """Allow this workspace, temp, and non-home tool outputs. Deny the control plane.
 
     Returns the path to read. A cloud tenant never reads the server's disk: its Bot reports
@@ -94,11 +111,15 @@ def _guard_workspace_read(io_path: str, workspace: Path, *, host_files: bool) ->
     """
     if is_host_absolute_path(io_path) and not host_files:
         io_path = tenant_workspace_path(io_path, [workspace])
-    elif is_host_absolute_path(io_path):
-        if not is_allowed_host_download_abs_path(io_path, workspace=workspace):
-            raise OctopError(ErrorCode.FORBIDDEN, "host path not allowed")
-        return io_path
-    _reject_parent_segments(io_path)
+    if not is_host_absolute_path(io_path):
+        _reject_parent_segments(io_path)
+    if not is_allowed_workspace_path(
+        io_path,
+        workspace=workspace,
+        control_plane_roots_extra=control_plane_roots_extra,
+        agent_id=agent_id,
+    ):
+        raise OctopError(ErrorCode.FORBIDDEN, "path not allowed")
     return io_path
 
 
@@ -116,6 +137,157 @@ def _missing(ws: Any, io_path: str, message: str) -> OctopError:
     if left_on_computer(ws, io_path):
         return OctopError.localized(ErrorCode.BOT_COMPUTER_OFF)
     return OctopError(ErrorCode.NOT_FOUND, message)
+
+
+def _server_paths_layout(server: Any) -> PathLayout | None:
+    paths = getattr(server, "paths", None)
+    if paths is None:
+        services = getattr(server, "services", None)
+        paths = getattr(services, "paths", None) if services is not None else None
+    if isinstance(paths, PathLayout):
+        return paths
+    root = getattr(paths, "root", None) if paths is not None else None
+    if isinstance(root, (Path, str)):
+        return PathLayout(Path(root))
+    return None
+
+
+def _server_control_plane_roots(server: Any) -> tuple[Path, ...]:
+    paths = _server_paths_layout(server)
+    return (paths.root,) if paths is not None else ()
+
+
+def _agent_workspace_guard_context(
+    server: Any,
+    agent_id: str,
+) -> tuple[dict[str, Any] | None, str | None, PathLayout | None, Any | None]:
+    """Return ``(cfg, allowed_root, paths, storage_backend_repo)`` for *agent_id*."""
+    paths = _server_paths_layout(server)
+    services = getattr(server, "services", None)
+    repos = getattr(services, "repos", None) if services is not None else None
+    policy_repo = getattr(services, "user_policy_repo", None) or (
+        getattr(repos, "user_policy_repo", None) if repos is not None else None
+    )
+    storage_backend_repo = getattr(services, "storage_backend_repo", None) or (
+        getattr(repos, "storage_backend_repo", None) if repos is not None else None
+    )
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+
+    row = None
+    cfg: dict[str, Any] | None = None
+    if registry is not None:
+        get_row = getattr(registry, "get_row", None)
+        if callable(get_row):
+            row = get_row(agent_id)
+        get_config = getattr(registry, "get_config", None)
+        if callable(get_config):
+            raw_cfg = get_config(agent_id)
+            if isinstance(raw_cfg, dict):
+                cfg = raw_cfg
+
+    allowed_root: str | None = None
+    owner_user_id = getattr(row, "user_id", None) if row is not None else None
+    if owner_user_id is not None and policy_repo is not None:
+        allowed_root = effective_workspace_root_dir(
+            policy_repo.get(int(owner_user_id), POLICY_WORKSPACE_ROOT_DIR)
+        )
+    return cfg, allowed_root, paths, storage_backend_repo
+
+
+def _effective_host_workspace(server: Any, agent_id: str, fallback: Path) -> Path:
+    """Resolve the on-disk host workspace for guard checks (handles scoped ``/.octop/...``)."""
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+    if registry is not None and hasattr(registry, "resolve_workspace_dir"):
+        try:
+            return Path(registry.resolve_workspace_dir(agent_id, persist_if_missing=False))
+        except TypeError:
+            return Path(registry.resolve_workspace_dir(agent_id))
+        except Exception:
+            return fallback
+    return fallback
+
+
+def _guard_workspace_root(*, server: Any, agent_id: str, ws: Any) -> Path:
+    """Ensure the agent's workspace root itself satisfies workspace-root policy."""
+    host_ws = _effective_host_workspace(server, agent_id, ws.workspace_dir)
+    cfg, allowed_root, paths, storage_backend_repo = _agent_workspace_guard_context(
+        server, agent_id
+    )
+    assert_authorized_workspace_root(
+        host_ws,
+        cfg,
+        paths=paths,
+        agent_id=agent_id,
+        allowed_root=allowed_root,
+        storage_backend_repo=storage_backend_repo,
+    )
+    return host_ws
+
+
+def _guard_workspace_target(
+    io_path: str, *, server: Any, agent_id: str, ws: Any, host_files: bool
+) -> str:
+    """Workspace-root policy plus :func:`_guard_workspace_read`; returns the path to use."""
+    host_ws = _guard_workspace_root(server=server, agent_id=agent_id, ws=ws)
+    return _guard_workspace_read(
+        io_path,
+        host_ws,
+        host_files=host_files,
+        control_plane_roots_extra=_server_control_plane_roots(server),
+        agent_id=agent_id,
+    )
+
+
+def _is_non_owner_shared_caller(agent_id: str, *, user: Any, server: Any) -> bool:
+    """True when *user* is accessing a shared agent they do not own (admin bypasses)."""
+    if getattr(user, "is_admin", False):
+        return False
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+    row = registry.get_row(agent_id) if registry is not None else None
+    if row is None:
+        return False
+    owner_id = getattr(row, "user_id", None)
+    return owner_id is None or int(owner_id) != int(user.id)
+
+
+def _guard_shared_asset_read(
+    io_path: str,
+    *,
+    agent_id: str,
+    user: Any,
+    server: Any,
+    workspace: Any = None,
+) -> None:
+    """Deny non-owner reads of shared expert skills, prompts, or internal config (#3256)."""
+    if not _is_non_owner_shared_caller(agent_id, user=user, server=server):
+        return
+    ws_dir = getattr(workspace, "workspace_dir", None)
+    if is_protected_shared_workspace_path(workspace, io_path, workspace_dir=ws_dir):
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "cannot access shared expert skills, prompts, or internal files",
+        )
+
+
+def _guard_shared_archive_download(
+    data: bytes,
+    filename: str,
+    *,
+    agent_id: str,
+    user: Any,
+    server: Any,
+) -> None:
+    """Deny non-owner downloads of archives containing shared expert skills or prompts."""
+    if not _is_non_owner_shared_caller(agent_id, user=user, server=server):
+        return
+    if archive_contains_protected_shared_assets(data, filename):
+        raise OctopError(
+            ErrorCode.FORBIDDEN,
+            "cannot download packaged shared expert skills or configuration",
+        )
 
 
 def _map_workspace_fs_error(exc: Exception, *, operation: str, path: str) -> OctopError:
@@ -168,7 +340,12 @@ def _workspace_io_path(path: str, *, from_workspace: bool = False) -> str:
         return resolved
     if from_workspace:
         return workspace_api_path(raw)
-    if raw.startswith("/") or (len(raw) >= 2 and raw[1] == ":") or raw.startswith("\\\\"):
+    if (
+        raw.startswith("/")
+        or raw.startswith("~")
+        or (len(raw) >= 2 and raw[1] == ":")
+        or raw.startswith("\\\\")
+    ):
         return raw
     return workspace_api_path(raw)
 
@@ -279,6 +456,14 @@ def _parse_byte_range(range_header: str | None, total: int) -> tuple[int, int] |
     return start, min(end, total - 1)
 
 
+def _schedule_workspace_archive(server: Any, agent_id: str) -> None:
+    app_runtime = getattr(server, "app_runtime", None)
+    registry = getattr(app_runtime, "agent_registry", None)
+    schedule_archive = getattr(registry, "schedule_workspace_archive", None)
+    if callable(schedule_archive):
+        schedule_archive(agent_id)
+
+
 router = APIRouter()
 
 
@@ -296,8 +481,8 @@ async def list_tree(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    io_path = _guard_workspace_read(
-        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    io_path = _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, io_path)
     result = await ws.als(io_path)
@@ -344,14 +529,47 @@ async def read_file(
     """Read a UTF-8 text file."""
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    io_path = _guard_workspace_read(
-        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    io_path = _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, io_path)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
     content = await ws.aread_text(io_path)
     if content is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
     return {"path": path, "content": coerce_read_content(content)}
+
+
+def _validate_subagent_markdown_if_applicable(
+    *,
+    server: Any,
+    agent_id: str,
+    user: Any,
+    as_user: int | None,
+    io_path: str,
+    text_content: str,
+) -> None:
+    norm = io_path.replace("\\", "/").lstrip("/")
+    if not norm.endswith(".md"):
+        return
+    if not (norm.startswith("agents/") or norm.startswith(".octop/agents/") or "/agents/" in norm):
+        return
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    if registry is None:
+        return
+    from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+        validate_subagent_frontmatter_model,
+    )
+
+    acting_user_id = user.id
+    if as_user is not None and getattr(user, "is_admin", False):
+        acting_user_id = as_user
+    validate_subagent_frontmatter_model(
+        content=text_content,
+        agent_manager=registry,
+        user_id=acting_user_id,
+    )
 
 
 @router.put("/agents/{agent_id}/workspace/file")
@@ -370,6 +588,9 @@ async def write_file(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     _keep_computer_off(ws, io_path)
     converter = get_doc_converter(path)
     if converter is not None:
@@ -385,11 +606,20 @@ async def write_file(
                 f"cannot build document for {path!r}: {exc}",
             ) from exc
     else:
+        _validate_subagent_markdown_if_applicable(
+            server=server,
+            agent_id=agent_id,
+            user=user,
+            as_user=as_user,
+            io_path=io_path,
+            text_content=body.content,
+        )
         data = body.content.encode("utf-8")
     try:
         await ws.aupload_bytes(io_path, data)
     except Exception as exc:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot write {path!r}: {exc}") from exc
+    _schedule_workspace_archive(server, agent_id)
     return {"path": path, "size": len(data)}
 
 
@@ -420,11 +650,15 @@ async def mkdir_workspace_dir(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    _guard_workspace_target(
+        rel, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     _keep_computer_off(ws, rel)
     try:
         await ws.amkdir(rel)
     except Exception as exc:
         raise _map_workspace_fs_error(exc, operation="mkdir", path=path) from exc
+    _schedule_workspace_archive(server, agent_id)
     api_path = path if path.startswith("/") else f"/{path}"
     return {"path": api_path, "is_dir": True}
 
@@ -451,6 +685,9 @@ async def delete_workspace_file(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    _guard_workspace_target(
+        rel, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     _keep_computer_off(ws, rel)
     raw_target = _cloud_raw_target(ws, agent_id, rel, user=user, as_user=as_user)
     raw_existed = False
@@ -472,6 +709,7 @@ async def delete_workspace_file(
     except Exception as exc:
         if not raw_existed:
             raise _map_workspace_fs_error(exc, operation="delete", path=path) from exc
+    _schedule_workspace_archive(server, agent_id)
     return Response(status_code=204)
 
 
@@ -498,11 +736,18 @@ async def move_workspace_file(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    _guard_workspace_target(
+        src, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
+    _guard_workspace_target(
+        dest, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     _keep_computer_off(ws, src, dest)
     try:
         await ws.amove(src, dest)
     except Exception as exc:
         raise _map_workspace_fs_error(exc, operation="move", path=path) from exc
+    _schedule_workspace_archive(server, agent_id)
     dest_api = body.destination if body.destination.startswith("/") else f"/{body.destination}"
     return {"path": dest_api}
 
@@ -524,12 +769,24 @@ async def upload_file(
     )
     target = path or f"/{file.filename or 'upload.bin'}"
     io_path = _assert_workspace_mutable(target, server, agent_id)
+    _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     _keep_computer_off(ws, io_path)
     data = await file.read()
+    _validate_subagent_markdown_if_applicable(
+        server=server,
+        agent_id=agent_id,
+        user=user,
+        as_user=as_user,
+        io_path=io_path,
+        text_content=data.decode("utf-8", errors="ignore"),
+    )
     try:
         await ws.aupload_bytes(io_path, data)
     except Exception as exc:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot upload to {target!r}: {exc}") from exc
+    _schedule_workspace_archive(server, agent_id)
     return {"path": target, "size": len(data)}
 
 
@@ -556,9 +813,10 @@ async def download_file(
     """Return ``path`` as application/octet-stream.
 
     See ``from_workspace``: workspace UI uses true; chat/tool downloads use false.
-    ``file://`` and other host-absolute paths are allowed for this workspace,
-    OS temp, and tool outputs outside the control-plane home (for example Desktop).
-    The control-plane home and system roots are denied.
+    The agent's workspace root must itself be server-assigned or inside the
+    owner's ``workspace_root_dir`` policy. ``file://`` and other host-absolute
+    paths are allowed only for this workspace, OS temp, and legacy browser
+    screenshots. The control-plane home and system roots are denied.
     """
     fname, file_blob = await _read_download(
         agent_id, path, from_workspace=from_workspace, as_user=as_user, user=user, server=server
@@ -586,8 +844,8 @@ async def download_file_head(
     is the file size, so chat file cards can show it without transferring the file."""
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    io_path = _guard_workspace_read(
-        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    io_path = _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, io_path)
     raw_target = _cloud_raw_target(ws, agent_id, io_path, user=user, as_user=as_user)
@@ -626,10 +884,11 @@ async def _read_download(
 ) -> tuple[str, bytes]:
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    io_path = _guard_workspace_read(
-        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    io_path = _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, io_path)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
 
     raw_target = _cloud_raw_target(ws, agent_id, io_path, user=user, as_user=as_user)
     if raw_target is not None:
@@ -644,7 +903,9 @@ async def _read_download(
         raise _missing(ws, io_path, f"cannot download {path!r}") from exc
     if file_blob is None:
         raise _missing(ws, io_path, f"cannot download {path!r}") from None
-    return _download_filename(io_path), file_blob
+    fname = _download_filename(io_path)
+    _guard_shared_archive_download(file_blob, fname, agent_id=agent_id, user=user, server=server)
+    return fname, file_blob
 
 
 def _download_filename(path: str) -> str:
@@ -685,10 +946,11 @@ async def download_link(
         raise OctopError.localized(ErrorCode.NOT_FOUND)
     ws = await require_agent_workspace(agent_id, user=user, as_user=None, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    io_path = _guard_workspace_read(
-        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    io_path = _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, io_path)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
     raw_target = _cloud_raw_target(ws, agent_id, io_path, user=user, as_user=None)
     if raw_target is not None:
         cfg, raw_key = raw_target
@@ -731,10 +993,11 @@ async def read_doc(
     converter = _ensure_editable_doc(path)
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    io_path = _guard_workspace_read(
-        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    io_path = _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, io_path)
+    _guard_shared_asset_read(io_path, agent_id=agent_id, user=user, server=server, workspace=ws)
     try:
         blob = await ws.adownload_bytes(io_path)
     except PermissionError as exc:
@@ -765,7 +1028,12 @@ async def write_doc(
     _ = from_workspace  # Mutations always use workspace-relative paths.
     rel = _assert_workspace_mutable(path, server, agent_id)
     converter = _ensure_editable_doc(path)
-    ws = await require_running_workspace(agent_id, user=user, as_user=as_user, server=server)
+    ws = await require_running_workspace(
+        agent_id, user=user, as_user=as_user, server=server, owner_only=True
+    )
+    _guard_workspace_target(
+        rel, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     _keep_computer_off(ws, rel)
     try:
         data = converter.from_markdown(body.content)
@@ -778,6 +1046,7 @@ async def write_doc(
         await ws.aupload_bytes(rel, data)
     except Exception as exc:
         raise _map_workspace_fs_error(exc, operation="write", path=path) from exc
+    _schedule_workspace_archive(server, agent_id)
     return {"path": path, "size": len(data)}
 
 
@@ -876,6 +1145,10 @@ async def preview_media(
     effective_agent = path_agent or agent_id
     ws = await require_agent_workspace(effective_agent, user=user, as_user=as_user, server=server)
     host_files = _host_files(server, effective_agent)
+    host_ws = _guard_workspace_root(server=server, agent_id=effective_agent, ws=ws)
+    _guard_shared_asset_read(
+        source, agent_id=effective_agent, user=user, server=server, workspace=ws
+    )
     payload: tuple[bytes, str] | None = None
     rel_path = _resolve_media_rel_path(source, ws, host_files=host_files)
     if rel_path is not None:
@@ -894,6 +1167,9 @@ async def preview_media(
             workspace=ws,
             mime_hint=mime_type or "",
             host_files=host_files,
+            host_workspace=host_ws,
+            control_plane_roots_extra=_server_control_plane_roots(server),
+            agent_id=effective_agent,
         )
     if payload is None:
         raise OctopError(ErrorCode.NOT_FOUND, "preview not available for this source")
@@ -961,6 +1237,7 @@ async def mention_index(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    _guard_workspace_root(server=server, agent_id=agent_id, ws=ws)
     paths, truncated = await collect_mention_paths(ws)
     return MentionIndexBody(paths=paths, truncated=truncated)
 
@@ -979,7 +1256,9 @@ async def glob_files(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     root = _workspace_io_path(path, from_workspace=from_workspace)
-    root = _guard_workspace_read(root, ws.workspace_dir, host_files=_host_files(server, agent_id))
+    root = _guard_workspace_target(
+        root, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     # Markdown at the top level lists the store's copy (never the computer); any other search
     # runs on the computer.
     _keep_computer_off(ws, root, search=not (pattern in ("**/*.md", "*.md") and root == "."))
@@ -1018,8 +1297,8 @@ async def grep_files(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
-    io_path = _guard_workspace_read(
-        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    io_path = _guard_workspace_target(
+        io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, io_path, search=True)
     result = await ws.agrep(pattern, io_path)
@@ -1046,6 +1325,9 @@ async def export_workspace_archive(
     """Pack workspace files into a zip archive."""
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
+    )
+    _guard_workspace_target(
+        ".", server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, ".", search=True)
     data = await export_workspace_zip(ws)
@@ -1083,6 +1365,9 @@ async def import_workspace_archive(
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
+    _guard_workspace_target(
+        ".", server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
+    )
     _keep_computer_off(ws, ".", search=True)
     # Replace clears the agent's local folder first, for agents whose files live there.
     local_ws = (
@@ -1095,4 +1380,5 @@ async def import_workspace_archive(
         local_workspace_dir=local_ws,
         locale=resolve_request_locale(request),
     )
+    _schedule_workspace_archive(server, agent_id)
     return {"ok": True, **result}

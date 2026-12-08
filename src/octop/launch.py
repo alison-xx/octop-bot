@@ -26,6 +26,11 @@ logger = logging.getLogger(__name__)
 _WS_PING_INTERVAL = 20.0
 _WS_PING_TIMEOUT: float | None = None
 
+# Must be strictly below launchd's default 20s ExitTimeOut so in-process
+# `launchctl kickstart -k` restarts still unwind `await srv.stop()` cleanly
+# even while chat SSE streams remain connected (#3300).
+_UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT = 10
+
 
 def _ensure_linux_bubblewrap() -> None:
     """Best-effort startup provisioning; never fail the ``octop run`` process."""
@@ -155,6 +160,7 @@ async def run_foreground(
             ws_max_size=BRIDGE_WS_MAX_BYTES,
             ws_ping_interval=_WS_PING_INTERVAL,
             ws_ping_timeout=_WS_PING_TIMEOUT,
+            timeout_graceful_shutdown=_UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT,
         )
         companion = build_http_companion_app(https_port=plan.https_port)
         http_config = uvicorn.Config(
@@ -165,6 +171,7 @@ async def run_foreground(
             access_log=access_log,
             workers=1,
             reload=False,
+            timeout_graceful_shutdown=_UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT,
         )
         servers.append(uvicorn.Server(https_config))
         servers.append(uvicorn.Server(http_config))
@@ -189,6 +196,7 @@ async def run_foreground(
             ws_max_size=BRIDGE_WS_MAX_BYTES,
             ws_ping_interval=_WS_PING_INTERVAL,
             ws_ping_timeout=_WS_PING_TIMEOUT,
+            timeout_graceful_shutdown=_UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT,
         )
         servers.append(uvicorn.Server(single_config))
 
