@@ -84,15 +84,28 @@ async def test_filter_page_and_export(company):
 async def test_action_recording_switch(company):
     c, srv, ops, sales = company
     r = await c.get("/api/enterprise/settings", headers=ops)
-    assert r.status_code == 200 and r.json() == {"action_recording": False}
+    assert r.status_code == 200
+    assert r.json() == {"action_recording": False, "watermark": False}
     assert (await c.get("/api/enterprise/settings", headers=sales)).status_code == 403
     r = await c.patch("/api/enterprise/settings", headers=sales, json={"action_recording": True})
     assert r.status_code == 403
 
     r = await c.patch("/api/enterprise/settings", headers=ops, json={"action_recording": True})
-    assert r.status_code == 200 and r.json() == {"action_recording": True}
+    assert r.status_code == 200
+    assert r.json() == {"action_recording": True, "watermark": False}
     from octop.infra.enterprise.action_recording import action_recording_enabled
 
     assert action_recording_enabled(srv.services.repos)
     sec = await c.get("/api/enterprise/audit", headers=ops, params={"category": "security"})
     assert [i["action"] for i in sec.json()["items"]] == ["enterprise.settings.update"]
+
+
+async def test_watermark_reaches_members(company):
+    c, _srv, ops, sales = company
+    me = (await c.get("/api/enterprise/me", headers=sales)).json()
+    assert me["watermark"] is False and me["watermark_label"] == "sales"
+
+    r = await c.patch("/api/enterprise/settings", headers=ops, json={"watermark": True})
+    assert r.status_code == 200 and r.json()["watermark"] is True
+    me = (await c.get("/api/enterprise/me", headers=sales)).json()
+    assert me["watermark"] is True and me["watermark_label"] == "sales"

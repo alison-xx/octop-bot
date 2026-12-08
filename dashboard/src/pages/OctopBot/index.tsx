@@ -116,6 +116,7 @@ import {
 } from "./DirectoryItem";
 import directory from "./directory.module.less";
 import MoreUnreads from "./MoreUnreads";
+import EnterpriseWatermark from "./EnterpriseWatermark";
 import styles from "./index.module.less";
 import offlineArt from "../../assets/bot/offline.webp";
 
@@ -1567,6 +1568,7 @@ export default function OctopBotPage() {
         />
       )}
       <main className={standalone ? directory.main : styles.main}>
+        <EnterpriseWatermark enterprise={Boolean(serverInfo?.enterprise)} />
         {((mobile && !showList) || compactDirectory) && layoutAlert}
         {mobile && standalone && !selectedItem && friendView !== "chat" && (
           <Button onClick={listButton}>{t("botDirectory.expand")}</Button>

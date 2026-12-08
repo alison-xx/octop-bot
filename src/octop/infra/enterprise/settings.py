@@ -11,7 +11,7 @@ import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from octop.infra.enterprise import action_recording
+from octop.infra.enterprise import action_recording, watermark
 from octop.infra.utils.audit_categories import SECURITY
 
 if TYPE_CHECKING:
@@ -19,11 +19,15 @@ if TYPE_CHECKING:
 
 _SETTERS: dict[str, Callable[[RepoBundle, bool], None]] = {
     "action_recording": action_recording.set_action_recording,
+    "watermark": watermark.set_watermark,
 }
 
 
 def read(repos: RepoBundle) -> dict[str, bool]:
-    return {"action_recording": action_recording.action_recording_enabled(repos)}
+    return {
+        "action_recording": action_recording.action_recording_enabled(repos),
+        "watermark": watermark.watermark_enabled(repos),
+    }
 
 
 def update(repos: RepoBundle, *, actor: str, changes: dict[str, bool]) -> dict[str, bool]:
