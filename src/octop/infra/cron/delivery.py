@@ -445,8 +445,12 @@ class CronDeliveryService:
             user_row = self._repos.user_repo.get(session.user_id)
             agent = self._agent_manager.get_agent(command.agent_id)
             cfg = getattr(agent, "config", None) if agent is not None else None
-            resolved_ref = command.model or (
-                getattr(cfg, "default_model", None) if cfg is not None else None
+            # The model this run actually used (the job's own one may have been swapped
+            # for an allowed fallback), so usage lands on the right provider.
+            resolved_ref = (
+                request.get("model")
+                or command.model
+                or (getattr(cfg, "default_model", None) if cfg is not None else None)
             )
             record_turn_usage(
                 self._repos.usage_repo,

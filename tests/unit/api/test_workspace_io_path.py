@@ -303,3 +303,34 @@ def test_is_authorized_workspace_root_rejects_symlinked_agent_dir(tmp_path: Path
     swapped.symlink_to(outside)
 
     assert not is_authorized_workspace_root(swapped, {}, paths=paths, agent_id="agentA")
+
+
+@posix_only
+def test_a_workspace_under_the_servers_own_home_stays_readable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Octop running as root keeps workspaces in /root/.octop; /root/ is denied otherwise."""
+    from octop.infra.gateway.media import backend_files
+
+    home = Path(os.path.realpath(tmp_path)) / "root"
+    ws = home / ".octop" / "agents" / "demo"
+    ws.mkdir(parents=True)
+    (ws / "SOUL.md").write_text("hi", encoding="utf-8")
+    (home / "secret.txt").write_text("no", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("OCTOP_HOME", str(home / ".octop"))
+    home_prefix = home.as_posix().lower() + "/"
+    monkeypatch.setattr(
+        backend_files,
+        "_DENIED_HOST_DOWNLOAD_PREFIXES",
+        (*backend_files._DENIED_HOST_DOWNLOAD_PREFIXES, home_prefix),
+    )
+
+    assert is_allowed_workspace_path(".", workspace=ws)
+    assert is_allowed_workspace_path("SOUL.md", workspace=ws)
+    assert is_allowed_host_download_abs_path(str(ws / "SOUL.md"), workspace=ws)
+    assert not is_allowed_host_download_abs_path(str(home / "secret.txt"), workspace=ws)
+
+    other = home / ".octop" / "agents" / "other"
+    other.mkdir()
+    assert not is_allowed_host_download_abs_path(str(other / "x.md"), workspace=ws)

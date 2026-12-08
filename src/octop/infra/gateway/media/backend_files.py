@@ -265,6 +265,21 @@ def _is_denied_os_path(resolved: Path) -> bool:
     )
 
 
+def _workspace_in_own_home(resolved: Path, workspace: Path) -> bool:
+    """*resolved* is inside a workspace kept under the server's own home.
+
+    Octop running as root keeps workspaces in ``/root/.octop/agents/<id>``; the
+    ``/root/`` deny is for other host files, not the agent's own workspace.
+    """
+    try:
+        home = Path(os.path.realpath(os.path.expanduser("~")))
+    except (OSError, ValueError):
+        return False
+    if home == Path(home.anchor):
+        return False
+    return _is_under(workspace, home) and _is_under(resolved, workspace)
+
+
 def _is_under(child: Path, parent: Path) -> bool:
     child_n = os.path.normcase(os.fspath(child))
     parent_n = os.path.normcase(os.fspath(parent))
@@ -424,16 +439,6 @@ def is_allowed_host_download_abs_path(
         return False
     raw = expanded
 
-    raw_norm = raw.replace("\\", "/")
-    # POSIX-style absolute paths (leading /, not a drive letter) — deny system
-    # roots on every platform; os.path.realpath() on Windows maps /etc → C:\etc.
-    if (
-        raw_norm.startswith("/")
-        and not (len(raw_norm) >= 3 and raw_norm[2] == ":")
-        and any(raw_norm.lower().startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES)
-    ):
-        return False
-
     try:
         resolved_s = os.path.realpath(raw)
         ws = Path(os.path.realpath(os.fspath(workspace)))
@@ -441,8 +446,20 @@ def is_allowed_host_download_abs_path(
     except (OSError, ValueError):
         return False
     resolved = Path(resolved_s)
+    own_workspace = _workspace_in_own_home(resolved, ws)
 
-    if _is_denied_os_path(resolved):
+    raw_norm = raw.replace("\\", "/")
+    # POSIX-style absolute paths (leading /, not a drive letter) — deny system
+    # roots on every platform; os.path.realpath() on Windows maps /etc → C:\etc.
+    if (
+        raw_norm.startswith("/")
+        and not (len(raw_norm) >= 3 and raw_norm[2] == ":")
+        and any(raw_norm.lower().startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES)
+        and not own_workspace
+    ):
+        return False
+
+    if _is_denied_os_path(resolved) and not own_workspace:
         return False
 
     octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
@@ -496,7 +513,7 @@ def is_allowed_workspace_path(
         return False
     if not _is_under(resolved, ws):
         return False
-    if _is_denied_os_path(resolved):
+    if _is_denied_os_path(resolved) and not _workspace_in_own_home(resolved, ws):
         return False
     octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
     return not _is_control_plane_protected(
