@@ -194,12 +194,45 @@ def test_writes_stay_in_the_workspace_prefix(backend: RawRoutedS3Backend, s3: Fa
     assert listed.count("/generated/images/new.png") == 1
 
 
-def test_delete_and_move_follow_the_raw_object(backend: RawRoutedS3Backend, s3: FakeS3) -> None:
+def test_delete_and_move_hide_the_raw_object_chat_still_links(
+    backend: RawRoutedS3Backend, s3: FakeS3
+) -> None:
     backend.move_path("/outbound/report.txt", "/docs/report.txt")
-    assert f"{ATTACH}outbound/report.txt" not in s3.objects
     assert s3.objects[f"{WS}docs/report.txt"] == b"quarterly numbers"
     backend.delete_path("/generated/images/image-1.png")
-    assert f"{MEDIA}images/image-1.png" not in s3.objects
+    # Chat history links the originals: they stay, only the file view loses them.
+    assert s3.objects[f"{ATTACH}outbound/report.txt"] == b"quarterly numbers"
+    assert s3.objects[f"{MEDIA}images/image-1.png"] == PNG
+    assert backend.ls("/outbound").entries == []
+    assert backend.ls("/generated/images").entries == []
+    assert backend.glob("**/*.png", "/").matches == []
+    assert backend.read("/generated/images/image-1.png").error is not None
+    with pytest.raises(FileNotFoundError):
+        backend.delete_path("/generated/images/image-1.png")
+    # The image can take its old name again.
+    backend.upload_files([("/generated/images/image-1.png", b"new")])
+    assert backend.download_files(["/generated/images/image-1.png"])[0].content == b"new"
+
+
+def test_deleting_a_folder_hides_its_raw_objects_too(
+    backend: RawRoutedS3Backend, s3: FakeS3
+) -> None:
+    backend.delete_path("/generated")
+    assert s3.objects[f"{MEDIA}images/image-1.png"] == PNG
+    assert s3.objects[f"{MEDIA}videos/video-1.mp4"].endswith(b"mp42")
+    assert backend.glob("**/*", "/generated").matches == []
+    assert backend.ls("/generated/videos").entries == []
+    assert [e["path"] for e in backend.ls("/outbound").entries or []] == ["/outbound/report.txt"]
+
+
+def test_the_file_views_raw_listing_skips_hidden_objects(s3: FakeS3) -> None:
+    config = files.FileStoreConfig.from_env(ENV)
+    assert config is not None
+    files.hide_raw_object(f"{MEDIA}images/image-1.png", config=config, client=s3)
+    s3.objects[f"{MEDIA}images/image-2.png"] = PNG
+    listed = files.list_raw_prefix(f"{MEDIA}images/", config=config, client=s3)
+    assert [item["name"] for item in listed] == ["image-2.png"]
+    assert s3.objects[f"{MEDIA}images/image-1.png"] == PNG
 
 
 def test_cloud_computer_store_sees_raw_objects(monkeypatch: pytest.MonkeyPatch) -> None:

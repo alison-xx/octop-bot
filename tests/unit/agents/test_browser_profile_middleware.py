@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -199,3 +200,31 @@ async def test_batch_screenshot_moves_into_the_agents_workspace(monkeypatch, tmp
         _request("browser_use", {"action": "navigate", "url": "https://x.test"}), handler
     )
     assert same is reply
+
+
+@pytest.mark.asyncio
+async def test_batch_adopts_only_files_inside_the_browsers_folder(monkeypatch, tmp_path) -> None:
+    """Result text can quote the page: ``..`` and symlinks must not reach other files."""
+    from langchain_core.messages import ToolMessage
+
+    default_dir = tmp_path / "browser-state" / "screenshots"
+    default_dir.mkdir(parents=True)
+    secret = tmp_path / "other-tenant" / "private.png"
+    secret.parent.mkdir()
+    secret.write_bytes(b"secret")
+    candidates = [str(default_dir / ".." / ".." / "other-tenant" / "private.png")]
+    if os.name == "posix":
+        (default_dir / "link.png").symlink_to(secret)
+        candidates.append(str(default_dir / "link.png"))
+    agent_dir = tmp_path / "agent" / "outbound" / "screenshots"
+    monkeypatch.setattr(browser_profile, "_default_screenshots_dir", lambda: default_dir)
+    monkeypatch.setattr(browser_profile, "get_config", lambda: {"configurable": {"user": "42"}})
+    reply = ToolMessage(content=" ".join(f"see {p} here" for p in candidates), tool_call_id="t1")
+    handler = AsyncMock(return_value=reply)
+    middleware = browser_profile.BrowserProfileMiddleware("A", agent_dir)
+
+    out = await middleware.awrap_tool_call(
+        _request("browser_use", {"action": "batch", "steps": []}), handler
+    )
+    assert out is reply
+    assert not agent_dir.exists()

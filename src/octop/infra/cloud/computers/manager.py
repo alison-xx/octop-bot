@@ -25,7 +25,7 @@ from datetime import time as daytime
 from typing import TYPE_CHECKING, Any, Literal
 
 from octop.infra.cloud.computers import DiskBalanceInsufficient
-from octop.infra.cloud.computers.driver import AgsConfig, AgsDriver, ComputerDriver, Spec
+from octop.infra.cloud.computers.driver import AgsConfig, AgsDriver, ComputerDriver, Spec, State
 from octop.infra.cloud.computers.handoff import (
     BackgroundComputerTurn,
     SingleComputerController,
@@ -636,6 +636,12 @@ class ComputerManager:
                 record.starting_at = now
                 self._save(record)
             try:
+                # Billing names the cloud by the stored instance id. Forget an instance that is
+                # gone first, so the block is reserved on the provider that starts the new one.
+                state = self._driver.state(record.instance_id) if record.instance_id else "gone"
+                if state == "gone" and record.instance_id:
+                    record.instance_id = None
+                    self._save(record)
                 reservation = self._billing.reserve(record, CHUNK_MINUTES)
             except BaseException:
                 record.starting = False
@@ -644,7 +650,7 @@ class ComputerManager:
                 raise
             try:
                 try:
-                    wake = self._wake(record)
+                    wake = self._wake(record, state)
                 except Exception as exc:
                     # Out of AGS capacity: pause this user's idle computer and retry.
                     if not (capacity_full(exc) and self._make_room(agent_id, user_id)):
@@ -729,9 +735,15 @@ class ComputerManager:
         command, ``cloud_computer``, the user opening its screen). The latest one wins."""
         self._wakers[agent_id] = waker
 
-    def _wake(self, record: ComputerRecord) -> Literal["started", "resumed", "already_running"]:
-        """Distinguish a physical wake from adoption of a computer already running."""
-        state = self._driver.state(record.instance_id) if record.instance_id else "gone"
+    def _wake(
+        self, record: ComputerRecord, state: State | None = None
+    ) -> Literal["started", "resumed", "already_running"]:
+        """Distinguish a physical wake from adoption of a computer already running.
+
+        ``state`` is the instance's state when the caller just read it.
+        """
+        if state is None:
+            state = self._driver.state(record.instance_id) if record.instance_id else "gone"
         if state == "paused":
             self._driver.resume(record.instance_id or "")
             return "resumed"
