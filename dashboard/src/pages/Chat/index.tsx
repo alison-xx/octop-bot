@@ -1289,7 +1289,10 @@ function ChatPageInner() {
     [resumeHitl, activeThreadId, t],
   );
 
+  const cloudTenant = Boolean(user?.cloud_tenant);
   useEffect(() => {
+    // The host browser is closed to cloud tenants.
+    if (cloudTenant) return;
     let cancelled = false;
     browserApi
       .recordReplayStatus()
@@ -1305,7 +1308,7 @@ function ChatPageInner() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [cloudTenant]);
 
   // Regenerate: re-send the last user message before this assistant message
   const handleRegenerate = useCallback(

@@ -19,6 +19,7 @@ import {
 } from "../../../api/modules/fileCheckpoints";
 import { canonicalizeDockFilePath } from "../utils/dockFilePath";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import styles from "../index.module.less";
 
 const FILE_CHANGE_PREVIEW = 4;
@@ -137,8 +138,17 @@ export default function TurnFileChangeCard({
   useEffect(() => {
     setResolvedMessageId(null);
   }, [messageId]);
+  // File checkpoints are closed to cloud tenants: keep the card on its estimate.
+  const checkpointsClosed = Boolean(useCurrentUser()?.cloud_tenant);
   useEffect(() => {
-    if (!isLatestTurn || !agentId || !threadId || !messageId || streaming)
+    if (
+      checkpointsClosed ||
+      !isLatestTurn ||
+      !agentId ||
+      !threadId ||
+      !messageId ||
+      streaming
+    )
       return;
     let cancelled = false;
     void (async () => {
@@ -188,10 +198,20 @@ export default function TurnFileChangeCard({
     return () => {
       cancelled = true;
     };
-  }, [isLatestTurn, agentId, threadId, messageId, streaming, messages]);
+  }, [
+    checkpointsClosed,
+    isLatestTurn,
+    agentId,
+    threadId,
+    messageId,
+    streaming,
+    messages,
+  ]);
 
   const effectiveMessageId = resolvedMessageId ?? messageId;
-  const canCheckpoint = Boolean(agentId && threadId && effectiveMessageId);
+  const canCheckpoint = Boolean(
+    !checkpointsClosed && agentId && threadId && effectiveMessageId,
+  );
 
   const summaryRequestRef = useRef(0);
   const summaryRetriedRef = useRef(false);

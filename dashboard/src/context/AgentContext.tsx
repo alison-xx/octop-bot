@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
@@ -489,6 +490,10 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const [activeAgentId, setActiveAgentIdState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const inflight = useRef<{
+    bridge: boolean;
+    promise: Promise<FetchAgentsResult>;
+  } | null>(null);
 
   const persistAndApply = useCallback((id: string | null) => {
     setActiveAgentIdState((prev) => {
@@ -511,11 +516,25 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       }
       setError(null);
       try {
+        // Mount, focus and page refreshes often land together: share the read
+        // already on its way. A forced refresh (after a change) always reads anew.
+        const shared =
+          !options?.force && inflight.current?.bridge === includeBridge
+            ? inflight.current.promise
+            : null;
+        const promise = shared ?? fetchAgents(includeBridge);
+        if (!shared) {
+          inflight.current = { bridge: includeBridge, promise };
+          const clear = () => {
+            if (inflight.current?.promise === promise) inflight.current = null;
+          };
+          promise.then(clear, clear);
+        }
         const {
           agents: list,
           liveConnectionIds,
           resolvedConnectionIds,
-        } = await fetchAgents(includeBridge);
+        } = await promise;
         // Only update state when content actually changed, to prevent
         // unnecessary re-renders of every component subscribed to this context
         // (the chat page polls every 10 s to refresh unread badges).

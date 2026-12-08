@@ -48,6 +48,12 @@ vi.mock("../../../api/modules/fileCheckpoints", () => ({
   fileCheckpointsApi: checkpoints,
 }));
 
+const account = vi.hoisted(() => ({ cloudTenant: false }));
+vi.mock("../../../hooks/useCurrentUser", () => ({
+  useCurrentUser: () =>
+    account.cloudTenant ? { id: 2, cloud_tenant: true } : null,
+}));
+
 function writeMessage(): ChatMessage {
   return {
     id: "assistant-1",
@@ -94,6 +100,7 @@ describe("TurnFileChangeCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     turnSummaryCache.clear();
+    account.cloudTenant = false;
     checkpoints.turnSummary.mockResolvedValue({
       files: [],
       additions: 0,
@@ -351,6 +358,16 @@ describe("TurnFileChangeCard", () => {
     expect(
       container.querySelector('[data-testid="turn-change-card"]'),
     ).toBeNull();
+  });
+
+  it("keeps a cloud tenant's card on its estimate without asking for checkpoints", async () => {
+    account.cloudTenant = true;
+    renderCard([writeMessage()]);
+    expect(
+      await screen.findByRole("button", { name: /1 个文件变更/ }),
+    ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(checkpoints.turnSummary).not.toHaveBeenCalled();
   });
 
   it("Open still opens the file viewer", () => {
