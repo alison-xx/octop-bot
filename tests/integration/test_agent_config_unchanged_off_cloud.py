@@ -9,12 +9,15 @@ import pytest
 
 from octop.infra.agents.manager import AgentCreateSpec
 from octop.infra.users.identity import Role
+from octop.infra.users.resource_policy import POLICY_WORKSPACE_ROOT_DIR
 from tests.support.app import octop_client
 
 SETTINGS = {"acp": {"tool_enabled": True}, "security": {"enabled": True}, "persona": "INTJ"}
 
 
 async def _stored(srv, user_id: int, workspace: Path) -> dict:
+    # Upstream ignores a requested workspace_dir unless the admin set a workspace root.
+    srv.services.user_policy_repo.set(user_id, POLICY_WORKSPACE_ROOT_DIR, str(workspace.parent))
     row = await srv.app_runtime.agent_registry.create(
         AgentCreateSpec(
             user_id=user_id,

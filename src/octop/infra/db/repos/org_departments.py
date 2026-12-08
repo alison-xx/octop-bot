@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
@@ -55,15 +55,24 @@ class OrgDepartmentRepo:
     def replace_all(self, departments: Sequence[OrgDepartmentRow]) -> list[str]:
         """Make *departments* the whole tree. Returns the ids that were removed.
 
+        A department whose ``external_id`` is already stored keeps the id it has here, even if
+        *departments* gave it another one: two sign-ins may build the tree at the same time.
         Members of a removed department lose it as their main department.
         """
         now = now_ts()
-        keep = {d.department_id for d in departments}
         with self._db.transaction() as conn:
-            existing = {
-                str(r["department_id"])
-                for r in conn.execute("SELECT department_id FROM org_departments").fetchall()
+            if self._db.dialect == "postgresql":
+                # Serializes concurrent rebuilds; SQLite's BEGIN IMMEDIATE already does.
+                conn.execute("LOCK TABLE org_departments IN SHARE ROW EXCLUSIVE MODE")
+            stored = conn.execute(
+                "SELECT department_id, external_id FROM org_departments"
+            ).fetchall()
+            existing = {str(r["department_id"]) for r in stored}
+            by_external = {
+                str(r["external_id"]): str(r["department_id"]) for r in stored if r["external_id"]
             }
+            departments = _keep_stored_ids(departments, by_external)
+            keep = {d.department_id for d in departments}
             removed = sorted(existing - keep)
             for department_id in removed:
                 conn.execute(
@@ -106,3 +115,28 @@ class OrgDepartmentRepo:
                         ),
                     )
         return removed
+
+
+def _keep_stored_ids(
+    departments: Sequence[OrgDepartmentRow], by_external: dict[str, str]
+) -> list[OrgDepartmentRow]:
+    remap = {
+        d.department_id: by_external[d.external_id]
+        for d in departments
+        if d.external_id in by_external and by_external[d.external_id] != d.department_id
+    }
+    if not remap:
+        return list(departments)
+
+    def ids(value: str) -> str:
+        return remap.get(value, value)
+
+    return [
+        replace(
+            d,
+            department_id=ids(d.department_id),
+            parent_id=ids(d.parent_id) if d.parent_id else None,
+            path="/" + "/".join(ids(part) for part in d.ancestors_and_self()) + "/",
+        )
+        for d in departments
+    ]

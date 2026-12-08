@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from octop.infra.backend.resolver import backend_spec_can_execute_script
-from octop.infra.backend.shell_output import decode_child_output
+from octop.infra.utils.child_output import decode_child_output
 from octop.infra.utils.ulid import new_ulid
 
 SCRIPT_TIMEOUT_SECONDS = 120

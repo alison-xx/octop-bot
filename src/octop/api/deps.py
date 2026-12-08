@@ -47,7 +47,6 @@ _SLIDING_RENEW_REMAINING_FRACTION = 2 / 3
 _JWT_EXEMPT_PREFIXES = (
     "/api/ops/",  # Dedicated operations key and IP checks apply to the entire router.
     "/api/setup/",
-    "/api/health/",
     "/api/i18n/",
     "/api/connectors/oauth/callback",
     "/api/internal/mcp/",
@@ -70,6 +69,7 @@ _JWT_EXEMPT_PREFIXES = (
 )
 _JWT_EXEMPT_EXACT = (
     "/api/health",
+    "/api/health/",
     "/api/memory-mcp/codex-review",  # Checks live Memory credential and per-token model grant.
     "/api/memory-mcp/codex-config",  # Authenticated through the live Memory space token.
     "/api/auth/login",

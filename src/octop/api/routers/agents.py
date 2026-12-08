@@ -204,6 +204,11 @@ def _row_dict(
         for key, value in strip_profile_config(cfg).items()
         if key not in AGENT_RUNTIME_CONFIG_KEYS and key != COMPACTION_CONFIG_KEY
     }
+    is_owner = _same_user_id(row.user_id, viewer_user_id)
+    viewer_is_admin = bool(getattr(viewer, "is_admin", False))
+    redact_shared_prompt = viewer_user_id is not None and not viewer_is_admin and not is_owner
+    if redact_shared_prompt:
+        public_cfg.pop("system_prompt", None)
     packages = parse_id_list_json(row.skill_package_ids)
     if packages is None:
         raw_packages = cfg.get("skill_package_ids")
@@ -220,7 +225,7 @@ def _row_dict(
         "description": row.description,
         "persona_mbti": row.persona_mbti,
         "default_model": row.default_model,
-        "system_prompt": row.system_prompt,
+        "system_prompt": "" if redact_shared_prompt else row.system_prompt,
         "state": row.last_state or "unknown",
         "last_error": visible_agent_error(
             row.agent_id, row.last_error, is_admin=viewer.is_admin, locale=viewer.locale
@@ -241,7 +246,7 @@ def _row_dict(
         "published_expert_id": row.published_expert_id,
         "welcome_message": welcome_from_row(row),
         "is_shared": bool(int(getattr(row, "is_shared", 0) or 0)),
-        "is_owner": _same_user_id(row.user_id, viewer_user_id),
+        "is_owner": is_owner,
         "owner_username": owner_username,
         "kind": getattr(row, "kind", None) or "expert",
         **agent_runtime_values(cfg),

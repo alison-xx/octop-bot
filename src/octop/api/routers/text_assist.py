@@ -71,7 +71,9 @@ async def text_assist(
         assert_agent_access(server, agent_id, user)
 
     locale = (body.locale or "").strip() or resolve_request_locale(request)
-    async with assist_models(server_agent_registry(server), user.id, body.default_model) as (
+    async with assist_models(
+        server_agent_registry(server), user.id, body.default_model, check_grants=True
+    ) as (
         models,
         model,
     ):

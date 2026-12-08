@@ -277,3 +277,47 @@ async def test_deliver_agent_attaches_expert_knowledge_bases() -> None:
     )
     await service.deliver(_command())
     gateway.push_session_text.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_deliver_agent_bills_usage_to_the_model_the_run_used(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A job whose model was swapped for an allowed fallback bills the fallback."""
+    import octop.infra.cron.delivery as delivery_mod
+
+    session = _dashboard_session()
+    agent_row = MagicMock()
+    agent_row.default_model = "Old/gpt-4o"
+
+    async def _stream(_aid: str, request: dict):
+        assert request.get("model") == "New/gpt-4o"
+        yield {"type": "token", "content": "ok"}
+
+    class _Usage:
+        usage = {"input_tokens": 3, "output_tokens": 2}
+
+        def observe(self, _chunk: object) -> None:
+            return None
+
+    billed: dict[str, object] = {}
+    monkeypatch.setattr(delivery_mod, "UsageTracker", _Usage)
+    monkeypatch.setattr(delivery_mod, "record_turn_usage", lambda _repo, **kw: billed.update(kw))
+
+    agent_manager = MagicMock()
+    agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
+    agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
+    agent_manager.stream = _stream
+    agent_manager.get_row = MagicMock(return_value=agent_row)
+
+    gateway = MagicMock()
+    gateway.run_in_session = _run_locked
+    gateway.require_session = MagicMock(return_value=session)
+    gateway.push_session_text = AsyncMock()
+    gateway.notify_dashboard_push = AsyncMock()
+
+    service = CronDeliveryService(gateway=gateway, agent_manager=agent_manager, repos=MagicMock())
+    monkeypatch.setattr(service, "_resolve_agent_model", lambda *_a: "New/gpt-4o")
+    await service.deliver(_command(model="Old/gpt-4o"))
+
+    assert billed["model_ref"] == "New/gpt-4o"

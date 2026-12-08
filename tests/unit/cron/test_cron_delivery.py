@@ -234,8 +234,14 @@ async def test_allow_all_stamps_managed_mode_without_saving_policy() -> None:
 
 
 def _policy_store() -> tuple[HitlSessionPolicyStore, MagicMock]:
+    saved: dict[str, str | None] = {}
+
+    def _save(tid: str, *, hitl_policy: str) -> None:
+        saved[tid] = hitl_policy
+
     repo = MagicMock()
-    repo.get.return_value = SimpleNamespace(hitl_policy=None)
+    repo.update_composer.side_effect = _save
+    repo.get.side_effect = lambda tid: SimpleNamespace(hitl_policy=saved.get(tid))
     return HitlSessionPolicyStore(repo), repo
 
 

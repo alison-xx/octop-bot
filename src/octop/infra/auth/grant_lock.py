@@ -12,7 +12,9 @@ from octop.infra.db.services import SharedServices
 
 
 def grant_lock(
-    services: SharedServices, user_id: int, kind: Literal["cloud", "oauth", "cloud-key"]
+    services: SharedServices,
+    user_id: int,
+    kind: Literal["cloud", "oauth", "cloud-key", "enterprise-admit"],
 ) -> AbstractAsyncContextManager[Any]:
     namespace = f"lynxce-{kind}"
     if isinstance(services.db, PostgresPool):
