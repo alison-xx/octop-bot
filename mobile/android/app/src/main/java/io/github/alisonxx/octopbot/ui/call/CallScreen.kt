@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -54,9 +55,11 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Mic
@@ -67,7 +70,9 @@ import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SignalCellularAlt1Bar
 import androidx.compose.material.icons.rounded.SignalCellularAlt2Bar
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,6 +96,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -134,6 +140,8 @@ import io.github.alisonxx.octopbot.call.CallPhase
 import io.github.alisonxx.octopbot.call.CallProtocol
 import io.github.alisonxx.octopbot.call.CallRoutes
 import io.github.alisonxx.octopbot.call.CallState
+import io.github.alisonxx.octopbot.call.CallTask
+import io.github.alisonxx.octopbot.call.CallTaskStatus
 import io.github.alisonxx.octopbot.call.CallUiState
 import io.github.alisonxx.octopbot.call.CallVoiceCatalog
 import io.github.alisonxx.octopbot.call.CaptionLine
@@ -151,6 +159,7 @@ import kotlin.math.sin
 
 private val HangupRed = Color(0xFFFF3B30)
 private val WarningAmber = Color(0xFFFFB020)
+private val DoneGreen = Color(0xFF34C759)
 
 /** What the call screen can do. */
 class CallActions(
@@ -169,6 +178,9 @@ class CallActions(
     val onRecharge: (() -> Unit)? = null,
     /** Settings → Voice calls (the own key is missing or rejected). */
     val onOpenSettings: (() -> Unit)? = null,
+    /** The task chip: stop the running task, or answer one waiting for approval. */
+    val onCancelTask: () -> Unit = {},
+    val onConfirmTask: (Boolean) -> Unit = {},
 )
 
 /** The full-screen call with a Bot; the call itself keeps running when this screen is left. */
@@ -262,6 +274,8 @@ fun CallScreen(model: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> U
                     close()
                     onOpenSettings()
                 },
+                onCancelTask = CallManager::cancelTask,
+                onConfirmTask = CallManager::confirmTask,
             ),
         )
     }
@@ -597,7 +611,75 @@ private fun ColumnScope.BottomPanel(
         return
     }
     Captions(state.lines, bot.name, expanded = state.captions, onToggle = actions.onCaptions, maxHeight = captionsMax)
+    TaskChip(state.task, state.taskPending, actions)
     Controls(state, actions, onRoute)
+}
+
+/** What the Bot is doing for this call: progress, a question, or how it went. */
+@Composable
+private fun TaskChip(task: CallTask?, pending: Boolean, actions: CallActions) {
+    val palette = LocalPalette.current
+    // Keep the last task on screen while the chip folds away.
+    var shown by remember { mutableStateOf(task) }
+    if (task != null) shown = task
+    AnimatedVisibility(task != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        val current = shown ?: return@AnimatedVisibility
+        val summary = current.summary.trim()
+        val detail = when (current.status) {
+            CallTaskStatus.Running -> current.step.ifBlank { stringResource(R.string.call_task_working) }
+            CallTaskStatus.Confirm -> if (summary.isEmpty()) stringResource(R.string.call_task_needs_ok_plain) else stringResource(R.string.call_task_needs_ok, summary)
+            CallTaskStatus.Done -> summary.ifEmpty { stringResource(R.string.call_task_done) }
+            CallTaskStatus.Failed -> if (summary.isEmpty()) stringResource(R.string.call_task_failed) else stringResource(R.string.call_task_failed_detail, summary)
+            CallTaskStatus.Cancelled -> stringResource(R.string.call_task_stopped)
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(palette.surface.copy(alpha = 0.72f))
+                .animateContentSize()
+                .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    when (current.status) {
+                        CallTaskStatus.Running -> CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
+                        CallTaskStatus.Confirm -> Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        CallTaskStatus.Done -> Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.call_task_done), tint = DoneGreen, modifier = Modifier.size(20.dp))
+                        CallTaskStatus.Failed -> Icon(Icons.Rounded.Warning, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(20.dp))
+                        CallTaskStatus.Cancelled -> Icon(Icons.Rounded.StopCircle, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(20.dp))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                    Text(current.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.secondary,
+                        maxLines = if (current.status.finished || current.status == CallTaskStatus.Confirm) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (current.status == CallTaskStatus.Running) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.alpha(if (pending) 0.5f else 1f)) {
+                        PillButton(stringResource(R.string.call_task_stop), filled = false, enabled = !pending, onClick = actions.onCancelTask)
+                    }
+                }
+            }
+            if (current.status == CallTaskStatus.Confirm) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp).alpha(if (pending) 0.5f else 1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                ) {
+                    PillButton(stringResource(R.string.call_task_refuse), filled = false, enabled = !pending, onClick = { actions.onConfirmTask(false) })
+                    PillButton(stringResource(R.string.call_task_approve), filled = true, enabled = !pending, onClick = { actions.onConfirmTask(true) })
+                }
+            }
+        }
+    }
 }
 
 /** Collapsed: the newest line. Expanded: the conversation so far, newest at the bottom. */

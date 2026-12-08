@@ -44,7 +44,19 @@ sealed interface CallFrame {
     data class Error(val code: String, val message: String?) : CallFrame
     data class Ended(val reason: String, val seconds: Long?, val threadId: String?) : CallFrame
     data class Pong(val sentAt: Long) : CallFrame
+    /** The Bot task the call started; the full state each time. */
+    data class Task(val task: CallTask) : CallFrame
 }
+
+enum class CallTaskStatus {
+    Running, Confirm, Done, Failed, Cancelled;
+
+    /** Done, failed or cancelled: the chip folds away shortly. */
+    val finished: Boolean get() = this == Done || this == Failed || this == Cancelled
+}
+
+/** Real work the Bot does for the call, run as a chat turn (mobile/PROTOCOL.md §V **Tasks**). */
+data class CallTask(val id: String, val status: CallTaskStatus, val title: String, val step: String, val summary: String)
 
 /** A caption line on the call screen. */
 data class CaptionLine(val id: String, val fromUser: Boolean, val text: String, val final: Boolean)
@@ -117,6 +129,24 @@ object CallProtocol {
         "error" -> CallFrame.Error(obj.str("code") ?: NETWORK_ERROR, obj.str("message")?.takeIf { it.isNotBlank() })
         "ended" -> CallFrame.Ended(obj.str("reason") ?: "hangup", obj.double("seconds")?.toLong(), obj.str("thread_id"))
         "pong" -> obj.long("t")?.let { CallFrame.Pong(it) }
+        "task" -> CallFrame.Task(
+            CallTask(
+                id = obj.str("task_id") ?: return null,
+                status = taskStatus(obj.str("status")) ?: return null,
+                title = obj.str("title").orEmpty(),
+                step = obj.str("step").orEmpty(),
+                summary = obj.str("summary").orEmpty(),
+            ),
+        )
+        else -> null
+    }
+
+    private fun taskStatus(value: String?): CallTaskStatus? = when (value) {
+        "running" -> CallTaskStatus.Running
+        "confirm" -> CallTaskStatus.Confirm
+        "done" -> CallTaskStatus.Done
+        "failed" -> CallTaskStatus.Failed
+        "cancelled" -> CallTaskStatus.Cancelled
         else -> null
     }
 
@@ -147,6 +177,8 @@ object CallProtocol {
     val interrupt: String = buildJsonObject { put("type", "interrupt") }.toString()
     val hangup: String = buildJsonObject { put("type", "hangup") }.toString()
     fun voice(id: String): String = buildJsonObject { put("type", "voice"); put("voice", id) }.toString()
+    val taskCancel: String = buildJsonObject { put("type", "task.cancel") }.toString()
+    fun taskConfirm(approve: Boolean): String = buildJsonObject { put("type", "task.confirm"); put("approve", approve) }.toString()
 
     /** Query for the call socket; [callId] and [resume] rejoin a dropped call. */
     fun socketQuery(token: String, threadId: String?, voice: String?, callId: String?, resume: String?): Map<String, String> = buildMap {

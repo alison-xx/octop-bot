@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketState
 
 from octop.api.common.stream_auth import stream_user
+from octop.api.common.voice_call_tasks import task_starter
 from octop.api.deps import current_user, get_server
 from octop.i18n import tr
 from octop.infra.agents.bot_workspace import require_own_bot
@@ -406,6 +407,7 @@ async def call_socket(
                 thread_id=thread_id,
                 voice=voice,
                 locale=lang,
+                task_starter=task_starter(server, agent_id=agent_id, user=user, locale=lang),
             )
         except CallError as exc:
             with contextlib.suppress(RuntimeError, WebSocketDisconnect):

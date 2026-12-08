@@ -12,6 +12,10 @@ import { createPortal } from "react-dom";
 import {
   ChevronDown,
   ChevronUp,
+  CircleCheck,
+  CircleHelp,
+  CircleStop,
+  Loader2,
   Mic,
   MicOff,
   Phone,
@@ -20,6 +24,7 @@ import {
   RotateCcw,
   Settings2,
   Coins,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -38,7 +43,7 @@ import {
   type MicProblem,
 } from "../../utils/voiceCall/errors";
 import { floatingWindowEnabled } from "../../utils/voiceCall/floatPref";
-import type { CallSnapshot, VoiceCallEngine } from "./callEngine";
+import type { CallSnapshot, CallTask, VoiceCallEngine } from "./callEngine";
 import CallMini from "./CallMini";
 import { useDesktopCallFloat } from "./useDesktopCallFloat";
 import { pipSupported, usePictureInPicture } from "./usePictureInPicture";
@@ -595,6 +600,16 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
           </section>
         )}
 
+        {view.kind === "engine" && !finished && snapshot?.task && (
+          <CallTaskChip
+            key={snapshot.task.id}
+            task={snapshot.task}
+            answered={snapshot.taskAnswered}
+            onCancel={() => engine?.cancelTask()}
+            onConfirm={(approve) => engine?.confirmTask(approve)}
+          />
+        )}
+
         <div className={styles.srOnly} role="status" aria-live="polite">
           {statusLine}
         </div>
@@ -695,5 +710,98 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
           pip.win.document.body,
         )}
     </>
+  );
+}
+
+/** The one Bot task the call handed over: progress, approval, then the outcome. */
+function CallTaskChip({
+  task,
+  answered,
+  onCancel,
+  onConfirm,
+}: {
+  task: CallTask;
+  /** A button was pressed; wait for the server's next frame. */
+  answered: boolean;
+  onCancel: () => void;
+  onConfirm: (approve: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { status, title, step, summary } = task;
+  const icon =
+    status === "running" ? (
+      <Loader2 size={18} className={styles.spin} />
+    ) : status === "confirm" ? (
+      <CircleHelp size={18} />
+    ) : status === "done" ? (
+      <CircleCheck size={18} />
+    ) : status === "failed" ? (
+      <TriangleAlert size={18} />
+    ) : (
+      <CircleStop size={18} />
+    );
+  const line =
+    status === "running"
+      ? step || t("voiceCall.task.working")
+      : status === "confirm"
+      ? summary
+        ? t("voiceCall.task.needsOk", { summary })
+        : t("voiceCall.task.needsOkShort")
+      : status === "done"
+      ? summary || t("voiceCall.task.done")
+      : status === "failed"
+      ? summary
+        ? t("voiceCall.task.failedWithSummary", { summary })
+        : t("voiceCall.task.failed")
+      : t("voiceCall.task.cancelled");
+  return (
+    <section
+      className={styles.task}
+      data-status={status}
+      role="status"
+      aria-label={t("voiceCall.task.label")}
+      data-testid="voice-call-task"
+    >
+      <span className={styles.taskIcon} aria-hidden="true">
+        {icon}
+      </span>
+      <div className={styles.taskBody}>
+        <p className={styles.taskTitle} title={title}>
+          {title}
+        </p>
+        <p className={styles.taskLine}>{line}</p>
+      </div>
+      {status === "running" && (
+        <button
+          type="button"
+          className={styles.taskButton}
+          disabled={answered}
+          onClick={onCancel}
+        >
+          {t("voiceCall.task.stop")}
+        </button>
+      )}
+      {status === "confirm" && (
+        <span className={styles.taskActions}>
+          <button
+            type="button"
+            className={styles.taskButton}
+            disabled={answered}
+            onClick={() => onConfirm(false)}
+          >
+            {t("voiceCall.task.refuse")}
+          </button>
+          <button
+            type="button"
+            className={styles.taskButton}
+            data-primary
+            disabled={answered}
+            onClick={() => onConfirm(true)}
+          >
+            {t("voiceCall.task.approve")}
+          </button>
+        </span>
+      )}
+    </section>
   );
 }

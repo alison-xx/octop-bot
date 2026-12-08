@@ -210,9 +210,12 @@ class Upstream:
             await asyncio.wait_for(self._ws.close(), timeout=3)
 
 
-def session_config(*, instructions: str, voice: str) -> dict[str, Any]:
-    """The ``session.update`` body: server VAD turns, built-in transcription, web search on."""
-    return {
+def session_config(
+    *, instructions: str, voice: str, tools: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """The ``session.update`` body: server VAD turns, built-in transcription, web search on,
+    and the Bot-task functions when the call may hand work to the Bot."""
+    config: dict[str, Any] = {
         "modalities": ["text", "audio"],
         "voice": voice,
         "instructions": instructions,
@@ -220,6 +223,9 @@ def session_config(*, instructions: str, voice: str) -> dict[str, Any]:
         "max_history_turns": 20,
         "enable_search": True,
     }
+    if tools:
+        config["tools"] = tools
+    return config
 
 
 async def test_key(api_key: str) -> CallError | None:

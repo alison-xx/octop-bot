@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from octop.infra.agents.bot_workspace import require_own_bot
 from octop.infra.gateway.process.usage_record import record_turn_usage
 from octop.infra.gateway.threads import ThreadRegistry
-from octop.infra.voice_call import own_key, prefs
+from octop.infra.voice_call import own_key, prefs, tasks
 from octop.infra.voice_call.bridge import REGISTRY, CallSession, CallSetup
 from octop.infra.voice_call.history import write_call_history
 from octop.infra.voice_call.instructions import ChatLine, call_instructions
@@ -140,8 +141,12 @@ async def start_call(
     thread_id: str | None,
     voice: str | None,
     locale: str,
+    task_starter: Callable[[str], tasks.StartTask] | None = None,
 ) -> CallSession:
-    """Check the Bot, settle thread and voice, then open the upstream session."""
+    """Check the Bot, settle thread and voice, then open the upstream session.
+
+    ``task_starter`` (thread id → how to start a Bot task there) lets the call hand work to the Bot.
+    """
     from octop.infra.errors import OctopError  # noqa: PLC0415
 
     try:
@@ -224,5 +229,6 @@ async def start_call(
         write_history=write_history,
         greeting=greeting,
         record_usage=record_usage,
+        start_task=task_starter(thread) if task_starter is not None else None,
     )
     return await REGISTRY.start(setup)

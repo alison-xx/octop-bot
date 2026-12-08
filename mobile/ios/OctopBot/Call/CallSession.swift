@@ -57,9 +57,12 @@ final class CallSession: Identifiable {
     private(set) var voice: String?
     private(set) var threadId: String?
     private(set) var showHeadphoneTip = false
-    /// The Bot is running a task for this call ("执行中" on the floating window). Nothing sets it yet;
-    /// the task-dispatch work will.
-    var working = false
+    /// The Bot task this call started; a finished one folds away after a few seconds.
+    private(set) var task: CallTask?
+    /// A chip button was tapped; its buttons wait for the server's next `task` frame.
+    private(set) var taskAnswered = false
+    /// The Bot is running a task for this call ("执行中" on the floating window).
+    var working: Bool { task?.isActive ?? false }
     var muted = false {
         didSet {
             guard muted != oldValue else { return }
@@ -85,6 +88,7 @@ final class CallSession: Identifiable {
     private var pinger: Task<Void, Never>?
     private var reconnector: Task<Void, Never>?
     private var hangupTimeout: Task<Void, Never>?
+    private var taskFold: Task<Void, Never>?
     private var lastPong = Date()
     private var lastRTT: TimeInterval?
     private var activeObserver: NSObjectProtocol?
@@ -298,6 +302,8 @@ final class CallSession: Identifiable {
                 break
             }
             updateActivity()
+        case .task(let task):
+            showTask(task)
         case .error(let code, let message):
             finish(reason: "error", code: code, message: message)
         case .ended(let reason, let seconds, let thread):
@@ -310,6 +316,40 @@ final class CallSession: Identifiable {
         case .unknown:
             break
         }
+    }
+
+    /// How long a finished task stays on screen.
+    static let taskFoldDelay: Duration = .seconds(6)
+
+    private func showTask(_ next: CallTask) {
+        let changed = task?.id != next.id || task?.status != next.status
+        task = next
+        taskAnswered = false
+        taskFold?.cancel()
+        if changed && next.status == .confirm { Haptics.tap() }
+        updateActivity()
+        guard !next.isActive else { return }
+        taskFold = Task { [weak self] in
+            try? await Task.sleep(for: Self.taskFoldDelay)
+            guard !Task.isCancelled, let self, self.task == next else { return }
+            self.task = nil
+        }
+    }
+
+    /// The task chip's 取消 button.
+    func cancelTask() {
+        guard task?.isActive == true, !taskAnswered else { return }
+        Haptics.tap()
+        taskAnswered = true
+        send(["type": "task.cancel"])
+    }
+
+    /// The task chip's 同意 / 拒绝 buttons (the user can also answer out loud).
+    func confirmTask(_ approve: Bool) {
+        guard task?.status == .confirm, !taskAnswered else { return }
+        Haptics.tap()
+        taskAnswered = true
+        send(["type": "task.confirm", "approve": approve])
     }
 
     /// Enough to scroll back through a long call.
@@ -389,6 +429,8 @@ final class CallSession: Identifiable {
         upstreamReconnecting = false
         CallCuePlayer.shared.stopDialing()
         hangupTimeout?.cancel()
+        taskFold?.cancel()
+        task = nil
         reconnector?.cancel()
         pinger?.cancel()
         receiver?.cancel()

@@ -600,6 +600,109 @@
   text-align: center;
 }
 
+// The Bot task the call handed over (one at a time).
+.task {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 32px);
+  margin: 10px 16px 0;
+  padding: 10px 10px 10px 14px;
+  border-radius: 18px;
+  background: var(--call-surface);
+  box-shadow: inset 0 0 0 1px var(--call-line);
+  animation: vcTaskIn 0.24s ease-out;
+  &[data-status="done"] .taskIcon {
+    color: @call-green;
+  }
+  &[data-status="failed"] .taskIcon {
+    color: @hangup-red;
+  }
+  &[data-status="cancelled"] .taskIcon {
+    color: var(--call-muted);
+  }
+  &[data-status="confirm"] .taskLine,
+  &[data-status="done"] .taskLine,
+  &[data-status="failed"] .taskLine {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
+@keyframes vcTaskIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.taskIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--call-accent);
+}
+
+.taskBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.taskTitle,
+.taskLine {
+  margin: 0;
+  overflow: hidden;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taskTitle {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.taskLine {
+  margin-top: 2px;
+  color: var(--call-muted);
+  font-size: 13px;
+}
+
+.taskActions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.taskButton {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--call-accent);
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    background: var(--call-line);
+  }
+  &[data-primary] {
+    color: #fff;
+    background: var(--call-accent);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--call-accent);
+    outline-offset: 2px;
+  }
+}
+
 .controls {
   display: flex;
   align-items: center;
@@ -668,7 +771,8 @@
   .ring,
   .arc,
   .panel,
-  .backdrop {
+  .backdrop,
+  .task {
     animation: none !important;
   }
 }
