@@ -1,4 +1,4 @@
--- Schema v38: audit categories (docs/octop-bot-enterprise.md §7.8).
+-- Schema v39: audit categories (docs/octop-bot-enterprise.md §7.8).
 -- ``category`` groups actions for the enterprise audit page (auth, members, permissions,
 -- resource, models, bots, knowledge, connectors, security, bot_action, system, other); new rows
 -- get it from ``octop.infra.utils.audit_categories.category_for``, which this backfill mirrors.
@@ -49,4 +49,4 @@ WHERE department_id IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_audit_category ON audit_log(category, id);
 
-UPDATE _schema_version SET version = 38;
+UPDATE _schema_version SET version = 39;

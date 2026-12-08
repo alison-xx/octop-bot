@@ -14,6 +14,10 @@ from octop.cli.support.db import (
 )
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
+from octop.infra.agents.providers.store import (
+    merge_provider_display_name_extra,
+    provider_display_name_from_row,
+)
 from octop.infra.cron.script_policy import assert_cron_script_allowed
 from octop.infra.cron.session_target import thread_target_key
 from octop.infra.cron.task_type import normalize_cron_task
@@ -42,6 +46,7 @@ def _provider_row_to_dict(row: Any) -> dict[str, Any]:
     return {
         "id": row.id,
         "name": row.name,
+        "display_name": provider_display_name_from_row(row),
         "kind": row.kind,
         "base_url": row.base_url,
         "api_key": row.api_key,
@@ -101,9 +106,8 @@ def create_user_offline(
             and svc.user_repo.get_by_email(normalized_email) is not None
         ):
             raise OctopError(ErrorCode.EMAIL_TAKEN, f"email {normalized_email!r} already exists")
-        from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+        from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
-        ensure_seat_available(svc)
         permissions = None
         role_name = None
         policies: list[tuple[str, str]] = []
@@ -113,15 +117,16 @@ def create_user_offline(
             assignment = seeded_user_role_assignment(svc.db)
             if assignment is not None:
                 role, role_name, permissions, policies = assignment
-        uid = svc.user_repo.create(
-            username=username,
-            password_hash=hash_password(password),
-            role=role,
-            display_name=display_name,
-            email=normalized_email,
-            permissions=permissions,
-            role_name=role_name,
-        )
+        with seat_taken(svc):
+            uid = svc.user_repo.create(
+                username=username,
+                password_hash=hash_password(password),
+                role=role,
+                display_name=display_name,
+                email=normalized_email,
+                permissions=permissions,
+                role_name=role_name,
+            )
         if policies:
             svc.user_policy_repo.merge(uid, dict(policies))
         row = svc.user_repo.get(uid)
@@ -444,10 +449,14 @@ def create_provider_offline(
     kind: str,
     base_url: str | None = None,
     api_key: str | None = None,
+    display_name: str | None = None,
     models: list[dict[str, Any]] | None = None,
     home: Path | None = None,
 ) -> dict[str, Any]:
     models_json = json.dumps(models) if models is not None else None
+    extra_json = (
+        merge_provider_display_name_extra(None, display_name) if display_name is not None else None
+    )
     with open_cli_services(home) as svc:
         if svc.provider_repo.get_by_name(name) is not None:
             raise OctopError(ErrorCode.PROVIDER_NAME_TAKEN, f"provider {name!r} already exists")
@@ -456,6 +465,7 @@ def create_provider_offline(
             kind=kind,
             base_url=base_url,
             api_key=api_key,
+            extra_json=extra_json,
             models_json=models_json,
         )
         row = svc.provider_repo.get(pid)

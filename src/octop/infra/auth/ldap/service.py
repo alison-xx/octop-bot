@@ -247,9 +247,8 @@ class LdapAuthService:
                 identity.username,
                 config.subject_attribute,
             )
-        from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+        from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
-        ensure_seat_available(self._services)
         wants_admin = identity.is_member_of(config.admin_groups)
         template_id = ADMIN_USER_ROLE_ID if wants_admin else Role.USER.value
         assignment = role_assignment_for(self._services.db, template_id)
@@ -260,17 +259,18 @@ class LdapAuthService:
             identity.subject,
         )
         try:
-            uid = self._services.user_repo.create(
-                username=username,
-                password_hash=None,
-                role=role_id,
-                display_name=identity.display_name,
-                email=self._claimable_email(identity.email, None),
-                sso_provider_id=row.id,
-                sso_subject=identity.subject,
-                permissions=permissions,
-                role_name=role_name,
-            )
+            with seat_taken(self._services):
+                uid = self._services.user_repo.create(
+                    username=username,
+                    password_hash=None,
+                    role=role_id,
+                    display_name=identity.display_name,
+                    email=self._claimable_email(identity.email, None),
+                    sso_provider_id=row.id,
+                    sso_subject=identity.subject,
+                    permissions=permissions,
+                    role_name=role_name,
+                )
         except Exception as exc:
             # Only a concurrent first login may be absorbed: that race is real
             # (two workers, same new user) and resolves to the winner's row. Any

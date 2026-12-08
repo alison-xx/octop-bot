@@ -10,6 +10,7 @@ from octop.infra.enterprise.license.state import (
     is_license_manager,
     license_enforced,
     license_status,
+    seat_taken,
 )
 from octop.infra.enterprise.license.token import License, LicenseError, sign_license, verify_license
 
@@ -25,6 +26,7 @@ __all__ = [
     "is_license_manager",
     "license_enforced",
     "license_status",
+    "seat_taken",
     "sign_license",
     "verify_license",
 ]
