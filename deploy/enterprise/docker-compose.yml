@@ -1,0 +1,30 @@
+# =============================================================================
+# Octop Bot 企业版 · 私有化部署（Docker）
+#
+#   cp .env.example .env    # 填写管理员密码、端口
+#   docker compose up -d
+#
+# 不需要外网：镜像离线导入（install.sh），模型用内网的 OpenAI 兼容服务。
+# 部署手册：docs/octop-bot-enterprise-onprem.md
+# =============================================================================
+
+name: octop-bot-enterprise
+services:
+  bot:
+    image: ${OCTOP_BOT_IMAGE:?在 .env 里设置 OCTOP_BOT_IMAGE（install.sh 会自动写入）}
+    restart: unless-stopped
+    ports:
+      - "${OCTOP_BOT_PORT:-8090}:8088"
+    volumes:
+      - ${OCTOP_BOT_DATA:-./data}:/data
+    environment:
+      - HOME=/data
+      - OCTOP_BOT_WEB=1
+      - OCTOP_BOT_ENTERPRISE=1
+      - OCTOP_DEFAULT_PASSWORD=${OCTOP_ADMIN_PASSWORD:-}
+      - OCTOP_ADMIN_USERNAME=${OCTOP_ADMIN_USERNAME:-admin}
+      - OCTOP_ADMIN_DISPLAY_NAME=${OCTOP_ADMIN_DISPLAY_NAME:-管理员}
+      - OCTOP_DEFAULT_TIMEZONE=${OCTOP_DEFAULT_TIMEZONE:-Asia/Shanghai}
+      - OCTOP_LOG_LEVEL=${OCTOP_LOG_LEVEL:-info}
+      # 可选：PostgreSQL（不填则用数据卷里的 SQLite）
+      - OCTOP_DATABASE_URL=${OCTOP_DATABASE_URL:-}

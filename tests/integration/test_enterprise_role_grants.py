@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from octop.infra.enterprise.license import state as license_state
 from octop.infra.enterprise.roles import seed_enterprise_roles
 from tests.support.auth import TEST_PASSWORD, bearer, login
 
@@ -14,6 +15,8 @@ INVITES = "/api/users/invites"
 async def org_admin(env, monkeypatch):
     client, srv, auth = env
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    # Seats are covered by test_enterprise_license_api; these tests need a fourth account.
+    monkeypatch.setattr(license_state, "license_enforced", lambda: False)
     seed_enterprise_roles(srv.services.db)
     res = await client.post(
         "/api/users",

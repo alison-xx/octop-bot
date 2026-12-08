@@ -18,6 +18,8 @@ export interface BotServerInfo {
     file_store: "local" | "object";
     /** Octop Bot cloud offers enterprise plans. */
     enterprise_offer?: boolean;
+    /** A private enterprise deployment: seats come from an installed license. */
+    enterprise_license?: boolean;
   };
 }
 
