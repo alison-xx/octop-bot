@@ -7,8 +7,9 @@ the model gets a ``web_search`` tool: one short request (the query alone) with s
 whose answer and numbered sources come back as the tool result.
 
 On that line the tool replaces Octop's other search tools (searchfree and friends); on any
-other model it stays hidden. A failed search is reported to the model as an error, never
-retried with another search tool.
+other model it stays hidden, and a call to it by name (from a thread's history) is refused
+without searching, so nothing is billed. A failed search is reported to the model as an
+error, never retried with another search tool.
 """
 
 from __future__ import annotations
@@ -27,8 +28,10 @@ from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
+from octop.i18n import tr
 from octop.infra.agents.providers.lynxce_media import AuthSource
 from octop.infra.agents.settings.tool_catalog import WEB_SEARCH_TOOLS
+from octop.infra.utils.locale import DEFAULT_LOCALE, Locale
 
 TOOL_NAME = "web_search"
 # Set by AccountModel.request for the turns that run on the Lynxce DeepSeek line.
@@ -83,22 +86,31 @@ def _link(title: str, url: str) -> str:
     return f"[{title}]({url})"
 
 
-def _error(response: httpx.Response) -> ToolException:
+def _text(key: str, locale: Locale, **kwargs: object) -> str:
+    return tr(f"octop_bot.web_search.{key}", locale, **kwargs)
+
+
+def _error(response: httpx.Response, locale: Locale) -> ToolException:
     if response.status_code == 401:
-        return ToolException("联网搜索失败：灵策账号登录已失效，请重新登录灵策后再试。")
+        return ToolException(_text("unauthorized", locale))
     if response.status_code == 402:
-        return ToolException("联网搜索失败：灵策积分不足（每次搜索约 3.6 积分），请充值后再试。")
-    return ToolException(f"联网搜索失败：灵策网关返回 HTTP {response.status_code}，请稍后再试。")
+        return ToolException(_text("no_credits", locale))
+    return ToolException(_text("http_error", locale, status=response.status_code))
 
 
-def lynxce_web_search_tool(auth: AuthSource, *, bot_id: str | None = None) -> BaseTool:
-    """The ``web_search`` tool, billed to the Lynxce credential ``auth`` resolves."""
+def lynxce_web_search_tool(
+    auth: AuthSource, *, bot_id: str | None = None, locale: Locale = DEFAULT_LOCALE
+) -> BaseTool:
+    """The ``web_search`` tool, billed to the Lynxce credential ``auth`` resolves.
+
+    ``locale`` is the Bot owner's: errors and the sources heading show in tool cards.
+    """
     from octop.infra.agents.providers.lynxce import lynxce_headers  # noqa: PLC0415
 
     async def web_search(query: str) -> str:
         query = query.strip()
         if not query:
-            raise ToolException("联网搜索失败：搜索词为空。")
+            raise ToolException(_text("empty_query", locale))
         creds = await auth()
         body = {
             "model": MODEL,
@@ -117,25 +129,23 @@ def lynxce_web_search_tool(auth: AuthSource, *, bot_id: str | None = None) -> Ba
                     f"{creds.base_url.rstrip('/')}/chat/completions", json=body, headers=headers
                 )
         except httpx.HTTPError as exc:
-            raise ToolException("联网搜索失败：连不上灵策网关，请稍后再试。") from exc
+            raise ToolException(_text("unreachable", locale)) from exc
         if not response.is_success:
-            raise _error(response)
+            raise _error(response, locale)
         try:
             choices = response.json().get("choices") or []
             message = choices[0].get("message") or {}
         except (ValueError, AttributeError, IndexError) as exc:
-            raise ToolException("联网搜索失败：灵策网关返回了无法识别的结果。") from exc
+            raise ToolException(_text("bad_response", locale)) from exc
         sources = _sources(message)
         if not sources:
-            raise ToolException(
-                "联网搜索没有找到相关网页（本次不收搜索费）。可以换个更具体的搜索词再试。"
-            )
+            raise ToolException(_text("no_results", locale))
         summary = _GATEWAY_SOURCES.sub("", str(message.get("content") or "")).strip()
         lines = [f"- [{i}] {_link(title, url)}" for i, title, url in sources]
         return (
-            f"{summary}\n\n来源：\n"
+            f"{summary}\n\n{_text('sources', locale)}\n"
             + "\n".join(lines)
-            + "\n\n回答用户时，在末尾单起一段「来源：」，按「- [n] [标题](链接)」列出你用到的来源。"
+            + f"\n\n{_text('cite', locale)}"
         )
 
     return StructuredTool.from_function(
@@ -177,11 +187,13 @@ class LynxceWebSearch(AgentMiddleware[Any, Any]):
 
     A thread that searched with searchfree before keeps calling it by name from its history,
     even when the tool is not offered (seen live 12-05); on this line such calls run
-    ``web_search`` with the same query instead.
+    ``web_search`` with the same query instead. Off the line it is the other way round: a
+    ``web_search`` call is refused without searching, so Lynxce bills nothing.
     """
 
-    def __init__(self, tool: BaseTool) -> None:
+    def __init__(self, tool: BaseTool, *, locale: Locale = DEFAULT_LOCALE) -> None:
         self.tools = [tool]
+        self.locale = locale
 
     async def awrap_tool_call(
         self,
@@ -189,6 +201,13 @@ class LynxceWebSearch(AgentMiddleware[Any, Any]):
         handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]],
     ) -> ToolMessage | Command[Any]:
         call = request.tool_call
+        if call.get("name") == TOOL_NAME and not _on_line():
+            return ToolMessage(
+                content=_text("off_line", self.locale),
+                tool_call_id=str(call.get("id") or ""),
+                name=TOOL_NAME,
+                status="error",
+            )
         if call.get("name") not in WEB_SEARCH_TOOLS or not _on_line():
             return await handler(request)
         result = await self.tools[0].ainvoke({"query": _query(call.get("args"))})

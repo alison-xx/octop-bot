@@ -77,6 +77,7 @@ from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
     chat_type_from_message,
     conversation_api_user_id,
+    is_owner_turn,
     resolve_user_id_for_message,
     session_key_from_message,
     session_metadata_from_message,
@@ -1287,6 +1288,9 @@ class GlobalProcessor:
             explicit=None,
             apply_defaults=True,
             raise_on_failure=False,
+            owner_turn=is_owner_turn(
+                msg, agent_owner_id=agent_row.user_id if agent_row is not None else None
+            ),
         )
         mcp_servers = resolved_mcp.harness if resolved_mcp is not None else None
         shown_mcp = resolved_mcp.shown if resolved_mcp is not None else None
@@ -2022,11 +2026,15 @@ class GlobalProcessor:
         else:
             explicit_mcp = None
             apply_defaults = True
+        owner_row = self._agent_repo.get(agent_id)
         resolved_mcp = await self._resolve_turn_mcp_servers(
             agent_id=agent_id,
             user_id=user_id,
             explicit=explicit_mcp,
             apply_defaults=apply_defaults,
+            owner_turn=is_owner_turn(
+                msg, agent_owner_id=owner_row.user_id if owner_row is not None else None
+            ),
         )
         mcp_servers = resolved_mcp.harness if resolved_mcp is not None else None
         shown_mcp = resolved_mcp.shown if resolved_mcp is not None else None
@@ -2315,6 +2323,7 @@ class GlobalProcessor:
         explicit: list[str] | None,
         apply_defaults: bool | None = None,
         raise_on_failure: bool = True,
+        owner_turn: bool = False,
     ) -> _ResolvedTurnMcp | None:
         """Merge turn picks with default_open and ensure tools are loaded.
 
@@ -2331,6 +2340,7 @@ class GlobalProcessor:
             user_id=user_id,
             explicit=explicit,
             apply_defaults=apply_defaults,
+            owner_turn=owner_turn,
         )
         if resolved is None:
             return None
