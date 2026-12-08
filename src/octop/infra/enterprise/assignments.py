@@ -42,8 +42,10 @@ class Viewer:
     role: str | None = None
     group_ids: frozenset[str] = field(default_factory=frozenset)
     """Enabled groups only: a disabled group grants nothing."""
-    department_ids: frozenset[str] = field(default_factory=frozenset)
-    """The account's departments and their parents (departments arrive in E1)."""
+    department_id: str | None = None
+    """The account's main department."""
+    department_path: frozenset[str] = field(default_factory=frozenset)
+    """The main department and every department above it."""
 
 
 def matches(row: Any, viewer: Viewer) -> bool:
@@ -59,7 +61,9 @@ def matches(row: Any, viewer: Viewer) -> bool:
     if kind == SUBJECT_GROUP:
         return subject in viewer.group_ids
     if kind == SUBJECT_DEPARTMENT:
-        return subject in viewer.department_ids
+        if subject == viewer.department_id:
+            return True
+        return bool(getattr(row, "include_children", True)) and subject in viewer.department_path
     return False
 
 
@@ -92,10 +96,16 @@ def viewer_for(repos: Any, user_id: int) -> Viewer:
     user = repos.user_repo.get(user_id)
     enabled = {row.user_group_id for row in repos.user_group_repo.list_all() if row.enabled}
     member = repos.user_group_member_repo.group_ids_for_user(user_id)
+    department_id = getattr(user, "department_id", None) if user is not None else None
+    department = repos.org_department_repo.get(department_id) if department_id else None
     return Viewer(
         user_id=user_id,
         role=getattr(user, "role", None) if user is not None else None,
         group_ids=frozenset(set(member) & enabled),
+        department_id=department_id or None,
+        department_path=(
+            frozenset(department.ancestors_and_self()) if department is not None else frozenset()
+        ),
     )
 
 
@@ -103,7 +113,10 @@ def assignment_visibility_sql(resource_type: str, key_expr: str) -> str:
     """SQL twin of :func:`visible` for list queries. Binds the user id once (``?``).
 
     ``resource_type`` and ``key_expr`` are fixed by the caller, not request data.
-    Department rows never match here; departments arrive with their own table in E1.
+    A department row matches the account's main department, and also every department below
+    it when ``include_children`` is set: the main department's ``path`` holds the row's id.
+    Department ids are ULIDs; the row must also name a real department, so an id carrying a
+    ``LIKE`` wildcard can never widen the match.
     """
     match = (
         "(a.subject_type = 'org'"
@@ -112,7 +125,13 @@ def assignment_visibility_sql(resource_type: str, key_expr: str) -> str:
         " OR (a.subject_type = 'group' AND a.subject_id IN ("
         "SELECT m.user_group_id FROM user_group_member m"
         " JOIN user_group ug ON ug.user_group_id = m.user_group_id AND ug.enabled = 1"
-        " WHERE m.user_id = u.id)))"
+        " WHERE m.user_id = u.id))"
+        " OR (a.subject_type = 'department' AND u.department_id IS NOT NULL AND ("
+        "a.subject_id = u.department_id"
+        " OR (a.include_children = 1 AND EXISTS (SELECT 1 FROM org_departments d"
+        " WHERE d.department_id = u.department_id"
+        " AND d.path LIKE '%/' || a.subject_id || '/%'"
+        " AND EXISTS (SELECT 1 FROM org_departments x WHERE x.department_id = a.subject_id))))))"
     )
     resource = f"a.resource_type = '{resource_type}' AND a.resource_key = {key_expr}"
     return (

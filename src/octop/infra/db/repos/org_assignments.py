@@ -81,20 +81,43 @@ class OrgAssignmentRepo:
         mode: str,
         created_by: int | None = None,
     ) -> None:
-        """Make *subject_ids* the only ``subject_type`` rows of one resource."""
+        """Make *subject_ids* the only ``subject_type`` rows of one resource.
+
+        A subject that already had a row keeps its mode (and ``include_children``); only new
+        subjects get *mode*. The user-group picker therefore never resets a group that the
+        enterprise console made ``default`` or ``required``.
+        """
         now = now_ts()
         with self._db.transaction() as conn:
+            kept = {
+                str(r["subject_id"]): (str(r["mode"]), int(r["include_children"]))
+                for r in conn.execute(
+                    "SELECT subject_id, mode, include_children FROM org_assignments"
+                    " WHERE resource_type = ? AND resource_key = ? AND subject_type = ?",
+                    (resource_type, resource_key, subject_type),
+                ).fetchall()
+            }
             conn.execute(
                 "DELETE FROM org_assignments"
                 " WHERE resource_type = ? AND resource_key = ? AND subject_type = ?",
                 (resource_type, resource_key, subject_type),
             )
             for subject_id in subject_ids:
+                row_mode, children = kept.get(subject_id, (mode, 1))
                 conn.execute(
                     "INSERT INTO org_assignments(resource_type, resource_key, subject_type,"
                     " subject_id, mode, include_children, created_by, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
-                    (resource_type, resource_key, subject_type, subject_id, mode, created_by, now),
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        resource_type,
+                        resource_key,
+                        subject_type,
+                        subject_id,
+                        row_mode,
+                        children,
+                        created_by,
+                        now,
+                    ),
                 )
 
     def delete_resource(self, resource_type: str, resource_key: str) -> None:

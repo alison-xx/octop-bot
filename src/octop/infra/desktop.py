@@ -90,6 +90,14 @@ def bot_enterprise_enabled() -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def bot_enterprise_org_id() -> str | None:
+    """The Lynxce organization an enterprise instance serves (``OCTOP_BOT_ENTERPRISE_ORG_ID``).
+
+    Only active members of this organization sign in; unset, no Lynxce account does.
+    """
+    return (os.environ.get("OCTOP_BOT_ENTERPRISE_ORG_ID") or "").strip() or None
+
+
 def bot_product_enabled() -> bool:
     """Any Octop Bot edition: the desktop Bot app, the Bot web/NAS build or the Bot cloud."""
     return bot_desktop_enabled() or bot_web_enabled() or bot_cloud_enabled()

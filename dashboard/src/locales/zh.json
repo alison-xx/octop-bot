@@ -980,6 +980,7 @@
   },
   "apiErrors": {
     "BOT_CLOUD_ACCOUNT_REQUIRED": "请登录灵策云账号。切换账号后，请重新打开此操作。",
+    "ENTERPRISE_NOT_MEMBER": "这个 Octop Bot 属于一家企业，请用该企业在职成员的灵策账号登录。",
     "BOT_COMPUTER_OPERATION_TIMEOUT": "云电脑响应超时，刚才的操作可能还在执行。请先查看云电脑，再决定是否重试。",
     "BOT_CLOUD_REVERIFY_REQUIRED": "请再验证一次灵策账号以开通云电脑。",
     "BOT_COMPUTER_TRANSFERS_BUSY": "已有两个文件正在传输，请等其中一个完成后重试。",
@@ -10681,8 +10682,25 @@
       "done": "我已保存"
     },
     "enterprise": {
+      "members": {
+        "description": "部门和成员来自灵策企业空间，这里只读。在灵策里加人、调部门、改角色后，点「从灵策同步」或等成员下次登录即可生效。",
+        "sync": "从灵策同步",
+        "synced": "已同步",
+        "syncFailed": "同步失败",
+        "loadFailed": "企业目录加载失败，请稍后再试。",
+        "departments": "部门",
+        "members": "成员",
+        "noDepartments": "还没有部门",
+        "noMembers": "还没有成员登录过",
+        "noDepartment": "未分配部门",
+        "memberCount": "{{count}} 人",
+        "status": {
+          "active": "在职",
+          "suspended": "已停用",
+          "left": "已离开"
+        }
+      },
       "manageTitle": "企业管理",
-      "manageDescription": "企业的成员、模型、Bot、知识库和使用策略都在这里统一配置，员工打开客户端就能直接用。这些功能正在陆续上线。",
       "menu": "开通企业版",
       "description": "公司统一配好模型、专家 Bot 和知识库，员工打开 Octop Bot 直接用。",
       "inactive": "{{organization}} 的企业版套餐未生效",

@@ -924,6 +924,8 @@ class UserManager:
             self._services.agent_repo.delete(shadow.agent_id)
             self._services.settings_repo.delete(f"octop_bot:shadow:{shadow.agent_id}")
         self._services.user_repo.delete(row.id)
+        # org_assignments has no foreign keys: drop the rows that named this account.
+        self._services.org_assignment_repo.delete_subject("user", str(row.id))
         self._services.audit_repo.write(actor=ACTOR_ADMIN, action="user.delete", target=username)
 
     def _purge_owned_stores(self, owned: builtins.list[Any]) -> None:
