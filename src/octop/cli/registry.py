@@ -23,6 +23,11 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "models": (".commands.models", "models", "Provider presets and resolved models."),
     "skills": (".commands.skills", "skills", "Per-agent skill enable/disable."),
     "admin": (".commands.admin", "admin", "Admin commands."),
+    "enterprise": (
+        ".commands.enterprise",
+        "enterprise",
+        "Enterprise license and enterprise codes.",
+    ),
     "captcha": (
         ".commands.captcha",
         "captcha",

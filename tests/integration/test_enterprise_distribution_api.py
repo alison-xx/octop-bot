@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from octop.infra.enterprise import distribution
+from octop.infra.enterprise.license import state as license_state
 from octop.infra.enterprise.roles import ORG_ADMIN_PERMISSIONS, seed_enterprise_roles
 from tests.support.auth import create_user, resolve_user_id
 
@@ -20,6 +21,9 @@ MODELS = [
 async def company(env, monkeypatch):
     c, srv, auth = env
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    # Seats are covered by test_enterprise_license_api; this company needs more than the
+    # three accounts an unlicensed private deployment allows.
+    monkeypatch.setattr(license_state, "license_enforced", lambda: False)
     seed_enterprise_roles(srv.services.db)
     r = await c.post(
         "/api/admin/providers",

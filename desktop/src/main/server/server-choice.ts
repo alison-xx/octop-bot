@@ -130,13 +130,17 @@ export function botProfileName(productName: string, isPackaged: boolean): string
   return isPackaged ? productName : `${productName} Dev`;
 }
 
-export type RemoteFailureAction = "local" | "another" | "retry";
+export type RemoteFailureAction = "local" | "another" | "retry" | "quit";
 
-/** The dialog shown when the server chosen last time does not answer. */
+/**
+ * The dialog shown when the server chosen last time does not answer. `locked`: an
+ * enterprise preconfiguration allows only the company server, so the choice is retry or quit.
+ */
 export function remoteFailurePrompt(
   origin: string,
   description: string,
   zh: boolean,
+  locked = false,
 ): {
   message: string;
   detail: string;
@@ -146,6 +150,18 @@ export function remoteFailurePrompt(
   cancelId: number;
 } {
   const host = new URL(origin).host;
+  if (locked) {
+    return {
+      message: zh ? `公司服务器 ${host} 暂时连不上` : `Can't reach ${host}, your company's server`,
+      detail: zh
+        ? `请确认电脑连着公司网络，或联系公司 IT。\n（${description}）`
+        : `Check that this computer is on your company network, or contact your IT team.\n(${description})`,
+      buttons: zh ? ["重试", "退出"] : ["Retry", "Quit"],
+      actions: ["retry", "quit"],
+      defaultId: 0,
+      cancelId: 1,
+    };
+  }
   return {
     message: zh ? `上次连接的服务器 ${host} 暂时连不上` : `Can't reach ${host}, the server you used last time`,
     detail: zh
@@ -199,4 +215,38 @@ export async function probeServer(origin: string, fetchImpl: Fetch, timeoutMs = 
   );
   if (legacy === true) return { ok: true };
   return { ok: false, reason: legacy === null ? "unreachable" : "not-octop" };
+}
+
+/** Letters and digits of an enterprise code: no 0/O/1/I/L (src/octop/infra/enterprise/codes.py). */
+const ENTERPRISE_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6,12}$/;
+
+/** "abcd-2345" → "ABCD2345" when the text can be an enterprise code, else null. */
+export function enterpriseCode(input: string): string | null {
+  const code = input.replace(/[\s-]/g, "").toUpperCase();
+  return ENTERPRISE_CODE.test(code) ? code : null;
+}
+
+export type CodeLookup =
+  | { ok: true; origin: string; name: string }
+  | { ok: false; reason: "code-unknown" | "code-offline" };
+
+/** Octop Bot cloud turns a company's enterprise code into its server address. */
+export async function resolveEnterpriseCode(code: string, fetchImpl: Fetch, timeoutMs = 8000): Promise<CodeLookup> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(`${LYNXCE_CLOUD_ORIGIN}/api/octop-bot/enterprise/code/${code}`, {
+      signal: controller.signal,
+      redirect: "error",
+    });
+    if (!res.ok) return { ok: false, reason: res.status === 404 ? "code-unknown" : "code-offline" };
+    const body = (await res.json().catch(() => null)) as { origin?: unknown; name?: unknown } | null;
+    const checked = normalizeServerAddress(typeof body?.origin === "string" ? body.origin : "");
+    if (!checked.ok || checked.origin !== body?.origin) return { ok: false, reason: "code-unknown" };
+    return { ok: true, origin: checked.origin, name: typeof body?.name === "string" ? body.name : "" };
+  } catch {
+    return { ok: false, reason: "code-offline" };
+  } finally {
+    clearTimeout(timer);
+  }
 }

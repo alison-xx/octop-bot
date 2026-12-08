@@ -208,6 +208,9 @@ class InviteService:
         if name == "":
             name = None
         normalized_email = parse_optional_email(email)
+        from octop.infra.enterprise.license import ensure_seat_available  # noqa: PLC0415
+
+        ensure_seat_available(self._services)
         account_role, perm_list, policy_pairs, role_name = _role_defaults_for_invite(
             self._services.db,
             self._usable_invite(cleaned_code),

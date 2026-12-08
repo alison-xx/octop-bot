@@ -2,11 +2,12 @@ import { useState } from "react";
 import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCan } from "../../../utils/permissions";
+import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
 
-type Tab = "members" | "models";
+type Tab = "members" | "models" | "license";
 
 const TABS = [
   {
@@ -19,6 +20,12 @@ const TABS = [
     labelKey: "botSettings.enterprise.tabs.models",
     permission: "org.models",
   },
+  {
+    // Private deployments only: the seat license installed on this instance.
+    key: "license",
+    labelKey: "botSettings.enterprise.tabs.license",
+    permission: "org.overview",
+  },
 ] as const;
 
 /**
@@ -27,11 +34,18 @@ const TABS = [
  */
 export default function SettingsEnterprise({
   mode,
+  license = false,
 }: {
   mode: "manage" | "offer";
+  /** A private deployment: offer the seat license tab. */
+  license?: boolean;
 }) {
   const user = useCurrentUser();
-  const tabs = TABS.filter((tab) => !user || userCan(user, tab.permission));
+  const tabs = TABS.filter(
+    (tab) =>
+      (tab.key !== "license" || license) &&
+      (!user || userCan(user, tab.permission)),
+  );
   const [picked, setPicked] = useState<Tab>("members");
   if (mode === "offer") return <SettingsEnterpriseOffer />;
   const active = tabs.some((tab) => tab.key === picked)
@@ -44,6 +58,8 @@ export default function SettingsEnterprise({
       )}
       {active === "models" ? (
         <SettingsEnterpriseModels />
+      ) : active === "license" ? (
+        <SettingsEnterpriseLicense />
       ) : (
         <SettingsEnterpriseMembers />
       )}

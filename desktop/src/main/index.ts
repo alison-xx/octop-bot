@@ -50,6 +50,12 @@ import {
   remoteFailurePrompt,
   ServerChoiceStore,
 } from "./server/server-choice";
+import {
+  applyPreconfig,
+  loadPreconfig,
+  preconfigPaths,
+  type EnterprisePreconfig,
+} from "./server/enterprise-preconfig";
 import { uiLocale } from "./ui-locale";
 import {
   cloudOrigin,
@@ -209,6 +215,8 @@ let callFloat: CallFloat | null = null;
 // Octop Bot can run on a self-hosted server instead of its own local service.
 let serverChoice: ServerChoiceStore | null = null;
 let serverPicker: ServerPicker | null = null;
+/** IT's octop-enterprise.json: the company server this app opens (and, locked, only that). */
+let enterprisePreconfig: EnterprisePreconfig | null = null;
 // Set when this launch shows a self-hosted server; no local service runs then.
 let remoteOrigin: string | null = null;
 // Octop Bot background updates (packaged Bot builds only) and the last verified manifest.
@@ -1324,6 +1332,10 @@ function serverMenuItems(): MenuItemConstructorOptions[] {
   if (!botOnly || !serverChoice) return [];
   const zh = uiLocale().startsWith("zh");
   const { current, recent } = serverChoice.load();
+  if (enterprisePreconfig?.lock) {
+    const host = new URL(enterprisePreconfig.server).host;
+    return [{ label: enterprisePreconfig.name ? `${enterprisePreconfig.name} · ${host}` : host, enabled: false }];
+  }
   return [
     {
       label: zh ? "服务器" : "Server",
@@ -1432,7 +1444,12 @@ function openRemoteWindow(origin: string): BrowserWindow {
 async function showRemoteFailure(win: BrowserWindow, origin: string, description: string): Promise<void> {
   if (win.isDestroyed()) return;
   if (!win.isVisible()) win.show();
-  const prompt = remoteFailurePrompt(origin, description, uiLocale().toLowerCase().startsWith("zh"));
+  const prompt = remoteFailurePrompt(
+    origin,
+    description,
+    uiLocale().toLowerCase().startsWith("zh"),
+    enterprisePreconfig?.lock === true,
+  );
   const { response } = await dialog.showMessageBox(win, {
     type: "warning",
     message: prompt.message,
@@ -1444,6 +1461,7 @@ async function showRemoteFailure(win: BrowserWindow, origin: string, description
   if (win.isDestroyed()) return;
   const action = prompt.actions[response] ?? "retry";
   if (action === "retry") void win.loadURL(origin + BOT_HOME_PATH);
+  else if (action === "quit") app.quit();
   else if (action === "local") serverPicker?.switchTo(null);
   else serverPicker?.open(win);
 }
@@ -1580,7 +1598,13 @@ async function boot(): Promise<void> {
   if (botOnly) {
     const choicePath = defaultServerChoicePath(app.getPath("userData"));
     serverChoice = new ServerChoiceStore(choicePath);
-    if (!existsSync(choicePath)) {
+    const firstLaunch = !existsSync(choicePath);
+    const preconfig = loadPreconfig(preconfigPaths(process.platform, process.env));
+    if (preconfig && !preconfig.ok) {
+      console.warn(`[enterprise] ignoring ${preconfig.path}: ${preconfig.reason}`);
+    }
+    enterprisePreconfig = preconfig?.ok ? preconfig.preconfig : null;
+    if (firstLaunch && !enterprisePreconfig) {
       showWorkspaceLogin ||= !pendingDeepPath;
       serverChoice.select(null);
     }
@@ -1589,9 +1613,14 @@ async function boot(): Promise<void> {
       restart: restartApp,
       icon: botWindowIcon(),
       allowLoopback: !app.isPackaged,
+      locked: enterprisePreconfig?.lock === true,
     });
-    // A loopback server left by a development run: start on this computer, without asking.
-    remoteOrigin = (app.isPackaged ? serverChoice.dropLoopback() : serverChoice.load()).current;
+    if (enterprisePreconfig) {
+      remoteOrigin = applyPreconfig(serverChoice, enterprisePreconfig, firstLaunch);
+    } else {
+      // A loopback server left by a development run: start on this computer, without asking.
+      remoteOrigin = (app.isPackaged ? serverChoice.dropLoopback() : serverChoice.load()).current;
+    }
   }
   if (remoteOrigin) installRemoteMenu();
   else installAppMenu(appVersion);

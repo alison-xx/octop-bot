@@ -23,6 +23,7 @@ from octop.infra.auth.tokens import InvalidToken as InvalidToken
 from octop.infra.auth.tokens import TokenExpired as TokenExpired
 from octop.infra.auth.tokens import decode_token as decode_token
 from octop.infra.auth.tokens import sign_token as sign_token
+from octop.infra.enterprise.license import ensure_member_access
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.extensions import extension_public_paths
 from octop.infra.users.permissions import PERMISSIONS, user_has_permission
@@ -61,6 +62,8 @@ _JWT_EXEMPT_PREFIXES = (
     "/api/v1/",
     # The Bot market catalog is static and public (website links, plain <img> portraits).
     "/api/octop-bot/market/",
+    # Desktop apps turn a typed enterprise code into an address (cloud only, rate limited).
+    "/api/octop-bot/enterprise/code/",
     # External IM platform webhooks (verified by channel signature / verify_token).
     "/api/channels/webhook/",
 )
@@ -242,6 +245,7 @@ def resolve_user_from_token(
         raise OctopError(ErrorCode.AUTH_FAILED, "invalid token")
     if auth_time > int(time.time()) or int(time.time()) >= auth_time + 30 * 86400:
         raise OctopError(ErrorCode.TOKEN_EXPIRED, "token expired")
+    ensure_member_access(server.services, user)
     return user
 
 

@@ -1194,6 +1194,9 @@
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "容器环境下不能设置「允许的存储根目录」。",
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{{used}}/{{quota}}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{{used}}/{{quota}}）。",
+    "ENTERPRISE_SEATS_FULL": "企业许可证的席位已用完（{{used}}/{{seats}}）。请联系管理员停用不用的账号或增加席位。",
+    "ENTERPRISE_LICENSE_EXPIRED": "企业的 Octop Bot 许可证已过期或无法验证，请联系管理员安装新的许可证。",
+    "ENTERPRISE_LICENSE_INVALID": "这个许可证不能用：{{reason}}。",
     "BOT_COUNT_LIMIT": "这个账号最多有 {{limit}} 个 Bot，已经满了。删掉不用的 Bot 后再建。",
     "BOT_GROUP_COUNT_LIMIT": "这个账号最多有 {{limit}} 个群聊，已经满了。删掉不用的群聊后再建。",
     "BOT_GROUP_OWNER_ONLY": "只有群主可以这样操作。",
@@ -10936,6 +10939,24 @@
         }
       },
       "manageTitle": "企业管理",
+      "license": {
+        "title": "许可证",
+        "state": {
+          "unlicensed": "未安装许可证",
+          "invalid": "已安装的许可证无法验证",
+          "valid": "{{customer}} · 许可证有效",
+          "grace": "{{customer}} · 许可证已过期，宽限期内",
+          "expired": "{{customer}} · 许可证已过期"
+        },
+        "seats": "已用 {{used}} / {{limit}} 个席位。",
+        "seatsFull": "席位已满，新员工暂时无法加入。",
+        "expires": "有效期至 {{date}}。到期后还有 {{days}} 天宽限期。",
+        "graceEnds": "宽限期到 {{date}} 结束，之后员工将无法登录。",
+        "perpetual": "永久授权。",
+        "paste": "粘贴新的许可证",
+        "install": "安装许可证",
+        "installed": "许可证已安装。"
+      },
       "menu": "开通企业版",
       "description": "公司统一配好模型、专家 Bot 和知识库，员工打开 Octop Bot 直接用。",
       "inactive": "{{organization}} 的企业版套餐未生效",
@@ -10965,7 +10986,8 @@
       "footnote": "在 Octop Bot 官网选择套餐并预约开通。",
       "tabs": {
         "members": "成员与部门",
-        "models": "模型"
+        "models": "模型",
+        "license": "许可证"
       },
       "models": {
         "title": "企业模型",
