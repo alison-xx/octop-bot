@@ -10681,6 +10681,8 @@
       "done": "I've saved it"
     },
     "enterprise": {
+      "manageTitle": "Organization",
+      "manageDescription": "Set up members, models, Bots, knowledge and policies for the whole company here, so employees can start right away in the client. These tools are on their way.",
       "menu": "Get Enterprise",
       "description": "Your company sets up models, expert Bots and knowledge bases once; everyone opens Octop Bot and starts working.",
       "inactive": "{{organization}}'s enterprise plan is not active",

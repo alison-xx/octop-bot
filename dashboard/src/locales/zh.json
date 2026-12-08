@@ -10681,6 +10681,8 @@
       "done": "我已保存"
     },
     "enterprise": {
+      "manageTitle": "企业管理",
+      "manageDescription": "企业的成员、模型、Bot、知识库和使用策略都在这里统一配置，员工打开客户端就能直接用。这些功能正在陆续上线。",
       "menu": "开通企业版",
       "description": "公司统一配好模型、专家 Bot 和知识库，员工打开 Octop Bot 直接用。",
       "inactive": "{{organization}} 的企业版套餐未生效",

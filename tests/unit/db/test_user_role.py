@@ -35,7 +35,7 @@ def test_seeded_roles_leave_existing_users_unchanged(tmp_path: Path) -> None:
     assert user is not None
     assert set(user.permissions) == set(BASELINE_PERMISSIONS)
     assert user.policies == []
-    assert frozenset({"admin", "user"}) == BUILTIN_USER_ROLE_IDS
+    assert frozenset({"admin", "user", "org_owner", "org_admin"}) == BUILTIN_USER_ROLE_IDS
 
     # Built-in templates can be deleted at the repo layer, but migrate re-seeds them.
     assert roles.delete("user") is True

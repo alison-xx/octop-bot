@@ -6,6 +6,8 @@ export interface BotServerInfo {
   product: "octop-bot";
   version: string;
   edition: "desktop" | "web" | "cloud" | "server";
+  /** A company's own instance: the settings centre offers enterprise management. */
+  enterprise?: boolean;
   setup_required: boolean;
   sign_in: ("lynxce" | "password")[];
   capabilities: {

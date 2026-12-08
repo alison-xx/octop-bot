@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  enterpriseSectionMode,
   legacySection,
   tabCapability,
   visibleSections,
@@ -44,7 +45,11 @@ describe("settings centre model", () => {
       "enterprise",
     );
     expect(
-      visibleSections({ user: member, cloudTenant: true, enterprise: true }),
+      visibleSections({
+        user: member,
+        cloudTenant: true,
+        enterpriseOffer: true,
+      }),
     ).toContain("enterprise");
   });
 
@@ -56,6 +61,38 @@ describe("settings centre model", () => {
     expect(
       visibleTabs("knowledge", { user: admin, cloudTenant: false }),
     ).toContain("knowledge");
+  });
+
+  it("shows enterprise management only on an enterprise instance, to org admins", () => {
+    const orgAdmin = { role: "org_admin", permissions: ["org.members"] };
+    const member = { role: "user", permissions: ["memory"] };
+    expect(
+      visibleSections({ user: orgAdmin, cloudTenant: true, enterprise: true }),
+    ).toContain("enterprise");
+    expect(
+      visibleSections({ user: orgAdmin, cloudTenant: true, enterprise: false }),
+    ).not.toContain("enterprise");
+    expect(
+      visibleSections({ user: member, cloudTenant: true, enterprise: true }),
+    ).not.toContain("enterprise");
+    expect(visibleSections({ user: admin, cloudTenant: false })).not.toContain(
+      "enterprise",
+    );
+  });
+
+  it("prefers management over the plan offer on an enterprise instance", () => {
+    const orgAdmin = { role: "org_admin", permissions: ["org.members"] };
+    const member = { role: "user", permissions: [] };
+    const both = { cloudTenant: true, enterprise: true, enterpriseOffer: true };
+    expect(enterpriseSectionMode({ user: orgAdmin, ...both })).toBe("manage");
+    expect(enterpriseSectionMode({ user: member, ...both })).toBe("offer");
+    expect(
+      enterpriseSectionMode({
+        user: member,
+        cloudTenant: true,
+        enterprise: true,
+      }),
+    ).toBeNull();
   });
 
   it("maps the old settings tabs and capability tabs", () => {

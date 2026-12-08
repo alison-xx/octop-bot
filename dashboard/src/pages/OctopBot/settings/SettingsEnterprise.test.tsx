@@ -38,7 +38,7 @@ describe("SettingsEnterprise", () => {
   it("invites a personal account to the enterprise plans", () => {
     state.value = discovery({});
     const open = vi.spyOn(window, "open").mockReturnValue(null);
-    render(<SettingsEnterprise />);
+    render(<SettingsEnterprise mode="offer" />);
     expect(
       screen.getByText("botSettings.enterprise.benefits.configure.title"),
     ).toBeTruthy();
@@ -57,7 +57,7 @@ describe("SettingsEnterprise", () => {
       can_manage: true,
       organization_name: "Acme",
     });
-    render(<SettingsEnterprise />);
+    render(<SettingsEnterprise mode="offer" />);
     expect(
       screen.getByText("botSettings.enterprise.inactive:Acme"),
     ).toBeTruthy();
@@ -74,10 +74,17 @@ describe("SettingsEnterprise", () => {
       organization_name: "Acme",
       plan_name: "Business",
     });
-    render(<SettingsEnterprise />);
+    render(<SettingsEnterprise mode="offer" />);
     expect(
       screen.getByText("botSettings.enterprise.active:Acme|Business"),
     ).toBeTruthy();
+    expect(screen.queryByText("botSettings.enterprise.viewPlans")).toBeNull();
+  });
+
+  it("shows the management page on a company's own instance", () => {
+    state.value = discovery({});
+    render(<SettingsEnterprise mode="manage" />);
+    expect(screen.getByText("botSettings.enterprise.manageTitle")).toBeTruthy();
     expect(screen.queryByText("botSettings.enterprise.viewPlans")).toBeNull();
   });
 });

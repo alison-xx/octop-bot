@@ -456,6 +456,31 @@ PERMISSIONS: dict[str, PermissionDef] = {
     ),
 }
 
+# Enterprise admin console (``docs/octop-bot-enterprise.md`` §9). The picker only lists them
+# on an enterprise instance; elsewhere they grant pages that do not exist.
+ORG_PERMISSION_PREFIX = "org."
+for _key, _zh, _en in (
+    ("org.overview", "企业概览", "Overview"),
+    ("org.members", "成员与部门", "Members & departments"),
+    ("org.models", "企业模型", "Models"),
+    ("org.bots", "企业 Bot", "Bots"),
+    ("org.knowledge", "企业知识库", "Knowledge"),
+    ("org.skills", "企业技能", "Skills"),
+    ("org.connectors", "企业连接器", "Connectors"),
+    ("org.computers", "云电脑", "Cloud computers"),
+    ("org.policies", "使用策略", "Policies"),
+    ("org.usage", "用量", "Usage"),
+    ("org.quota", "额度", "Quotas"),
+    ("org.audit", "审计", "Audit"),
+    ("org.handover", "离职交接", "Offboarding handover"),
+):
+    PERMISSIONS[_key] = _p(
+        _key, "admin", _zh, _en, page="enterprise", page_zh="企业管理", page_en="Organization"
+    )
+ORG_PERMISSION_KEYS: frozenset[str] = frozenset(
+    key for key in PERMISSIONS if key.startswith(ORG_PERMISSION_PREFIX)
+)
+
 ALL_PERMISSION_KEYS: set[str] = set(PERMISSIONS)
 
 ASSIGNABLE_PERMISSION_KEYS: set[str] = {key for key, perm in PERMISSIONS.items() if perm.assignable}

@@ -44,6 +44,7 @@ import SettingsUsage from "./settings/SettingsUsage";
 import SettingsAppearance from "./settings/SettingsAppearance";
 import SettingsEnterprise from "./settings/SettingsEnterprise";
 import {
+  enterpriseSectionMode,
   isTabbedSection,
   legacySection,
   visibleSections,
@@ -204,7 +205,8 @@ export default function BotClientSettings() {
   const scope: SettingsScope = {
     user,
     cloudTenant: cloudEdition && user?.role !== "admin",
-    enterprise: Boolean(serverInfo?.capabilities?.enterprise_offer),
+    enterpriseOffer: Boolean(serverInfo?.capabilities?.enterprise_offer),
+    enterprise: serverInfo?.enterprise === true,
   };
   const sections = visibleSections(scope);
   const tabsBySection: Partial<Record<BotSettingsSection, SettingsTab[]>> = {};
@@ -391,7 +393,9 @@ export default function BotClientSettings() {
               ) : section === "usage" ? (
                 <SettingsUsage />
               ) : section === "enterprise" ? (
-                <SettingsEnterprise />
+                <SettingsEnterprise
+                  mode={enterpriseSectionMode(scope) ?? "offer"}
+                />
               ) : section === "general" ? (
                 <div className={settings.page}>
                   <h2>{t("botSettings.sections.general")}</h2>
