@@ -49,13 +49,18 @@ def server_agent_registry(server: Any) -> Any:
 
 @asynccontextmanager
 async def assist_models(
-    registry: Any, user_id: int, default_model: str | None = None
+    registry: Any,
+    user_id: int,
+    default_model: str | None = None,
+    *,
+    check_grants: bool = False,
 ) -> AsyncIterator[tuple[Any, str | None]]:
     """The models and model ref a one-shot assist call for ``user_id`` runs on.
 
     A cloud tenant (``OCTOP_BOT_CLOUD``, non-admin) never reaches the operator's shared
     providers: the call uses the tenant's own Lynxce key and chat model, billed to their
-    wallet, whatever ``default_model`` asks for. Everyone else gets the host models.
+    wallet, whatever ``default_model`` asks for. Everyone else gets the host models;
+    ``check_grants`` then enforces the user's model-group grants on the chosen ref.
     Raises when the runtime (``registry``) is down.
     """
     from octop.infra.desktop import bot_cloud_enabled  # noqa: PLC0415
@@ -69,6 +74,13 @@ async def assist_models(
         models = getattr(registry, "host_models", None)
         if models is None:
             raise OctopError(ErrorCode.INTERNAL_ERROR, "runtime unavailable")
+        if check_grants:
+            default_model = await asyncio.to_thread(
+                resolve_assist_model_for_user,
+                registry,
+                user_id=user_id,
+                requested_model=default_model,
+            )
         yield models, default_model
         return
     from octop.infra.agents.providers import HostModelFactory  # noqa: PLC0415
@@ -166,10 +178,49 @@ async def run_text_assist(
     return polished
 
 
+def resolve_assist_model_for_user(
+    agent_manager: Any,
+    *,
+    user_id: int,
+    requested_model: str | None,
+) -> str | None:
+    """Enforce user-group grants for one-shot host text-assist calls."""
+    if agent_manager is None:
+        raise OctopError(ErrorCode.FORBIDDEN, "no authorized and available model for this user")
+    raw = (requested_model or "").strip()
+    if raw and raw.lower() != "auto":
+        assert_allowed = getattr(agent_manager, "_assert_model_ref", None)
+        if callable(assert_allowed):
+            assert_allowed(user_id, raw)
+        providers = getattr(agent_manager, "providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if callable(is_usable) and is_usable(raw) is False:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                f"model {raw!r} is disabled or unavailable",
+            )
+        return raw
+    resolve_fallback = getattr(agent_manager, "resolve_fallback_model_ref", None)
+    if callable(resolve_fallback):
+        try:
+            fallback = resolve_fallback(user_id=user_id)
+        except TypeError:
+            fallback = resolve_fallback()
+        if isinstance(fallback, str) and fallback.strip():
+            return fallback.strip()
+        if fallback is None:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "no authorized and available model for this user",
+            )
+    return None
+
+
 __all__ = [
     "ASSIST_KINDS",
     "AssistKind",
     "assist_models",
+    "resolve_assist_model_for_user",
     "run_text_assist",
     "server_agent_registry",
 ]

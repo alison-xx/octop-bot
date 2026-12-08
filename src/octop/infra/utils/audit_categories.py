@@ -1,7 +1,7 @@
 """Audit categories (``docs/octop-bot-enterprise.md`` §7.8).
 
 Every ``audit_log`` row gets one when it is written, derived from its action name, so callers
-need not pass it. Migration 038 backfills older rows with the same rules
+need not pass it. Migration 039 backfills older rows with the same rules
 (``tests/unit/enterprise/test_audit.py`` keeps the SQL and this module in step).
 """
 

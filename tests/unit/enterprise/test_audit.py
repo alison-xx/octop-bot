@@ -1,4 +1,4 @@
-"""Audit categories, the department snapshot, filters, and the 038 backfill."""
+"""Audit categories, the department snapshot, filters, and the 039 backfill."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from octop.infra.db.services import RepoBundle
 from octop.infra.enterprise.audit import csv_lines, json_lines
 from octop.infra.utils.audit_categories import BOT_ACTION, CATEGORIES, category_for
 
-_SQL = next(p for v, p in _discover("sqlite") if v == 38).read_text(encoding="utf-8")
+_SQL = next(p for v, p in _discover("sqlite") if v == 39).read_text(encoding="utf-8")
 
 
 def _sql_category(action: str) -> str:
@@ -66,7 +66,7 @@ ACTIONS = [
 def test_migration_backfill_matches_the_runtime_rules() -> None:
     for action in ACTIONS:
         assert _sql_category(action) == category_for(action), action
-    pg = next(p for v, p in _discover("postgresql") if v == 38).read_text(encoding="utf-8")
+    pg = next(p for v, p in _discover("postgresql") if v == 39).read_text(encoding="utf-8")
     case = _SQL[_SQL.index("UPDATE audit_log SET category") : _SQL.index("WHERE category")]
     assert case in pg
 
@@ -205,10 +205,10 @@ def test_old_sqlite_database_gains_the_columns(tmp_path: Path) -> None:
     pool = SqlitePool(tmp_path / "o.db")
     run_migrations(pool)
     with pool.connect() as conn:
-        conn.execute("UPDATE _schema_version SET version = 37")
-    run_migrations(pool)  # 038 again on a database that already has the columns
+        conn.execute("UPDATE _schema_version SET version = 38")
+    run_migrations(pool)  # 039 again on a database that already has the columns
     with pool.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 38
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 39
 
 
 def test_paging_follows_write_order_when_clocks_disagree(repos: RepoBundle) -> None:
@@ -244,8 +244,8 @@ def test_api_token_actor_is_the_member(repos: RepoBundle) -> None:
     assert [r.id for r in repos.audit_repo.query(department_path="/d_sales/", limit=5)] == [row.id]
 
 
-def test_a_skipped_038_is_repaired(repos: RepoBundle) -> None:
-    """A database whose recorded version already passed 038 still gets its columns."""
+def test_a_skipped_039_is_repaired(repos: RepoBundle) -> None:
+    """A database whose recorded version already passed 039 still gets its columns."""
     from octop.infra.db.migrate import _max_discovered_version, _table_columns, run_migrations
 
     db = repos.db

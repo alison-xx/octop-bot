@@ -9,6 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
+from octop.api.common.bot_cloud import is_cloud_tenant
 from octop.api.common.bot_desktop import close_login_screens
 from octop.api.common.client_ip import resolve_client_ip
 from octop.api.deps import ACCESS_TOKEN_RESPONSE_HEADER, current_user, get_server
@@ -25,15 +26,25 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+# Surfaces closed to cloud tenants whatever their role grants (see ``no_cloud_tenant``).
+_CLOUD_CLOSED_PERMISSIONS = frozenset({"bridge"})
+
+
 def _user_json(user: Any, *, locale: str | None = None) -> dict[str, Any]:
     loc = normalize_locale(locale)
+    cloud_tenant = is_cloud_tenant(user)
+    permissions = effective_permissions(user)
+    if cloud_tenant:
+        permissions = [p for p in permissions if p not in _CLOUD_CLOSED_PERMISSIONS]
     return {
         "id": user.id,
         "username": user.username,
         "role": user.role,
         "display_name": user.display_name,
         "locale": loc,
-        "permissions": effective_permissions(user),
+        "permissions": permissions,
+        # Lets the dashboard skip host-level requests the server answers with 403.
+        "cloud_tenant": cloud_tenant,
     }
 
 

@@ -19,6 +19,7 @@ import {
 } from "../../../api/modules/fileCheckpoints";
 import { canonicalizeDockFilePath } from "../utils/dockFilePath";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import styles from "../index.module.less";
 
 const FILE_CHANGE_PREVIEW = 4;
@@ -137,8 +138,17 @@ export default function TurnFileChangeCard({
   useEffect(() => {
     setResolvedMessageId(null);
   }, [messageId]);
+  // File checkpoints are closed to cloud tenants: keep the card on its estimate.
+  const checkpointsClosed = Boolean(useCurrentUser()?.cloud_tenant);
   useEffect(() => {
-    if (!isLatestTurn || !agentId || !threadId || !messageId || streaming)
+    if (
+      checkpointsClosed ||
+      !isLatestTurn ||
+      !agentId ||
+      !threadId ||
+      !messageId ||
+      streaming
+    )
       return;
     let cancelled = false;
     void (async () => {
@@ -188,10 +198,20 @@ export default function TurnFileChangeCard({
     return () => {
       cancelled = true;
     };
-  }, [isLatestTurn, agentId, threadId, messageId, streaming, messages]);
+  }, [
+    checkpointsClosed,
+    isLatestTurn,
+    agentId,
+    threadId,
+    messageId,
+    streaming,
+    messages,
+  ]);
 
   const effectiveMessageId = resolvedMessageId ?? messageId;
-  const canCheckpoint = Boolean(agentId && threadId && effectiveMessageId);
+  const canCheckpoint = Boolean(
+    !checkpointsClosed && agentId && threadId && effectiveMessageId,
+  );
 
   const summaryRequestRef = useRef(0);
   const summaryRetriedRef = useRef(false);
@@ -286,8 +306,9 @@ export default function TurnFileChangeCard({
   const useServer = !streaming && serverFiles.length > 0;
   // Client-side file estimates are enough to show the changed-file card, but
   // Review and Undo require an authoritative server checkpoint. Without it,
-  // the checkpoint endpoints correctly return "not found".
-  const canReviewTurn = !canCheckpoint || useServer;
+  // the checkpoint endpoints correctly return "not found". Cloud tenants have
+  // neither checkpoints nor the Git panel, so their rows open the file itself.
+  const canReviewTurn = !checkpointsClosed && (!canCheckpoint || useServer);
   const canRewindTurn = canCheckpoint && useServer;
   // Server stats are authoritative per checkpointed file, but rows the
   // client estimate detected without a checkpoint (sub-agent writes,
@@ -361,12 +382,12 @@ export default function TurnFileChangeCard({
     // checkpoint is keyed by the harness-recorded path, which can differ in
     // form from the display path.
     const path = row.checkpointPath ?? row.displayPath;
-    if (!canCheckpoint) {
-      filePreview?.openGitChange(path, agentId);
-      return;
-    }
     if (!canReviewTurn) {
       filePreview?.openFilePreview(row.openPath, row.agentId);
+      return;
+    }
+    if (!canCheckpoint) {
+      filePreview?.openGitChange(path, agentId);
       return;
     }
     filePreview?.openTurnDiff(

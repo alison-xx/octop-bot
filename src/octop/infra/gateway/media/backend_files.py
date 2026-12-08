@@ -25,10 +25,14 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from octop.infra.agents.workspace.dir import (
+    control_plane_roots,
+    is_agent_owned_control_plane_subdir,
+)
 from octop.infra.cloud.bot_cloud import files as cloud_files
 from octop.infra.cloud.computers.backend import computer_off
 from octop.infra.cloud.computers.driver import WORKSPACE as COMPUTER_WORKSPACE
@@ -36,7 +40,6 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.attachment_hints import is_preview_media_type
 from octop.infra.gateway.media.constants import OUTBOUND_DIR
 from octop.infra.utils.browser_media import legacy_harness_screenshots_dir
-from octop.infra.utils.paths import PathLayout
 
 if TYPE_CHECKING:
     from octop_harness.backends.workspace import BackendWorkspace
@@ -247,8 +250,88 @@ def is_previewable_mime(mime: str) -> bool:
     return is_preview_media_type(mime)
 
 
+def _is_denied_os_path(resolved: Path) -> bool:
+    norm = os.fspath(resolved).replace("\\", "/").lower()
+    if _contains_denied_browser_home(norm):
+        return True
+    if resolved == Path(resolved.anchor):
+        return True
+    if any(norm.startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES):
+        return True
+    return (
+        len(norm) >= 2
+        and norm[1] == ":"
+        and any(norm.startswith(prefix) for prefix in _DENIED_WIN_DOWNLOAD_PREFIXES)
+    )
+
+
+def _workspace_in_own_home(resolved: Path, workspace: Path) -> bool:
+    """*resolved* is inside a workspace kept under the server's own home.
+
+    Octop running as root keeps workspaces in ``/root/.octop/agents/<id>``; the
+    ``/root/`` deny is for other host files, not the agent's own workspace.
+    """
+    try:
+        home = Path(os.path.realpath(os.path.expanduser("~")))
+    except (OSError, ValueError):
+        return False
+    if home == Path(home.anchor):
+        return False
+    return _is_under(workspace, home) and _is_under(resolved, workspace)
+
+
+def _is_under(child: Path, parent: Path) -> bool:
+    child_n = os.path.normcase(os.fspath(child))
+    parent_n = os.path.normcase(os.fspath(parent))
+    if child_n == parent_n:
+        return True
+    if parent_n.endswith(os.sep):
+        return child_n.startswith(parent_n)
+    return child_n.startswith(parent_n + os.sep)
+
+
+def _is_control_plane_protected(
+    resolved: Path,
+    *,
+    workspace: Path,
+    octop_roots: tuple[Path, ...],
+    agent_id: str | None = None,
+) -> bool:
+    """True when *resolved* falls inside an Octop control-plane root outside *workspace*.
+
+    Even if a legacy/misconfigured *workspace* points at ``OCTOP_HOME`` (or an
+    ancestor such as ``$HOME``), control-plane files outside a legitimate
+    ``agents/<id>`` or ``workspaces/<id>`` directory remain denied.
+    """
+    for octop_root in octop_roots:
+        if _is_under(resolved, octop_root):
+            if is_agent_owned_control_plane_subdir(
+                workspace,
+                octop_root=octop_root,
+                agent_id=agent_id,
+            ) and _is_under(resolved, workspace):
+                continue
+            return True
+    return False
+
+
+def _expand_host_path(raw: str) -> str | None:
+    """Expand leading ``~`` for host-path validation; reject unexpanded ``~user``."""
+    if not raw.startswith("~"):
+        return raw
+    expanded = os.path.expanduser(raw)
+    if expanded.startswith("~"):
+        return None
+    return expanded
+
+
 def _resolve_allowed_abs_path(
-    abs_path: str, *, workspace: Path, host_files: bool = False
+    abs_path: str,
+    *,
+    workspace: Path,
+    host_files: bool = False,
+    control_plane_roots_extra: Sequence[Path] = (),
+    agent_id: str | None = None,
 ) -> str | None:
     """Host absolute paths a media read may open: OS temp, this workspace, browser screenshots.
 
@@ -259,11 +342,26 @@ def _resolve_allowed_abs_path(
         return None
     if not abs_path or "\0" in abs_path:
         return None
+    expanded = _expand_host_path(abs_path.strip())
+    if expanded is None:
+        return None
     try:
-        resolved = os.path.realpath(abs_path)
+        resolved = os.path.realpath(expanded)
         ws_real = os.path.realpath(os.fspath(workspace))
         shots_real = os.path.realpath(os.fspath(legacy_harness_screenshots_dir()))
     except (OSError, ValueError):
+        return None
+    resolved_path = Path(resolved)
+    ws_path = Path(ws_real)
+    octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
+    if _is_denied_os_path(resolved_path):
+        return None
+    if _is_control_plane_protected(
+        resolved_path,
+        workspace=ws_path,
+        octop_roots=octop_roots,
+        agent_id=agent_id,
+    ):
         return None
     temp_prefixes = _temp_root_prefixes()
     if temp_prefixes and resolved.startswith(temp_prefixes):
@@ -280,9 +378,23 @@ def _resolve_allowed_abs_path(
     return None
 
 
-def _abs_path_allowed(abs_path: str, *, workspace: Path, host_files: bool = False) -> bool:
+def _abs_path_allowed(
+    abs_path: str,
+    *,
+    workspace: Path,
+    host_files: bool = False,
+    control_plane_roots_extra: Sequence[Path] = (),
+    agent_id: str | None = None,
+) -> bool:
     return (
-        _resolve_allowed_abs_path(abs_path, workspace=workspace, host_files=host_files) is not None
+        _resolve_allowed_abs_path(
+            abs_path,
+            workspace=workspace,
+            host_files=host_files,
+            control_plane_roots_extra=control_plane_roots_extra,
+            agent_id=agent_id,
+        )
+        is not None
     )
 
 
@@ -291,6 +403,7 @@ _DENIED_HOST_DOWNLOAD_PREFIXES = (
     "/proc/",
     "/sys/",
     "/dev/",
+    "/root/",
     "/private/etc/",
 )
 _DENIED_WIN_DOWNLOAD_PREFIXES = (
@@ -300,20 +413,19 @@ _DENIED_WIN_DOWNLOAD_PREFIXES = (
 )
 
 
-def _is_under(child: Path, parent: Path) -> bool:
-    try:
-        child.relative_to(parent)
-        return True
-    except ValueError:
-        return False
+def is_allowed_host_download_abs_path(
+    path: str,
+    *,
+    workspace: Path,
+    control_plane_roots_extra: Sequence[Path] = (),
+    agent_id: str | None = None,
+) -> bool:
+    """Allow host-absolute download only under this workspace, OS temp, or
+    legacy browser screenshots.
 
-
-def is_allowed_host_download_abs_path(path: str, *, workspace: Path) -> bool:
-    """Allow host-absolute download under this workspace, OS temp, or a
-    non-system path outside the control-plane home (Desktop tool outputs).
-
-    Deny the filesystem root, OS system roots, and the rest of the Octop home
-    (database, secrets, other agents).
+    Deny everything else outside those allowlisted roots — including ``~``
+    home expansions, ``/root/``, other users' home directories, ``/var/``,
+    OS system roots, and the Octop control plane.
     """
     raw = path.strip()
     if not raw or "\0" in raw:
@@ -322,6 +434,19 @@ def is_allowed_host_download_abs_path(path: str, *, workspace: Path) -> bool:
         raw = file_url_to_abs_path(raw)
         if not raw or "\0" in raw:
             return False
+    expanded = _expand_host_path(raw)
+    if expanded is None:
+        return False
+    raw = expanded
+
+    try:
+        resolved_s = os.path.realpath(raw)
+        ws = Path(os.path.realpath(os.fspath(workspace)))
+        shots = Path(os.path.realpath(os.fspath(legacy_harness_screenshots_dir())))
+    except (OSError, ValueError):
+        return False
+    resolved = Path(resolved_s)
+    own_workspace = _workspace_in_own_home(resolved, ws)
 
     raw_norm = raw.replace("\\", "/")
     # POSIX-style absolute paths (leading /, not a drive letter) — deny system
@@ -330,41 +455,73 @@ def is_allowed_host_download_abs_path(path: str, *, workspace: Path) -> bool:
         raw_norm.startswith("/")
         and not (len(raw_norm) >= 3 and raw_norm[2] == ":")
         and any(raw_norm.lower().startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES)
+        and not own_workspace
     ):
         return False
 
-    try:
-        resolved_s = os.path.realpath(raw)
-    except (OSError, ValueError):
-        return False
-    resolved = Path(resolved_s)
-
-    norm = resolved_s.replace("\\", "/").lower()
-    if _contains_denied_browser_home(norm):
-        return False
-    if resolved == Path(resolved.anchor):
+    if _is_denied_os_path(resolved) and not own_workspace:
         return False
 
-    ws = Path(os.path.realpath(os.fspath(workspace)))
+    octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
+    if _is_control_plane_protected(
+        resolved,
+        workspace=ws,
+        octop_roots=octop_roots,
+        agent_id=agent_id,
+    ):
+        return False
+
     if _is_under(resolved, ws):
         return True
-    try:
-        octop_root = Path(os.path.realpath(os.fspath(PathLayout.from_env().root)))
-        if _is_under(resolved, octop_root):
-            return False
-    except OSError:
-        return False
     if is_allowed_host_temp_path(resolved):
         return True
+    return _is_under(resolved, shots)
 
-    if any(norm.startswith(prefix) for prefix in _DENIED_HOST_DOWNLOAD_PREFIXES):
+
+def is_allowed_workspace_path(
+    io_path: str,
+    *,
+    workspace: Path,
+    control_plane_roots_extra: Sequence[Path] = (),
+    agent_id: str | None = None,
+) -> bool:
+    """Validate both host-absolute and workspace-relative paths (incl. symlinks).
+
+    * Host-absolute paths follow :func:`is_allowed_host_download_abs_path`.
+    * Workspace-relative paths must contain no ``..`` segments, must resolve
+      inside *workspace* after ``realpath`` (blocking symlink escapes), and
+      must never land inside protected control-plane paths or OS system roots.
+    """
+    raw = io_path.strip()
+    if not raw or "\0" in raw:
         return False
-    win_denied = (
-        len(norm) >= 2
-        and norm[1] == ":"
-        and any(norm.startswith(prefix) for prefix in _DENIED_WIN_DOWNLOAD_PREFIXES)
+    if is_host_absolute_path(raw):
+        return is_allowed_host_download_abs_path(
+            raw,
+            workspace=workspace,
+            control_plane_roots_extra=control_plane_roots_extra,
+            agent_id=agent_id,
+        )
+    rel = raw.replace("\\", "/")
+    if any(part == ".." for part in rel.split("/")):
+        return False
+    try:
+        ws = Path(os.path.realpath(os.fspath(workspace)))
+        candidate = ws if rel in {"", "."} else ws / rel
+        resolved = Path(os.path.realpath(os.fspath(candidate)))
+    except (OSError, ValueError):
+        return False
+    if not _is_under(resolved, ws):
+        return False
+    if _is_denied_os_path(resolved) and not _workspace_in_own_home(resolved, ws):
+        return False
+    octop_roots = control_plane_roots(extra_roots=control_plane_roots_extra)
+    return not _is_control_plane_protected(
+        resolved,
+        workspace=ws,
+        octop_roots=octop_roots,
+        agent_id=agent_id,
     )
-    return not win_denied
 
 
 def tenant_workspace_path(path: str, roots: Iterable[str | Path]) -> str:
@@ -389,18 +546,21 @@ def tenant_workspace_path(path: str, roots: Iterable[str | Path]) -> str:
 
 
 def is_host_absolute_path(path: str) -> bool:
-    """True for host filesystem absolute paths (``/…``, ``file://``, drive letter).
+    """True for host filesystem paths (``/…``, ``~…``, ``file://``, drive letter, UNC).
 
     With ``from_workspace=false``, API leading ``/`` means host-absolute. Workspace
     keys must be passed without a leading slash (``outbound/…``) or with
-    ``from_workspace=true``.
+    ``from_workspace=true``. Leading ``~`` is always treated as a host path
+    because ``BackendWorkspace`` expands ``~`` via ``Path.expanduser()``.
     """
     raw = path.strip().replace("\\", "/")
     if raw.startswith("file://"):
         return True
+    if raw.startswith("~"):
+        return True
     if len(raw) >= 2 and raw[1] == ":":
         return True
-    if raw.startswith("\\\\"):
+    if raw.startswith("//"):
         return True
     return raw.startswith("/")
 
@@ -441,10 +601,21 @@ def _read_bytes_file(path: str) -> bytes:
 
 
 async def _read_host_file_bytes(
-    abs_path: str, *, workspace: Path, host_files: bool = False
+    abs_path: str,
+    *,
+    workspace: Path,
+    host_files: bool = False,
+    control_plane_roots_extra: Sequence[Path] = (),
+    agent_id: str | None = None,
 ) -> bytes | None:
     """Best-effort host read when BackendWorkspace cannot open a Windows abs path."""
-    resolved = _resolve_allowed_abs_path(abs_path, workspace=workspace, host_files=host_files)
+    resolved = _resolve_allowed_abs_path(
+        abs_path,
+        workspace=workspace,
+        host_files=host_files,
+        control_plane_roots_extra=control_plane_roots_extra,
+        agent_id=agent_id,
+    )
     if resolved is None:
         return None
     try:
@@ -467,6 +638,9 @@ async def resolve_preview_payload(
     workspace: BackendWorkspace,
     mime_hint: str = "",
     host_files: bool = False,
+    host_workspace: Path | None = None,
+    control_plane_roots_extra: Sequence[Path] = (),
+    agent_id: str | None = None,
 ) -> tuple[bytes, str] | None:
     """Return ``(bytes, mime)`` for an allowed image/video preview source.
 
@@ -480,8 +654,15 @@ async def resolve_preview_payload(
     if path is None:
         return None
 
+    guard_ws = host_workspace or workspace.workspace_dir
+
     rel = extract_workspace_rel(source)
-    if rel:
+    if rel and is_allowed_workspace_path(
+        rel,
+        workspace=guard_ws,
+        control_plane_roots_extra=control_plane_roots_extra,
+        agent_id=agent_id,
+    ):
         data = await _preview_bytes(workspace, rel)
         if data is not None:
             mime = _guess_mime(rel, mime_hint)
@@ -496,15 +677,32 @@ async def resolve_preview_payload(
         data = await _preview_bytes(workspace, path)
         used = path
     elif _is_host_absolute(path):
-        if not _abs_path_allowed(path, workspace=workspace.workspace_dir, host_files=host_files):
+        if not _abs_path_allowed(
+            path,
+            workspace=guard_ws,
+            host_files=host_files,
+            control_plane_roots_extra=control_plane_roots_extra,
+            agent_id=agent_id,
+        ):
             return None
         data = await _preview_bytes(workspace, path)
         if data is None:
             data = await _read_host_file_bytes(
-                path, workspace=workspace.workspace_dir, host_files=host_files
+                path,
+                workspace=guard_ws,
+                host_files=host_files,
+                control_plane_roots_extra=control_plane_roots_extra,
+                agent_id=agent_id,
             )
         used = path
     else:
+        if not is_allowed_workspace_path(
+            path,
+            workspace=guard_ws,
+            control_plane_roots_extra=control_plane_roots_extra,
+            agent_id=agent_id,
+        ):
+            return None
         data = await _preview_bytes(workspace, path)
         used = path
 
