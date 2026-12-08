@@ -63,3 +63,59 @@ export const enterpriseApi = {
       method: "POST",
     }),
 };
+
+export type AssignmentSubject =
+  | "org"
+  | "department"
+  | "group"
+  | "role"
+  | "user";
+export type AssignmentMode = "available" | "default" | "required" | "denied";
+
+/** One distribution rule: who gets a resource, and how. */
+export interface AssignmentRule {
+  subject_type: AssignmentSubject;
+  /** Department or group id, role id or user id; empty for the whole company. */
+  subject_id: string;
+  mode: AssignmentMode;
+  /** Departments: also their sub-departments. */
+  include_children: boolean;
+}
+
+/** How many active members would get a resource, by mode. */
+export interface AssignmentPreview {
+  total: number;
+  open: number;
+  hidden: number;
+  available: number;
+  default: number;
+  required: number;
+}
+
+export interface EnterpriseModel {
+  /** provider/model, the key its rules use. */
+  key: string;
+  provider_name: string;
+  model: string;
+  name: string;
+  rules: AssignmentRule[];
+}
+
+/** Enterprise instance: distribution rules (``/api/enterprise/assignments``). */
+export const enterpriseDistributionApi = {
+  models: () => request<EnterpriseModel[]>("/enterprise/models"),
+  save: (resourceType: string, resourceKey: string, rules: AssignmentRule[]) =>
+    request<AssignmentRule[]>("/enterprise/assignments", {
+      method: "PUT",
+      body: JSON.stringify({
+        resource_type: resourceType,
+        resource_key: resourceKey,
+        rules,
+      }),
+    }),
+  preview: (resourceType: string, rules: AssignmentRule[]) =>
+    request<AssignmentPreview>("/enterprise/assignments/preview", {
+      method: "POST",
+      body: JSON.stringify({ resource_type: resourceType, rules }),
+    }),
+};

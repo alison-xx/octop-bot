@@ -46,6 +46,8 @@ from octop.infra.agents.providers.store import (
     resolve_provider_stream_usage,
     stamp_embedding_models,
 )
+from octop.infra.desktop import bot_enterprise_enabled
+from octop.infra.enterprise import distribution
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_MODEL, GroupAccess, model_resource_key
 from octop.infra.utils.locale import resolve_request_locale
@@ -359,9 +361,13 @@ async def list_resolved_models(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    """Return enabled chat models the caller may select."""
+    """Return enabled chat models the caller may select.
+
+    On an enterprise instance each model also carries ``enterprise_mode``: ``default`` or
+    ``required`` when the company sets it up for the caller, else ``null``.
+    """
     models = _list_resolved_models(server.services.provider_repo.list_all())
-    return GroupAccess(server.services.repos).filter_rows(
+    rows = GroupAccess(server.services.repos).filter_rows(
         models,
         user_id=user.id,
         is_admin=bool(user.is_admin),
@@ -369,6 +375,12 @@ async def list_resolved_models(
         key_of=lambda item: model_resource_key(str(item["provider_name"]), str(item["model"])),
         is_owner=lambda _item: False,
     )
+    if bot_enterprise_enabled():
+        modes = distribution.modes_for(server.services.repos, user.id, RESOURCE_MODEL)
+        for item in rows:
+            mode = modes.get(model_resource_key(str(item["provider_name"]), str(item["model"])))
+            item["enterprise_mode"] = mode if mode in ("default", "required") else None
+    return rows
 
 
 class ActiveModelBody(BaseModel):

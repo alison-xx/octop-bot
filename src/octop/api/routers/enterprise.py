@@ -1,4 +1,4 @@
-"""Enterprise instance: who I am in the company, and its departments and members.
+"""Enterprise instance: the company's directory and who gets which resource.
 
 Only on an enterprise instance (``OCTOP_BOT_ENTERPRISE=1``); 404 elsewhere. The directory is
 Lynxce's: departments and members are read-only here and are edited in Lynxce's enterprise
@@ -14,9 +14,11 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server, require_permission
+from octop.infra.agents.providers.resolved import list_resolved_models
 from octop.infra.desktop import bot_enterprise_enabled
-from octop.infra.enterprise import directory
+from octop.infra.enterprise import directory, distribution
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.users.groups import RESOURCE_MODEL, model_resource_key
 from octop.infra.users.identity import User
 from octop.infra.users.permissions import ORG_PERMISSION_KEYS, user_has_permission
 
@@ -163,3 +165,173 @@ async def sync_directory(
         departments=len(result.departments),
         members=len(result.members),
     )
+
+
+class AssignmentRule(BaseModel):
+    subject_type: str = Field(description="org, department, group, role or user.")
+    subject_id: str = Field(
+        "",
+        max_length=128,
+        description="Department or group id, role name or user id; empty for org.",
+    )
+    mode: str = Field(description="available, default, required or denied.")
+    include_children: bool = Field(True, description="Departments: also their sub-departments.")
+
+
+class AssignmentsBody(BaseModel):
+    resource_type: str = Field(description="model, expert, knowledge_base, skill_package, …")
+    resource_key: str = Field(min_length=1, max_length=512)
+    rules: list[AssignmentRule] = Field(
+        default_factory=list,
+        description="Every rule of the resource; an empty list opens it to everyone again.",
+    )
+
+
+class PreviewBody(BaseModel):
+    resource_type: str
+    rules: list[AssignmentRule] = Field(default_factory=list)
+
+
+class AssignmentPreview(BaseModel):
+    total: int = Field(0, description="Active members counted (administrators excluded).")
+    open: int = Field(0, description="No rule names them; the resource stays open to them.")
+    hidden: int = Field(0, description="They cannot see the resource.")
+    available: int = 0
+    default: int = 0
+    required: int = 0
+
+
+class EnterpriseModel(BaseModel):
+    key: str = Field(description="provider/model, the key its rules use.")
+    provider_name: str
+    model: str
+    name: str
+    rules: list[AssignmentRule]
+
+
+def _rules(body: list[AssignmentRule]) -> list[distribution.Rule]:
+    return [
+        distribution.Rule(r.subject_type, r.subject_id, r.mode, r.include_children) for r in body
+    ]
+
+
+def _out(rules: list[distribution.Rule]) -> list[AssignmentRule]:
+    return [
+        AssignmentRule(
+            subject_type=r.subject_type,
+            subject_id=r.subject_id,
+            mode=r.mode,
+            include_children=r.include_children,
+        )
+        for r in rules
+    ]
+
+
+def _require_distribution(user: User, resource_type: str) -> None:
+    key = distribution.PERMISSION_FOR_TYPE.get(resource_type)
+    if key is None:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "unknown resource type", status=400)
+    if not user_has_permission(user, key):
+        raise OctopError(ErrorCode.FORBIDDEN, "permission required", details={"permission": key})
+
+
+@router.get(
+    "/assignments",
+    summary="Read one resource's distribution rules",
+    response_model=list[AssignmentRule],
+    dependencies=[Depends(_enterprise_only)],
+    description="Who gets the resource and how. Requires the org.* permission of its type "
+    "(org.models for models, org.bots for experts, …).",
+)
+async def get_assignments(
+    resource_type: str,
+    resource_key: str,
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> list[AssignmentRule]:
+    _require_distribution(user, resource_type)
+    rows = await asyncio.to_thread(
+        server.services.org_assignment_repo.for_resource, resource_type, resource_key
+    )
+    return _out(distribution.rules_of(rows))
+
+
+@router.put(
+    "/assignments",
+    summary="Replace one resource's distribution rules",
+    response_model=list[AssignmentRule],
+    dependencies=[Depends(_enterprise_only)],
+    description="Replaces all rules of the resource. Every named department, group, role and "
+    "member must exist. Requires the org.* permission of its type.",
+)
+async def put_assignments(
+    body: AssignmentsBody,
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> list[AssignmentRule]:
+    _require_distribution(user, body.resource_type)
+    saved = await asyncio.to_thread(
+        distribution.save_rules,
+        server.services.repos,
+        body.resource_type,
+        body.resource_key,
+        _rules(body.rules),
+        by=user.id,
+    )
+    return _out(saved)
+
+
+@router.post(
+    "/assignments/preview",
+    summary="Preview whom distribution rules reach",
+    response_model=AssignmentPreview,
+    dependencies=[Depends(_enterprise_only)],
+    description="Counts the company's active members by the mode they would get, before the "
+    "rules are saved. Requires the org.* permission of the resource type.",
+)
+async def preview_assignments(
+    body: PreviewBody,
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> AssignmentPreview:
+    _require_distribution(user, body.resource_type)
+    repos = server.services.repos
+
+    def run() -> dict[str, int]:
+        return distribution.preview(
+            repos, distribution.check_rules(repos, body.resource_type, _rules(body.rules))
+        )
+
+    return AssignmentPreview(**await asyncio.to_thread(run))
+
+
+@router.get(
+    "/models",
+    summary="List models with their distribution rules",
+    response_model=list[EnterpriseModel],
+    dependencies=[Depends(_enterprise_only)],
+    description="Every enabled chat model of this instance and who may use it. A model without "
+    "rules is open to every member. Requires org.models.",
+)
+async def list_enterprise_models(
+    _: Any = Depends(require_permission("org.models")), server: Any = Depends(get_server)
+) -> list[EnterpriseModel]:
+    services = server.services
+
+    def run() -> list[EnterpriseModel]:
+        rules = services.org_assignment_repo.by_resource(RESOURCE_MODEL)
+        out = []
+        for item in list_resolved_models(services.provider_repo.list_all()):
+            key = model_resource_key(str(item["provider_name"]), str(item["model"]))
+            out.append(
+                EnterpriseModel(
+                    key=key,
+                    provider_name=str(item["provider_name"]),
+                    model=str(item["model"]),
+                    name=str(item["name"]),
+                    rules=_out(distribution.rules_of(rules.get(key, []))),
+                )
+            )
+        return out
+
+    return await asyncio.to_thread(run)
