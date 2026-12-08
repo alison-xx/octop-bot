@@ -27,7 +27,7 @@ import io.github.alisonxx.octopbot.ui.call.callUnavailableText
 
 internal val CallGreen = Color(0xFF34C759)
 
-/** The title bar's phone button. */
+/** The composer's phone button (in voice mode's place). */
 class CallEntry(val available: Boolean, val active: Boolean, val onClick: () -> Unit)
 
 /**

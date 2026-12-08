@@ -34,7 +34,11 @@ struct ChatScreen: View {
                 HitlCard(chat: chat, pause: pause)
                     .id(pause.id)
             }
-            Composer(chat: chat) { showVoice = true }
+            Composer(
+                chat: chat, onVoice: { showVoice = true },
+                onCall: callAction,
+                callEnabled: callSettings?.available == true && chat.bot.canSend
+            )
         }
         .animation(.snappy, value: chat.pause)
         .animation(.snappy, value: model.showsLowBalanceBanner)
@@ -115,14 +119,6 @@ struct ChatScreen: View {
                 if let cloudFloat, cloudFloat.available {
                     CloudFloatToggle(float: cloudFloat)
                 }
-                if let callSettings {
-                    Button(action: startCall) {
-                        Image(systemName: "phone").font(Self.barIcon).frame(width: 40, height: 44)
-                            .foregroundStyle(callSettings.available && chat.bot.canSend ? Palette.text : Palette.secondary.opacity(0.5))
-                    }
-                    .accessibilityLabel(Text("call.start"))
-                    .accessibilityIdentifier("callButton")
-                }
                 Button { showHistory = true } label: {
                     Image(systemName: "clock.arrow.circlepath").font(Self.barIcon).frame(width: 40, height: 44)
                 }
@@ -143,6 +139,12 @@ struct ChatScreen: View {
         .padding(.bottom, 2)
         .background(Palette.background)
         .zIndex(1)
+    }
+
+    /// Only Bots whose server offers calls get the call button (local Bots and older servers keep voice mode).
+    private var callAction: (() -> Void)? {
+        guard callSettings != nil else { return nil }
+        return startCall
     }
 
     /// Dial at once; a Bot that can't take calls says why.
@@ -765,6 +767,9 @@ struct Composer: View {
     @Bindable var chat: ChatSession
     /// Voice mode, offered in place of Send while nothing is typed (like the web composer).
     var onVoice: (() -> Void)? = nil
+    /// A Bot that takes calls offers the call in place of voice mode; a greyed one says why when tapped.
+    var onCall: (() -> Void)? = nil
+    var callEnabled = true
     @State private var photos: [PhotosPickerItem] = []
     @State private var images: [Data] = []
     @State private var recorder = VoiceRecorder()
@@ -885,7 +890,20 @@ struct Composer: View {
                     .foregroundStyle(recorder.isRecording ? .red : Palette.secondary)
             }
             .accessibilityLabel(Text("chat.dictate"))
-            if let onVoice, !recorder.isRecording {
+            if let onCall, !recorder.isRecording {
+                Button(action: onCall) {
+                    Image(systemName: "phone.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                        .background(callEnabled ? Palette.text : Palette.secondary.opacity(0.35), in: Circle())
+                        .foregroundStyle(Palette.background)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("call.start"))
+                .accessibilityIdentifier("callButton")
+                .transition(.scale.combined(with: .opacity))
+            } else if let onVoice, !recorder.isRecording {
                 Button(action: onVoice) {
                     Image(systemName: "waveform")
                         .font(.system(size: 16, weight: .semibold))
