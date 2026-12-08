@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -79,6 +81,8 @@ fun Composer(
     onDictate: () -> Unit,
     /** Voice mode, offered beside dictation while nothing is typed (like the web composer). */
     onVoiceMode: (() -> Unit)? = null,
+    /** Bots that take calls: a phone button in voice mode's place. */
+    call: CallEntry? = null,
     modifier: Modifier = Modifier,
     allowPhotos: Boolean = true,
     enabled: Boolean = true,
@@ -233,7 +237,19 @@ fun Composer(
                         haptics.tap()
                         onDictate()
                     }
-                    if (onVoiceMode != null && !dictating) {
+                    if (call != null && !dictating) {
+                        // Green during a call; dimmed (tap says why) when calls aren't available.
+                        RoundAction(
+                            Icons.Rounded.Call,
+                            stringResource(if (call.active) R.string.call_in_progress else R.string.call_start),
+                            filled = true,
+                            background = CallGreen.takeIf { call.active },
+                            dimmed = !call.active && !call.available,
+                        ) {
+                            haptics.tap()
+                            call.onClick()
+                        }
+                    } else if (onVoiceMode != null && !dictating) {
                         RoundAction(Icons.Rounded.GraphicEq, stringResource(R.string.voice_title), filled = true) {
                             haptics.tap()
                             onVoiceMode()
@@ -255,11 +271,15 @@ private fun RoundAction(
     accent: Boolean = false,
     /** A plain icon without its round background (dictation beside voice mode). */
     quiet: Boolean = false,
+    /** Overrides the filled background (the call button during a call). */
+    background: Color? = null,
+    dimmed: Boolean = false,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
     val bg by animateColorAsState(
         when {
+            background != null -> background
             filled && accent -> palette.accent
             filled -> palette.text
             quiet -> Color.Transparent
@@ -269,6 +289,7 @@ private fun RoundAction(
     )
     val tint by animateColorAsState(
         when {
+            background != null -> Color.White
             filled && accent -> palette.onAccent
             filled -> palette.background
             quiet -> palette.secondary
@@ -282,6 +303,7 @@ private fun RoundAction(
         modifier = Modifier
             .padding(2.dp)
             .size(44.dp)
+            .alpha(if (dimmed) 0.35f else 1f)
             .clip(CircleShape)
             .background(bg),
     ) {

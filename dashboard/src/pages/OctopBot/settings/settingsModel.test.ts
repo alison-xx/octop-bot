@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  enterpriseSectionMode,
   legacySection,
   tabCapability,
   visibleSections,
@@ -38,6 +39,20 @@ describe("settings centre model", () => {
     ).toEqual(["memory"]);
   });
 
+  it("shows the enterprise section only where plans are offered", () => {
+    const member = { role: "user", permissions: [] };
+    expect(visibleSections({ user: member, cloudTenant: true })).not.toContain(
+      "enterprise",
+    );
+    expect(
+      visibleSections({
+        user: member,
+        cloudTenant: true,
+        enterpriseOffer: true,
+      }),
+    ).toContain("enterprise");
+  });
+
   it("leaves knowledge bases out for cloud tenants", () => {
     const admin = { role: "admin", permissions: [] };
     expect(
@@ -63,6 +78,21 @@ describe("settings centre model", () => {
     expect(visibleSections({ user: admin, cloudTenant: false })).not.toContain(
       "enterprise",
     );
+  });
+
+  it("prefers management over the plan offer on an enterprise instance", () => {
+    const orgAdmin = { role: "org_admin", permissions: ["org.members"] };
+    const member = { role: "user", permissions: [] };
+    const both = { cloudTenant: true, enterprise: true, enterpriseOffer: true };
+    expect(enterpriseSectionMode({ user: orgAdmin, ...both })).toBe("manage");
+    expect(enterpriseSectionMode({ user: member, ...both })).toBe("offer");
+    expect(
+      enterpriseSectionMode({
+        user: member,
+        cloudTenant: true,
+        enterprise: true,
+      }),
+    ).toBeNull();
   });
 
   it("maps the old settings tabs and capability tabs", () => {

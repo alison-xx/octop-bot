@@ -87,6 +87,8 @@ export interface SettingsScope {
   user: PermissionHolder | null | undefined;
   /** Octop Bot cloud tenant: the host's ACP runners are closed to them. */
   cloudTenant: boolean;
+  /** Octop Bot cloud offers enterprise plans (server-info capability). */
+  enterpriseOffer?: boolean;
   /** ``server-info.enterprise``: a company's own instance. */
   enterprise?: boolean;
 }
@@ -115,12 +117,22 @@ export function visibleTabs(
 
 export function visibleSections(scope: SettingsScope): BotSettingsSection[] {
   return NAV_SECTIONS.filter((section) => {
-    if (section === "enterprise")
-      return (
-        Boolean(scope.enterprise) && userCanAny(scope.user, PERM.enterprise)
-      );
+    if (section === "enterprise") return enterpriseSectionMode(scope) !== null;
     return !isTabbedSection(section) || visibleTabs(section, scope).length > 0;
   });
+}
+
+/**
+ * What the enterprise section shows: management on a company's own instance (to accounts
+ * holding an ``org.*`` permission), the plan offer where the cloud sells plans, else nothing.
+ */
+export function enterpriseSectionMode(
+  scope: SettingsScope,
+): "manage" | "offer" | null {
+  if (scope.enterprise && userCanAny(scope.user, PERM.enterprise))
+    return "manage";
+  if (scope.enterpriseOffer) return "offer";
+  return null;
 }
 
 /** Legacy ``state.tab`` values from before the settings centre. */
@@ -224,7 +236,8 @@ export const SECTION_KEYWORDS: Record<BotSettingsSection, string> = {
   tools: "tools 工具 能力",
   knowledge: "knowledge 知识",
   usage: "usage tokens credits 用量 积分 消耗",
-  enterprise: "enterprise organization company admin 企业 管理 组织 成员 部门",
+  enterprise:
+    "enterprise organization company team plan admin 企业 企业版 公司 套餐 管理 组织 成员 部门",
   about: "about version update feedback 关于 版本 更新 反馈",
 };
 

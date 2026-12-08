@@ -16,6 +16,7 @@ from octop.infra.desktop import (
     bot_cloud_enabled,
     bot_desktop_enabled,
     bot_enterprise_enabled,
+    bot_enterprise_offer_enabled,
     bot_web_enabled,
 )
 from octop.infra.errors import OctopError
@@ -59,6 +60,11 @@ class ServerCapabilities(BaseModel):
         default=True,
         description="Bots can generate images and videos. Cloud accounts pay with their own "
         "Lynxce credits.",
+    )
+    enterprise_offer: bool = Field(
+        default=False,
+        description="Octop Bot cloud offers enterprise plans; clients read "
+        "/api/octop-bot/enterprise/discover for the account's own standing.",
     )
     file_store: Literal["local", "object"] = Field(
         default="local",
@@ -131,5 +137,6 @@ async def server_info(
             cloud_computer=cloud_computer,
             media_generation=True,
             file_store="object" if edition == "cloud" else "local",
+            enterprise_offer=bot_enterprise_offer_enabled(),
         ),
     )

@@ -41,9 +41,10 @@ import SettingsOverview from "./settings/SettingsOverview";
 import SettingsPalette from "./settings/SettingsPalette";
 import SettingsTabs from "./settings/SettingsTabs";
 import SettingsUsage from "./settings/SettingsUsage";
-import SettingsEnterprise from "./settings/SettingsEnterprise";
 import SettingsAppearance from "./settings/SettingsAppearance";
+import SettingsEnterprise from "./settings/SettingsEnterprise";
 import {
+  enterpriseSectionMode,
   isTabbedSection,
   legacySection,
   visibleSections,
@@ -204,6 +205,7 @@ export default function BotClientSettings() {
   const scope: SettingsScope = {
     user,
     cloudTenant: cloudEdition && user?.role !== "admin",
+    enterpriseOffer: Boolean(serverInfo?.capabilities?.enterprise_offer),
     enterprise: serverInfo?.enterprise === true,
   };
   const sections = visibleSections(scope);
@@ -391,7 +393,9 @@ export default function BotClientSettings() {
               ) : section === "usage" ? (
                 <SettingsUsage />
               ) : section === "enterprise" ? (
-                <SettingsEnterprise />
+                <SettingsEnterprise
+                  mode={enterpriseSectionMode(scope) ?? "offer"}
+                />
               ) : section === "general" ? (
                 <div className={settings.page}>
                   <h2>{t("botSettings.sections.general")}</h2>

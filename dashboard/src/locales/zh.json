@@ -10408,11 +10408,8 @@
       "tools": "工具",
       "knowledge": "知识",
       "usage": "用量",
-      "enterprise": "企业管理",
+      "enterprise": "企业版",
       "about": "关于 Octop Bot"
-    },
-    "enterprise": {
-      "description": "企业的成员、模型、Bot、知识库和使用策略都在这里统一配置，员工打开客户端就能直接用。这些功能正在陆续上线。"
     },
     "tabs": {
       "members": "成员",
@@ -10682,6 +10679,37 @@
       "createdTitle": "令牌已创建",
       "copyNow": "请现在复制保存。关闭后无法再次查看，丢了只能吊销重建。",
       "done": "我已保存"
+    },
+    "enterprise": {
+      "manageTitle": "企业管理",
+      "manageDescription": "企业的成员、模型、Bot、知识库和使用策略都在这里统一配置，员工打开客户端就能直接用。这些功能正在陆续上线。",
+      "menu": "开通企业版",
+      "description": "公司统一配好模型、专家 Bot 和知识库，员工打开 Octop Bot 直接用。",
+      "inactive": "{{organization}} 的企业版套餐未生效",
+      "inactiveManager": "续费或重新开通后，成员即可使用企业空间。",
+      "inactiveMember": "请联系公司管理员续费或开通企业版。",
+      "active": "已开通企业版：{{organization}} · {{plan}}",
+      "activeHint": "企业空间正在准备中，上线后可在这里进入。",
+      "benefits": {
+        "configure": {
+          "title": "统一配置",
+          "text": "管理员一次配好模型、专家 Bot 和知识库，全员自动同步。"
+        },
+        "permissions": {
+          "title": "按人授权",
+          "text": "按部门、角色分配可用的 Bot 和知识库，资料只给该看的人。"
+        },
+        "billing": {
+          "title": "集中计费",
+          "text": "公司钱包统一付费，每个座席每月另含 3,000 Octop 积分。"
+        },
+        "handover": {
+          "title": "离职交接",
+          "text": "企业空间里的 Bot 和资料归公司，员工离职一键交接。"
+        }
+      },
+      "viewPlans": "查看企业版套餐",
+      "footnote": "在 Octop Bot 官网选择套餐并预约开通。"
     }
   },
   "botFriends": {

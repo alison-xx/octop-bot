@@ -31,6 +31,24 @@ targets:
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HEALTH_CONNECTOR"
+    dependencies:
+      - target: CallActivity
+  # Live Activity for voice calls (lock screen and Dynamic Island); the hang-up intent runs in the app.
+  CallActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CallActivity
+      - path: OctopBot/Call/CallActivityAttributes.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cn.lynxce.octopbot.CallActivity
+        PRODUCT_NAME: CallActivity
+        INFOPLIST_FILE: CallActivity/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) CALL_ACTIVITY_EXTENSION"
   OctopBotTests:
     type: bundle.unit-test
     platform: iOS
