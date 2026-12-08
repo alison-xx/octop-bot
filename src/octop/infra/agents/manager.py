@@ -2515,7 +2515,12 @@ class AgentManager:
                     if room or account
                     else self._harness_manager.stream(agent_id, cast(Any, req))
                 )
-                actions = await asyncio.to_thread(action_recording.start_turn, self._repos)
+                actions = await asyncio.to_thread(
+                    action_recording.start_turn,
+                    self._repos,
+                    agent_id=agent_id,
+                    thread_id=thread_id,
+                )
                 try:
                     async for chunk in chunk_stream:
                         if actions is not None:
@@ -2853,7 +2858,13 @@ class AgentManager:
                     or (agent_id, thread_id) in getattr(self, "_pending_account_models", {})
                     else self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
                 )
-                actions = await asyncio.to_thread(action_recording.start_turn, self._repos)
+                actions = await asyncio.to_thread(
+                    action_recording.start_turn,
+                    self._repos,
+                    agent_id=agent_id,
+                    thread_id=thread_id,
+                    resume=True,
+                )
                 try:
                     async for chunk in chunk_stream:
                         if actions is not None:

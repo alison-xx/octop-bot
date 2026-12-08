@@ -15,7 +15,9 @@ import logging
 import posixpath
 import re
 import shlex
+import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -35,6 +37,11 @@ _last_prune = 0.0
 _MAX_ARGS_CHARS = 64_000
 _MAX_TARGET_CHARS = 200
 _MAX_CALLS = 500
+# Calls a turn opened but did not finish: an approval pause ends the stream between the call
+# and its result, and the resume is a new stream. Process-local, like the paused graph.
+_MAX_OPEN_THREADS = 256
+_open_calls: OrderedDict[tuple[str, str], dict[str, _Call]] = OrderedDict()
+_open_lock = threading.Lock()
 
 _PATH_KEYS = ("file_path", "path", "filename", "file", "target_file", "directory", "dir", "cwd")
 _URL_KEYS = ("url", "uri", "href", "endpoint")
@@ -64,13 +71,44 @@ def set_action_recording(repos: RepoBundle, on: bool) -> None:
     repos.settings_repo.set(SETTING_KEY, "1" if on else "0")
 
 
-def start_turn(repos: RepoBundle) -> ActionTracker | None:
-    """A tracker for one turn when recording is on, else ``None``. Never raises."""
+def start_turn(
+    repos: RepoBundle,
+    *,
+    agent_id: str = "",
+    thread_id: str = "",
+    resume: bool = False,
+) -> ActionTracker | None:
+    """A tracker for one turn when recording is on, else ``None``. Never raises.
+
+    A resumed approval picks up the calls its paused turn opened, so their results count. Any
+    other turn drops what a paused turn left: those calls will not get a result."""
     try:
-        return ActionTracker() if action_recording_enabled(repos) else None
+        with _open_lock:
+            waiting = _open_calls.pop((agent_id, thread_id), None)
+        if not action_recording_enabled(repos):
+            return None
+        tracker = ActionTracker()
+        if resume and waiting:
+            now = time.monotonic()
+            for call in waiting.values():
+                call.started = now  # time the tool, not the wait for approval
+            tracker._calls.update(waiting)
+        return tracker
     except Exception:
         logger.exception("bot action recording check failed")
         return None
+
+
+def _keep_open_calls(tracker: ActionTracker, agent_id: str, thread_id: str) -> None:
+    key = (agent_id, thread_id)
+    with _open_lock:
+        if not tracker._calls:
+            _open_calls.pop(key, None)
+            return
+        _open_calls[key] = dict(tracker._calls)
+        _open_calls.move_to_end(key)
+        while len(_open_calls) > _MAX_OPEN_THREADS:
+            _open_calls.popitem(last=False)
 
 
 def _mask_token(match: re.Match[str]) -> str:
@@ -283,8 +321,13 @@ async def flush(
     agent_id: str,
     thread_id: str,
 ) -> None:
-    """Write a finished (or stopped) turn's actions off the event loop. Never raises."""
-    if tracker is None or not tracker.actions:
+    """Write a finished (or stopped) turn's actions off the event loop. Never raises.
+
+    Calls still waiting for a result (an approval pause) are kept for the resumed turn."""
+    if tracker is None:
+        return
+    _keep_open_calls(tracker, agent_id, thread_id)
+    if not tracker.actions:
         return
     uid = user_id if isinstance(user_id, int) and not isinstance(user_id, bool) else None
     if uid is None and isinstance(user_id, str) and user_id.isdigit():

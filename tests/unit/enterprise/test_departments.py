@@ -81,10 +81,9 @@ def test_a_cycle_or_missing_parent_makes_a_root() -> None:
             {},
         )
     }
-    assert rows["z"].parent_id is None
-    assert rows["z"].ancestors_and_self() == [rows["z"].department_id]
-    for key in ("x", "y"):
-        assert len(rows[key].ancestors_and_self()) == 2
+    for key in ("x", "y", "z"):
+        assert rows[key].parent_id is None
+        assert rows[key].ancestors_and_self() == [rows[key].department_id]
 
 
 def test_department_rows_reach_children_unless_told_not_to(repos: RepoBundle) -> None:
@@ -150,3 +149,76 @@ def test_department_row_round_trips(repos: RepoBundle) -> None:
     row = OrgDepartmentRow(department_id="D1", parent_id=None, name="HQ", path="/D1/")
     repos.org_department_repo.replace_all([row])
     assert repos.org_department_repo.get("D1") == row
+
+
+def test_a_concurrent_rebuild_keeps_the_stored_department_ids(repos: RepoBundle) -> None:
+    ids = _tree(repos)
+    # A second sign-in built the same tree before it saw the first one's rows.
+    fresh = department_rows(
+        [
+            {"id": "root", "name": "HQ"},
+            {"id": "sales", "name": "Sales", "parentId": "root"},
+            {"id": "east", "name": "East", "parentId": "sales"},
+            {"id": "ops", "name": "Ops", "parentId": "root"},
+        ],
+        {},
+    )
+    assert {r.department_id for r in fresh}.isdisjoint(ids.values())
+    assert repos.org_department_repo.replace_all(fresh) == []
+    stored = {r.external_id: r for r in repos.org_department_repo.list_all()}
+    assert {k: r.department_id for k, r in stored.items()} == ids
+    assert stored["east"].ancestors_and_self() == [ids["root"], ids["sales"], ids["east"]]
+    assert stored["east"].parent_id == ids["sales"]
+
+
+def test_rules_on_a_removed_department_keep_the_resource_narrowed(repos: RepoBundle) -> None:
+    ids = _tree(repos)
+    seller = _member_of(repos, "seller", ids["east"])
+    other = _member_of(repos, "other", ids["ops"])
+    _assign(repos, ids["sales"])
+    assert _sees(repos, seller) and not _sees(repos, other)
+    kept = [r for r in repos.org_department_repo.list_all() if r.external_id in ("root", "ops")]
+    repos.org_department_repo.replace_all(kept)
+    # The rule names a department that is gone: it matches nobody, nobody gains access.
+    assert len(repos.org_assignment_repo.for_resource("model", KEY)) == 1
+    assert not _sees(repos, seller)
+    assert not _sees(repos, other)
+
+
+def test_group_picker_never_drops_company_rules(repos: RepoBundle) -> None:
+    mine, theirs, blocked = (
+        repos.user_group_repo.create(name=n, description=None).user_group_id
+        for n in ("mine", "theirs", "blocked")
+    )
+    access = GroupAccess(repos)
+    access.set_visibility("model", KEY, "groups", [mine])
+    repos.org_assignment_repo.replace_resource(
+        "model",
+        KEY,
+        [
+            ("group", mine, "available", True),
+            ("group", theirs, "available", True),
+            ("group", blocked, "denied", True),
+        ],
+        created_by=1,
+    )
+    picked = repos.user_group_repo.create(name="picked", description=None).user_group_id
+    access.set_visibility("model", KEY, "groups", [picked])
+    rows = {(r.subject_id, r.mode) for r in repos.org_assignment_repo.for_resource("model", KEY)}
+    assert rows == {
+        (mine, "available"),
+        (theirs, "available"),
+        (blocked, "denied"),
+        (picked, "available"),
+    }
+    access.set_visibility("model", KEY, "all", [])
+    rows = {(r.subject_id, r.mode) for r in repos.org_assignment_repo.for_resource("model", KEY)}
+    assert rows == {(mine, "available"), (theirs, "available"), (blocked, "denied")}
+
+
+def test_delete_prefix_takes_the_prefix_literally(repos: RepoBundle) -> None:
+    for key in ("a_b", "a_b/x", "aXb/y", "a_bc/z"):
+        repos.org_assignment_repo.replace_resource("model", key, [("org", "", "available", True)])
+    repos.org_assignment_repo.delete_prefix("model", "a_b")
+    left = {r.resource_key for r in repos.org_assignment_repo.list_all()}
+    assert left == {"aXb/y", "a_bc/z"}

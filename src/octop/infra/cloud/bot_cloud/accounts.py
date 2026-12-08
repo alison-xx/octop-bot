@@ -353,6 +353,32 @@ async def provision(
     disabled again by the operator after the deletion request) stays disabled; the session
     just opened is then closed upstream, as on any failure before it is kept.
     """
+    if bot_enterprise_enabled():
+        try:
+            provider_id = await asyncio.to_thread(_provider_id, services)
+            existing = await asyncio.to_thread(
+                services.user_repo.get_by_sso, provider_id, session.account_id
+            )
+        except Exception:
+            await lynxce_cloud.discard_session(session)
+            raise
+        if existing is not None:
+            # One sign-in per member at a time, so a failed one only ever undoes its own
+            # re-enable and never a concurrent sign-in the directory admitted.
+            async with grant_lock(services, existing.id, "enterprise-admit"):
+                return await _provision(services, users, session, locale)
+    return await _provision(services, users, session, locale)
+
+
+async def _provision(
+    services: SharedServices,
+    users: UserManager,
+    session: lynxce_cloud.CloudSession,
+    locale: str | None,
+) -> User:
+    # A member who left is enabled only so the sign-in can run; until the directory admits
+    # them again any failure puts the account back the way it was.
+    rejoining: Any = None
     try:
         provider_id = await asyncio.to_thread(_provider_id, services)
         existing = await asyncio.to_thread(
@@ -376,6 +402,7 @@ async def provision(
         ):
             # A member who left may have rejoined: the directory check below decides again.
             await users.enable(existing.username)
+            rejoining = existing
         claims: dict[str, Any] = {"name": session.display_name or ""}
         user = await users.resolve_or_create_sso_user(
             provider_id=provider_id, subject=session.account_id, claims=claims
@@ -384,13 +411,18 @@ async def provision(
             await asyncio.to_thread(services.user_repo.set_locale, user.id, locale)
             user.locale = locale
     except Exception:
+        await _still_left(users, rejoining)
         await lynxce_cloud.discard_session(session)
         raise
     await lynxce_cloud.keep_session(services, user.id, session)
     try:
         if bot_enterprise_enabled():
             # Before any key is minted: only the company's active members get in.
-            await enterprise_directory.admit(services, users, user.id)
+            try:
+                await enterprise_directory.admit(services, users, user.id)
+            except Exception:
+                await _still_left(users, rejoining)
+                raise
         # Signing in again is how a tenant recovers from a key revoked in the Lynxce console.
         await ensure_model_key(services, user.id, verify=True)
         await ensure_media_scopes(services, user.id)
@@ -400,6 +432,15 @@ async def provision(
         await lynxce_cloud.discard_session(session)
         raise
     return user
+
+
+async def _still_left(users: UserManager, row: Any) -> None:
+    """Disable again a left member enabled for a sign-in that did not admit them."""
+    if row is None:
+        return
+    current = await asyncio.to_thread(users.get_row, row.id)
+    if current is not None and not current.disabled:
+        await users.disable(row.username, reason=enterprise_directory.LEFT_REASON)
 
 
 async def delete_account(services: SharedServices, users: UserManager, user: User) -> int:
