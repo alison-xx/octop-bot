@@ -209,3 +209,52 @@ async def test_org_admin_cannot_touch_accounts_above_it(enterprise):
     results = {item["user_id"]: item for item in batch.json()["results"]}
     assert results[admin_id]["ok"] is False
     assert results[staff_id]["ok"] is True
+
+
+async def test_a_left_member_stays_disabled_until_the_directory_admits_them(
+    enterprise, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from octop.infra.cloud.bot_cloud import accounts
+
+    _c, srv, _auth, state = enterprise
+    ann = await _lynxce_user(srv, "lx-ann")
+    await srv.user_manager.disable(
+        srv.services.user_repo.get(ann).username, reason=directory.LEFT_REASON
+    )
+
+    async def nothing(*_a: Any, **_kw: Any) -> None:
+        return None
+
+    for name in ("keep_session", "forget_session", "discard_session"):
+        monkeypatch.setattr(accounts.lynxce_cloud, name, nothing)
+    monkeypatch.setattr(accounts, "ensure_model_key", nothing)
+    monkeypatch.setattr(accounts, "ensure_media_scopes", nothing)
+    session = SimpleNamespace(account_id="lx-ann", display_name="Ann", binding=None)
+
+    async def unreachable(*_a: Any, **_kw: Any) -> Any:
+        raise RuntimeError("Lynxce is down")
+
+    monkeypatch.setattr(directory, "read_directory", unreachable)
+    with pytest.raises(RuntimeError):
+        await accounts.provision(srv.services, srv.user_manager, session)
+    assert srv.services.user_repo.get(ann).disabled
+    assert srv.user_manager.disabled_reason(ann) == directory.LEFT_REASON
+
+    monkeypatch.undo()
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_ORG_ID", ORG)
+    monkeypatch.setattr(directory, "_last_sync", 0.0)
+
+    async def listed(services, user_id, method, path, **_kw):
+        return _directory(state["members"]) if path == directory.MY_ENTERPRISE else DEPARTMENTS
+
+    monkeypatch.setattr(directory.lynxce_cloud, "request_cloud", listed)
+    for name in ("keep_session", "forget_session", "discard_session"):
+        monkeypatch.setattr(accounts.lynxce_cloud, name, nothing)
+    monkeypatch.setattr(accounts, "ensure_model_key", nothing)
+    monkeypatch.setattr(accounts, "ensure_media_scopes", nothing)
+    state["members"] = [_member("lx-ann")]
+    user = await accounts.provision(srv.services, srv.user_manager, session)
+    assert user.id == ann and not srv.services.user_repo.get(ann).disabled
