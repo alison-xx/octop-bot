@@ -134,3 +134,44 @@ def test_off_unless_an_enterprise_turned_it_on(repos, monkeypatch, enterprise, v
     if value is not None:
         repos.settings_repo.set(action_recording.SETTING_KEY, value)
     assert action_recording.action_recording_enabled(services) is expected
+
+
+async def test_a_call_paused_for_approval_is_recorded_after_resume(repos, monkeypatch) -> None:
+    """The call chunk streams before the approval pause, its result after the resume."""
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    action_recording.set_action_recording(repos, True)
+    uid = repos.user_repo.create(username="amy", password_hash="x", role="user")
+    repos.agent_repo.create(agent_id="b1", user_id=uid, name="Helper")
+    ids = {"agent_id": "b1", "thread_id": "t1"}
+
+    paused = action_recording.start_turn(repos, **ids)
+    assert paused is not None
+    paused.observe(
+        {"type": "tool_call_chunk", "id": "c1", "name": "shell", "index": 0, "args": "{}"}
+    )
+    await action_recording.flush(repos, paused, user_id=uid, **ids)
+    assert repos.audit_repo.query(categories=[BOT_ACTION], limit=5) == []
+
+    resumed = action_recording.start_turn(repos, resume=True, **ids)
+    assert resumed is not None
+    resumed.observe({"type": "tool_result", "messages": [{"tool_call_id": "c1"}]})
+    await action_recording.flush(repos, resumed, user_id=uid, **ids)
+    rows = repos.audit_repo.query(categories=[BOT_ACTION], limit=5)
+    assert [r.target for r in rows] == ["shell"]
+
+    # Nothing left over: a later turn on the thread starts clean.
+    later = action_recording.start_turn(repos, resume=True, **ids)
+    assert later is not None and later._calls == {}
+
+
+async def test_a_new_message_drops_calls_a_pause_left(repos, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    action_recording.set_action_recording(repos, True)
+    ids = {"agent_id": "b1", "thread_id": "t2"}
+    paused = action_recording.start_turn(repos, **ids)
+    assert paused is not None
+    paused.observe({"type": "tool_call_chunk", "id": "c9", "name": "shell", "index": 0})
+    await action_recording.flush(repos, paused, user_id=None, **ids)
+    fresh = action_recording.start_turn(repos, **ids)
+    assert fresh is not None and fresh._calls == {}
+    assert action_recording.start_turn(repos, resume=True, **ids)._calls == {}
