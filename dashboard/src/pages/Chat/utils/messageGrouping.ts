@@ -1,4 +1,5 @@
 import type { ChatMessage } from "../hooks/useChat";
+import { parseVoiceCallCard } from "../../../utils/voiceCall/card";
 
 export interface MessageGroup {
   isGroup: boolean;
@@ -161,6 +162,15 @@ export function groupConsecutiveAssistantMessages(
   let currentGroup: ChatMessage[] = [];
 
   for (const msg of messages) {
+    // A finished voice call is drawn as one card, never merged into a turn.
+    if (parseVoiceCallCard(msg)) {
+      if (currentGroup.length > 0) {
+        groups.push({ isGroup: true, messages: currentGroup });
+        currentGroup = [];
+      }
+      groups.push({ isGroup: false, messages: [msg] });
+      continue;
+    }
     if (isAssistantTurnRole(msg.role)) {
       if (
         currentGroup.length > 0 &&

@@ -2,12 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
-
-from octop.infra.db.migrate import run_migrations
-from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos._base import now_ts
 from octop.infra.db.repos.org_departments import OrgDepartmentRow
 from octop.infra.db.services import RepoBundle
@@ -15,13 +9,6 @@ from octop.infra.enterprise.directory import department_rows, parse_directory
 from octop.infra.users.groups import GroupAccess, group_visibility_sql
 
 KEY = "openai/gpt"
-
-
-@pytest.fixture
-def repos(tmp_path: Path) -> RepoBundle:
-    pool = SqlitePool(tmp_path / "octop.db")
-    run_migrations(pool)
-    return RepoBundle.from_pool(pool)
 
 
 def _tree(repos: RepoBundle) -> dict[str, str]:

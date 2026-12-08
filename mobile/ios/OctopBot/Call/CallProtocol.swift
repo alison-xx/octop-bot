@@ -7,6 +7,8 @@ nonisolated struct CallVoice: Identifiable, Hashable, Sendable {
     var style: String
     var gender: String
     var language: String
+    /// The portrait's server path (`/api/voice-call/avatars/{id}.webp`) or full URL; nil from older servers.
+    var avatar: String?
 
     init?(_ row: [String: Any]) {
         guard let id = row["id"] as? String, !id.isEmpty else { return nil }
@@ -15,6 +17,16 @@ nonisolated struct CallVoice: Identifiable, Hashable, Sendable {
         style = row["style"] as? String ?? ""
         gender = row["gender"] as? String ?? ""
         language = row["language"] as? String ?? ""
+        avatar = (row["avatar"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The portrait on `base` (the server the voices came from). Full URLs are used as they are.
+    func avatarURL(base: URL) -> URL? {
+        guard let avatar else { return nil }
+        if let absolute = URL(string: avatar), absolute.scheme != nil { return absolute }
+        var root = base.absoluteString
+        while root.hasSuffix("/") { root.removeLast() }
+        return URL(string: root + (avatar.hasPrefix("/") ? avatar : "/" + avatar))
     }
 }
 
@@ -37,6 +49,11 @@ nonisolated struct CallSettings: Equatable, Sendable {
     var available: Bool
     var unavailableCode: String?
     var creditsPerMinute: Double?
+    /// `lynxce` (credits), `own_key` (the user's 千问 key) or `none`; nil from older servers.
+    var mode: String?
+    /// The account's spendable credits (`lynxce`); nil when the server could not read them.
+    var creditsLeft: Double?
+    var greeting: Bool
 
     init(_ body: Any) {
         let object = body as? [String: Any] ?? [:]
@@ -45,12 +62,91 @@ nonisolated struct CallSettings: Equatable, Sendable {
         available = object["available"] as? Bool ?? false
         unavailableCode = object["unavailable_code"] as? String
         creditsPerMinute = (object["credits_per_minute"] as? NSNumber)?.doubleValue
+        mode = object["mode"] as? String
+        creditsLeft = (object["credits_left"] as? NSNumber)?.doubleValue
+        greeting = object["greeting"] as? Bool ?? true
+    }
+
+    /// A local server without a 千问 key: the button stays, tapping explains how to add one.
+    var needsOwnKey: Bool { !available && unavailableCode == CallKeyCode.required }
+}
+
+/// Error codes of the user's own 千问 key (`own_key` mode).
+nonisolated enum CallKeyCode {
+    static let required = "VOICE_CALL_KEY_REQUIRED"
+    static let invalid = "VOICE_CALL_KEY_INVALID"
+    static let noBalance = "VOICE_CALL_KEY_NO_BALANCE"
+
+    /// Errors the user fixes in the voice-call settings, not by calling again.
+    static func isKeyProblem(_ code: String?) -> Bool {
+        code == required || code == invalid || code == noBalance
+    }
+}
+
+/// `GET /api/voice-call/preferences`.
+nonisolated struct CallPreferences: Equatable, Sendable {
+    struct OwnKey: Equatable, Sendable {
+        /// Only local/self-hosted servers accept a key.
+        var allowed: Bool
+        var configured: Bool
+        /// The saved key, masked (`sk-…a1b2`).
+        var keyHint: String?
+    }
+
+    var voice: String?
+    var greeting: Bool
+    var mode: String
+    var ownKey: OwnKey
+    var keyHelpURL: URL?
+
+    init(_ body: Any) {
+        let object = body as? [String: Any] ?? [:]
+        voice = object["voice"] as? String
+        greeting = object["greeting"] as? Bool ?? true
+        mode = object["mode"] as? String ?? "none"
+        let key = object["own_key"] as? [String: Any] ?? [:]
+        ownKey = OwnKey(
+            allowed: key["allowed"] as? Bool ?? false,
+            configured: key["configured"] as? Bool ?? false,
+            keyHint: (key["key_hint"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        )
+        keyHelpURL = (object["key_help_url"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+    }
+}
+
+/// `POST /api/voice-call/own-key/test`.
+nonisolated struct CallKeyTest: Equatable, Sendable {
+    var ok: Bool
+    var code: String?
+    var message: String?
+
+    init(_ body: Any) {
+        let object = body as? [String: Any] ?? [:]
+        ok = object["ok"] as? Bool ?? false
+        code = object["code"] as? String
+        message = (object["message"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
 /// What the server says the call is doing; drives the character.
 nonisolated enum CallState: String, Sendable {
     case listening, userSpeaking = "user_speaking", thinking, botSpeaking = "bot_speaking"
+}
+
+/// The Bot task a call started (`task` frame): the whole state each time.
+nonisolated struct CallTask: Equatable, Sendable {
+    enum Status: String, Sendable { case running, confirm, done, failed, cancelled }
+
+    var id: String
+    var status: Status
+    /// The task in one line.
+    var title: String
+    /// The tool the Bot is using now (localized), while running.
+    var step: String
+    /// What needs approval (`confirm`), or the start of the answer / the error.
+    var summary: String
+
+    var isActive: Bool { status == .running || status == .confirm }
 }
 
 /// A JSON frame from the server.
@@ -65,6 +161,9 @@ nonisolated enum CallFrame: Equatable, Sendable {
         var resumed: Bool
         var elapsed: TimeInterval
         var maxSeconds: TimeInterval?
+        /// The rate quoted for this call; nil in `own_key` mode.
+        var creditsPerMinute: Double? = nil
+        var mode: String? = nil
     }
 
     enum Speaker: Equatable, Sendable { case user, bot }
@@ -74,6 +173,7 @@ nonisolated enum CallFrame: Equatable, Sendable {
     case interrupted
     case transcript(Speaker, id: String, text: String, final: Bool)
     case notice(code: String, value: Int?)
+    case task(CallTask)
     case error(code: String, message: String?)
     case ended(reason: String, seconds: TimeInterval, threadId: String?)
     case pong(sent: Double)
@@ -102,7 +202,9 @@ nonisolated enum CallFrame: Equatable, Sendable {
                 threadId: string("thread_id"),
                 resumed: frame["resumed"] as? Bool ?? false,
                 elapsed: number("elapsed") ?? 0,
-                maxSeconds: number("max_seconds")
+                maxSeconds: number("max_seconds"),
+                creditsPerMinute: number("credits_per_minute"),
+                mode: string("mode")
             ))
         case "state":
             return (frame["state"] as? String).flatMap(CallState.init(rawValue:)).map(CallFrame.state) ?? .unknown
@@ -115,6 +217,17 @@ nonisolated enum CallFrame: Equatable, Sendable {
         case "notice":
             let value = number("minutes_left") ?? number("seconds_left")
             return .notice(code: string("code") ?? "", value: value.map { Int($0) })
+        case "task":
+            guard let id = string("task_id"), let status = string("status").flatMap(CallTask.Status.init(rawValue:)) else {
+                return .unknown
+            }
+            return .task(CallTask(
+                id: id,
+                status: status,
+                title: frame["title"] as? String ?? "",
+                step: frame["step"] as? String ?? "",
+                summary: frame["summary"] as? String ?? ""
+            ))
         case "error":
             return .error(code: string("code") ?? "NETWORK_ERROR", message: string("message"))
         case "ended":

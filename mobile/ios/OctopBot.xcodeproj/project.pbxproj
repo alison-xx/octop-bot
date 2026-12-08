@@ -14,6 +14,8 @@
 		0467DCBD2D455F71AED3F0F0 /* connector-agently-cli.png in Resources */ = {isa = PBXBuildFile; fileRef = 26C05CC216F254CF52E3122E /* connector-agently-cli.png */; };
 		06D222EA88F08977C5F70343 /* OctopBotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCAE45B5468F79305E620A83 /* OctopBotApp.swift */; };
 		07C93DD966593FBFBD82E4D5 /* GroupPeopleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 912168532D30A262BD84F569 /* GroupPeopleViews.swift */; };
+		09C32433828089E2D7AC6866 /* CallCues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AB42286066FEBEA1C407A25 /* CallCues.swift */; };
+		0B4FA6CE59DE1D159EDBCCCC /* CallPiP.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABDD915296B9B6958EC094E6 /* CallPiP.swift */; };
 		0FF718369444F0493B95DE4C /* connector-github.png in Resources */ = {isa = PBXBuildFile; fileRef = 9C7E65CC91819153B247B48F /* connector-github.png */; };
 		1251B34A706BD0B429A1AC0C /* ImageViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E47EB786F0FC7601BFB45245 /* ImageViewer.swift */; };
 		130DA3D3E41D2DEBBF1B8002 /* soft-characters.json in Resources */ = {isa = PBXBuildFile; fileRef = 9D571B602D444EEE48A8962B /* soft-characters.json */; };
@@ -27,13 +29,17 @@
 		1BA6247C82AB85CEFBBFD4C0 /* hero-light.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = E190C1BB32B8212F04C4823C /* hero-light.mp4 */; };
 		1FDC57332E69AE769E1243A7 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 273BA3F6AD10D4A909CDADE6 /* Preferences.swift */; };
 		23EE84C97894827ED6A8E595 /* CharacterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C5948840F044AA5B01E6FB /* CharacterView.swift */; };
+		24FFEFCA497551FF286F5180 /* CallRecordCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950D59D5EA4A3DD842C5F53D /* CallRecordCard.swift */; };
 		259EDAA2D79261E4D0BE4586 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A4E82E7227484F22CB6A5433 /* InfoPlist.xcstrings */; };
+		28D0E28E946847EC6CC51DCC /* call-tone-ended.wav in Resources */ = {isa = PBXBuildFile; fileRef = A23779857A893677A841A4DC /* call-tone-ended.wav */; };
 		2B28871028EA4B40CBC4DAEE /* OctopBotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 185F69E704AE68F0C0ED11C1 /* OctopBotTests.swift */; };
 		2CCBCC317754D53E26034F28 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15BBCE5B206951E544D4FD60 /* Keychain.swift */; };
 		3134747E26052CA11A79A4F4 /* connector-fliggy.png in Resources */ = {isa = PBXBuildFile; fileRef = B719BFF7BDA806246CDB85E0 /* connector-fliggy.png */; };
 		343F930220040C842E906598 /* connector-qq-mail.png in Resources */ = {isa = PBXBuildFile; fileRef = 3C4DD2D871389C5BFE3BD8EF /* connector-qq-mail.png */; };
+		37B736EF5FF1B9C35E260AC6 /* call-tone-mute_off.wav in Resources */ = {isa = PBXBuildFile; fileRef = 75881BE3474E15EB854232FD /* call-tone-mute_off.wav */; };
 		37F1A56BA2414A8FA7B4E481 /* DeviceConnectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8D888B29FE0171BEBE71EB /* DeviceConnectors.swift */; };
 		39A7792624494E64A56C4EE9 /* StoreKitSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13D2328B5BED98051A76BC48 /* StoreKitSetupTests.swift */; };
+		3D9E26813F57D79A37EDBC78 /* call-tone-mute_on.wav in Resources */ = {isa = PBXBuildFile; fileRef = 0B02AEDA8E41AA408FE580C1 /* call-tone-mute_on.wav */; };
 		41B9ABBCAFF713FEA04C284C /* HTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED1E4C98857F2A9A92FA53F6 /* HTTP.swift */; };
 		453AE6E5733F5490CFEABC6A /* connector-ctrip-wendao.png in Resources */ = {isa = PBXBuildFile; fileRef = A5A93DDE92B3340BEADC3E44 /* connector-ctrip-wendao.png */; };
 		47B1FCC32332EF38074C55C1 /* connector-obsidian-cli.png in Resources */ = {isa = PBXBuildFile; fileRef = FE2FCC0CF7DDF625943EF13A /* connector-obsidian-cli.png */; };
@@ -41,6 +47,7 @@
 		490AFBA8AFF905E354E54003 /* ModelSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1756C8C39D74C44CAA49DC /* ModelSourcesView.swift */; };
 		4BACAF514D63D9CBB1311E3D /* CreditStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFCE63FDD2FE3C02C5B5158 /* CreditStore.swift */; };
 		50D8356BA21790C2FFF46F1D /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2022CECD87289127591F30D /* AppUpdater.swift */; };
+		51951180E53B0EE7B70B33F5 /* call-tone-dialing.wav in Resources */ = {isa = PBXBuildFile; fileRef = D76239CD466FD20BCB87C9EC /* call-tone-dialing.wav */; };
 		550BCB88A8424F0EE6A4681D /* Connectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5127FE8693B198B4CB46ADA5 /* Connectors.swift */; };
 		553DE571AD3DA45038FF89FF /* CompletionChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA9F70320ADB3FE7A4ED21C /* CompletionChat.swift */; };
 		59DF6080C0CB00D38CA1F28C /* connector-ragflow.png in Resources */ = {isa = PBXBuildFile; fileRef = 1743245F03179F1F892D9B95 /* connector-ragflow.png */; };
@@ -60,6 +67,7 @@
 		6E1EA6F9BB850D6E26A9BC48 /* ModelSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C3B15F1DD41A56F0BD91BD /* ModelSetupView.swift */; };
 		6F627FA931688BEDB7961BF5 /* connector-tencent-weiyun.png in Resources */ = {isa = PBXBuildFile; fileRef = ED3263446FEAAA6F8BAFA9C2 /* connector-tencent-weiyun.png */; };
 		701243634B93B3D55795922A /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = CF6F0F3501DAF6D838B0A354 /* LaunchScreen.storyboard */; };
+		706F5DA46C2B09083E362969 /* VoiceAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A07276AC5B71EF4FDA08B02 /* VoiceAvatar.swift */; };
 		7095800AEC599DE19E1AB8CD /* connector-wechat-reading.png in Resources */ = {isa = PBXBuildFile; fileRef = E210374F805631A5C00B70F2 /* connector-wechat-reading.png */; };
 		75587018D0E2DAC97BA8CFC4 /* HealthSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE35C9F5FA614F0B680E9E95 /* HealthSync.swift */; };
 		79EF0EAA13C5240180DA07D5 /* connector-baidu-map.png in Resources */ = {isa = PBXBuildFile; fileRef = E90CA8DF5CCF245FC10F4A96 /* connector-baidu-map.png */; };
@@ -76,8 +84,10 @@
 		934049397298EDFAC5372128 /* server-chat-history.json in Resources */ = {isa = PBXBuildFile; fileRef = E86DB03F9F2579B1AC377379 /* server-chat-history.json */; };
 		943E31035228EDDC138EE1F7 /* ConnectorsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 907AB42893D627DBB3D18BB9 /* ConnectorsView.swift */; };
 		94F0BEE560698A2E757BFE90 /* ChatScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0D4BB60CF5FB920280CF55 /* ChatScreen.swift */; };
+		9577E07F9C00936B2701242B /* call-tone-warning.wav in Resources */ = {isa = PBXBuildFile; fileRef = 13FAF01984DE99D6F6C09375 /* call-tone-warning.wav */; };
 		9599843B2E9336CD40B3FA97 /* connector-qcc.png in Resources */ = {isa = PBXBuildFile; fileRef = 13A06605E38B460C7C86AE90 /* connector-qcc.png */; };
 		95F89567ADBF8664200A03CB /* FriendsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4D71AB2552598E90ADFEE35 /* FriendsViews.swift */; };
+		9847245E5E44799FF9C32658 /* call-tone-reconnecting.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8440211F944824A3D10B8571 /* call-tone-reconnecting.wav */; };
 		9AEA58AEBA2EEA3F4621653A /* CreditPacks.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 8B0D044DCA559D07FCE3738E /* CreditPacks.storekit */; };
 		A53EA84F3C4475B95A47F587 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = C235A1CAB3877508B396E0E7 /* Voice.swift */; };
 		A92EDF4C2FD34A513BAC2B1E /* LaunchSplash@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = 485730F843527F6DB74B2288 /* LaunchSplash@3x.png */; };
@@ -89,7 +99,9 @@
 		B771D743DC4B5E39F8C6F4EF /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C5942C9895849A32C673AB /* Panels.swift */; };
 		B7A401B587DFC8AA0AF55856 /* connector-yuandian.png in Resources */ = {isa = PBXBuildFile; fileRef = CB6B95646881E64ADCCC382F /* connector-yuandian.png */; };
 		B8014A4BF45917A5CC4B403C /* FriendsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4EFBB0E6588F584283CDA0E /* FriendsStore.swift */; };
+		B8B867C33E689E4E0FD1F4BD /* call-tone-reconnected.wav in Resources */ = {isa = PBXBuildFile; fileRef = AB3B5C36A1A3AD108E792321 /* call-tone-reconnected.wav */; };
 		BAADFFCE009750094779D281 /* ModelSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFF2C65122F117E4F482A0E3 /* ModelSources.swift */; };
+		BAB63B7AF571811F360EF8A4 /* call-tone-connected.wav in Resources */ = {isa = PBXBuildFile; fileRef = BB3CD49926ABBD0F95672AE9 /* call-tone-connected.wav */; };
 		BB50225F41D7858630EC14DC /* AttachmentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF7D3162679B1070B3004C72 /* AttachmentViews.swift */; };
 		C37A0D05944FEC7D2C355DC7 /* characters.json in Resources */ = {isa = PBXBuildFile; fileRef = 7280A8EE1534AA92B85CF8D7 /* characters.json */; };
 		C4FEC5251E5ED4CB56B08AA8 /* VoiceModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B36A66B6B51F3F46A0C5001 /* VoiceModeView.swift */; };
@@ -104,6 +116,7 @@
 		D79859D85ACC51E337C24629 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8FC5EE7F64E7D3DE6CC62A4 /* OnboardingView.swift */; };
 		D7BAF909037F2EA69194B3CD /* AddModelKeySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F893BED1AA06082EA47DBE2 /* AddModelKeySheet.swift */; };
 		D7D2C47ABB8D895AC251FBE6 /* connector-tencent-docs.png in Resources */ = {isa = PBXBuildFile; fileRef = B195E2CFAC0223745B6D46F5 /* connector-tencent-docs.png */; };
+		D815DA4B071E9FF266A4EFEE /* CallPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DC7155037CC6E57FDAE87D8 /* CallPolicy.swift */; };
 		DB504ED3D1733302B3F10D9E /* CreditAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5466325A942736154E927DB0 /* CreditAccount.swift */; };
 		DC100B605298F9A8CBE6A32F /* connector-tencent-lexiang.png in Resources */ = {isa = PBXBuildFile; fileRef = 341F2285894D01BDD1197616 /* connector-tencent-lexiang.png */; };
 		DDF6CA3A58E40466A45790B5 /* CallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBCB87E7412576C7D3FD08A2 /* CallTests.swift */; };
@@ -116,12 +129,15 @@
 		E663301624F7C45966D72045 /* connector-didi.png in Resources */ = {isa = PBXBuildFile; fileRef = 929255E11D63263DC493190B /* connector-didi.png */; };
 		E6A3A1B26DD86B9132A3604A /* connector-weknora.png in Resources */ = {isa = PBXBuildFile; fileRef = E8114B0E63D585C3140FD69A /* connector-weknora.png */; };
 		E6CBF2399A5A2A187CD847D7 /* hero-dark.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = B9EC51CEAA770081F3479618 /* hero-dark.mp4 */; };
+		E787D7C0C49500942E1CD94C /* CallSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484D7EC5FD8B3E93659B7585 /* CallSheets.swift */; };
 		EA297B61F0C561F42B6FF1E8 /* CallPCM.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CEA1B02A8652DBF943B0D07 /* CallPCM.swift */; };
 		EB7BE5549AECE1B3D2128E41 /* Friends.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E76F3BD1ABBE253A4AAAE7C /* Friends.swift */; };
 		EBB997185C9A07C3037A7A97 /* connector-dingtalk-cli.png in Resources */ = {isa = PBXBuildFile; fileRef = 839D87CABD2E223EEE1B01AD /* connector-dingtalk-cli.png */; };
 		F2ED60F819DD51A46615A4E4 /* CloudComputerFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 226FEDB7E21C711880C1281F /* CloudComputerFloat.swift */; };
+		F3D876FD3A35D7BA841D4A60 /* CallPolishTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3518DCE8AD0A1B00BC69451A /* CallPolishTests.swift */; };
 		F3F52925138F82147211FBC8 /* DeviceBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD0386C1154594D3587BBE1 /* DeviceBackend.swift */; };
 		F438682E81A11E0561D06A10 /* NotificationInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18E380D4430C03B52648F428 /* NotificationInbox.swift */; };
+		F51840D07B3F386753BF8AB2 /* call-tone-failed.wav in Resources */ = {isa = PBXBuildFile; fileRef = FC8BAD8767067E7677941C55 /* call-tone-failed.wav */; };
 		F9AAC368DBB70E5F7E9FA7D7 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA4F9D2603084616EA20193 /* AppModel.swift */; };
 		FE38F2BAB33A8B48E5C629C3 /* HitlCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A1DD83356759A7465B69ED /* HitlCard.swift */; };
 		FE7A6C9E50EDE58E0280E3FF /* HeroVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B187B4C47B785DC09C67C0A1 /* HeroVideo.swift */; };
@@ -169,10 +185,14 @@
 		01841E730E3FEA98C8B3C7EB /* connector-tencent-news.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-tencent-news.png"; sourceTree = "<group>"; };
 		07983C65452A324E84BBF59A /* LocalBots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalBots.swift; sourceTree = "<group>"; };
 		07BE03E25F671816E1DCC784 /* connector-tencent-meeting.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-tencent-meeting.png"; sourceTree = "<group>"; };
+		0A07276AC5B71EF4FDA08B02 /* VoiceAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceAvatar.swift; sourceTree = "<group>"; };
+		0AB42286066FEBEA1C407A25 /* CallCues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallCues.swift; sourceTree = "<group>"; };
+		0B02AEDA8E41AA408FE580C1 /* call-tone-mute_on.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-mute_on.wav"; sourceTree = "<group>"; };
 		0F893BED1AA06082EA47DBE2 /* AddModelKeySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddModelKeySheet.swift; sourceTree = "<group>"; };
 		10FF5FBFB12C25C04EE30FDB /* FileAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileAttachment.swift; sourceTree = "<group>"; };
 		13A06605E38B460C7C86AE90 /* connector-qcc.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-qcc.png"; sourceTree = "<group>"; };
 		13D2328B5BED98051A76BC48 /* StoreKitSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitSetupTests.swift; sourceTree = "<group>"; };
+		13FAF01984DE99D6F6C09375 /* call-tone-warning.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-warning.wav"; sourceTree = "<group>"; };
 		15BBCE5B206951E544D4FD60 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		1743245F03179F1F892D9B95 /* connector-ragflow.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-ragflow.png"; sourceTree = "<group>"; };
 		185F69E704AE68F0C0ED11C1 /* OctopBotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OctopBotTests.swift; sourceTree = "<group>"; };
@@ -189,6 +209,7 @@
 		3360C9BF7AE6466E31224253 /* ToolCalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCalls.swift; sourceTree = "<group>"; };
 		341F2285894D01BDD1197616 /* connector-tencent-lexiang.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-tencent-lexiang.png"; sourceTree = "<group>"; };
 		343AF3E3336B6CFB100D14E9 /* DeviceConnectorsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnectorsSection.swift; sourceTree = "<group>"; };
+		3518DCE8AD0A1B00BC69451A /* CallPolishTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPolishTests.swift; sourceTree = "<group>"; };
 		357FAFACE8E24A0FE2B01ED1 /* connector-meituan-travel.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-meituan-travel.png"; sourceTree = "<group>"; };
 		35C62327769AE3429618FD82 /* connector-dify.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-dify.png"; sourceTree = "<group>"; };
 		3673E4497A330EC42D8B0AE4 /* GroupRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupRoomView.swift; sourceTree = "<group>"; };
@@ -202,6 +223,7 @@
 		42B72AC5571D96B6AA1E6496 /* connector-youdao-note.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-youdao-note.png"; sourceTree = "<group>"; };
 		44AA9D2522DD5EC8E5320048 /* Hitl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hitl.swift; sourceTree = "<group>"; };
 		45C5942C9895849A32C673AB /* Panels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
+		484D7EC5FD8B3E93659B7585 /* CallSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSheets.swift; sourceTree = "<group>"; };
 		485730F843527F6DB74B2288 /* LaunchSplash@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "LaunchSplash@3x.png"; sourceTree = "<group>"; };
 		4B26B5219B243FA949E1B4CC /* MarkdownText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownText.swift; sourceTree = "<group>"; };
 		5127FE8693B198B4CB46ADA5 /* Connectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connectors.swift; sourceTree = "<group>"; };
@@ -221,6 +243,7 @@
 		6F77470F5AE016E9DEF759F6 /* LaunchSplash@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "LaunchSplash@2x.png"; sourceTree = "<group>"; };
 		6FC281029D9AA979DEB0530A /* own-key-vendors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "own-key-vendors.json"; sourceTree = "<group>"; };
 		7280A8EE1534AA92B85CF8D7 /* characters.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = characters.json; sourceTree = "<group>"; };
+		75881BE3474E15EB854232FD /* call-tone-mute_off.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-mute_off.wav"; sourceTree = "<group>"; };
 		75A1511FD9AC865EEFAC5AC4 /* OctopBot.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = OctopBot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7B4198C3433D9E46B368560D /* octop-mascot.webp */ = {isa = PBXFileReference; path = "octop-mascot.webp"; sourceTree = "<group>"; };
 		7D05B2CADB1735B180DD738F /* LaunchSplash@1x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "LaunchSplash@1x.png"; sourceTree = "<group>"; };
@@ -228,6 +251,7 @@
 		7F42D68AD0EF0EE042F76EBF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		80006D993A390BF594BCF543 /* connector-qq-music.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-qq-music.png"; sourceTree = "<group>"; };
 		839D87CABD2E223EEE1B01AD /* connector-dingtalk-cli.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-dingtalk-cli.png"; sourceTree = "<group>"; };
+		8440211F944824A3D10B8571 /* call-tone-reconnecting.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-reconnecting.wav"; sourceTree = "<group>"; };
 		853AB250E633AC85F64B4B8E /* ServerBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerBackend.swift; sourceTree = "<group>"; };
 		8B0D044DCA559D07FCE3738E /* CreditPacks.storekit */ = {isa = PBXFileReference; path = CreditPacks.storekit; sourceTree = "<group>"; };
 		8E847F28183B939192CC1135 /* CallActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallActivityWidget.swift; sourceTree = "<group>"; };
@@ -237,13 +261,18 @@
 		912168532D30A262BD84F569 /* GroupPeopleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupPeopleViews.swift; sourceTree = "<group>"; };
 		929255E11D63263DC493190B /* connector-didi.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-didi.png"; sourceTree = "<group>"; };
 		949B35ED4BE0F96642D02275 /* connector-yuque-mcp.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-yuque-mcp.png"; sourceTree = "<group>"; };
+		950D59D5EA4A3DD842C5F53D /* CallRecordCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallRecordCard.swift; sourceTree = "<group>"; };
 		9735A9518666F7DBF0C0A976 /* OctopBot.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OctopBot.entitlements; sourceTree = "<group>"; };
 		9A79F55330565AA37F69D393 /* connector-gitea.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-gitea.png"; sourceTree = "<group>"; };
 		9C7E65CC91819153B247B48F /* connector-github.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-github.png"; sourceTree = "<group>"; };
 		9D571B602D444EEE48A8962B /* soft-characters.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "soft-characters.json"; sourceTree = "<group>"; };
+		9DC7155037CC6E57FDAE87D8 /* CallPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPolicy.swift; sourceTree = "<group>"; };
+		A23779857A893677A841A4DC /* call-tone-ended.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-ended.wav"; sourceTree = "<group>"; };
 		A4E82E7227484F22CB6A5433 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A58EF3F0541F5BFE3F7F8B17 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A5A93DDE92B3340BEADC3E44 /* connector-ctrip-wendao.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-ctrip-wendao.png"; sourceTree = "<group>"; };
+		AB3B5C36A1A3AD108E792321 /* call-tone-reconnected.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-reconnected.wav"; sourceTree = "<group>"; };
+		ABDD915296B9B6958EC094E6 /* CallPiP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPiP.swift; sourceTree = "<group>"; };
 		AEC7AAD0BB828292F63AA7E0 /* BotActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotActivityView.swift; sourceTree = "<group>"; };
 		B0B4725C78C81A15A4357C17 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		B187B4C47B785DC09C67C0A1 /* HeroVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroVideo.swift; sourceTree = "<group>"; };
@@ -252,6 +281,7 @@
 		B4EFBB0E6588F584283CDA0E /* FriendsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsStore.swift; sourceTree = "<group>"; };
 		B719BFF7BDA806246CDB85E0 /* connector-fliggy.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-fliggy.png"; sourceTree = "<group>"; };
 		B9EC51CEAA770081F3479618 /* hero-dark.mp4 */ = {isa = PBXFileReference; path = "hero-dark.mp4"; sourceTree = "<group>"; };
+		BB3CD49926ABBD0F95672AE9 /* call-tone-connected.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-connected.wav"; sourceTree = "<group>"; };
 		BC663027B46DD29F92D40E89 /* CallAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAPI.swift; sourceTree = "<group>"; };
 		BED23DCB1FD406A98C880395 /* connector-tencent-ardot.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-tencent-ardot.png"; sourceTree = "<group>"; };
 		C2022CECD87289127591F30D /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
@@ -265,6 +295,7 @@
 		CD947C2AF98C791A24DD5721 /* CallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallView.swift; sourceTree = "<group>"; };
 		CE35C9F5FA614F0B680E9E95 /* HealthSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSync.swift; sourceTree = "<group>"; };
 		CF6F0F3501DAF6D838B0A354 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		D76239CD466FD20BCB87C9EC /* call-tone-dialing.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-dialing.wav"; sourceTree = "<group>"; };
 		DCAE45B5468F79305E620A83 /* OctopBotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OctopBotApp.swift; sourceTree = "<group>"; };
 		DFA4F9D2603084616EA20193 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		DFA9F70320ADB3FE7A4ED21C /* CompletionChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompletionChat.swift; sourceTree = "<group>"; };
@@ -287,6 +318,7 @@
 		F2B348FA18444D7D35A387C8 /* ChatSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSession.swift; sourceTree = "<group>"; };
 		F4D71AB2552598E90ADFEE35 /* FriendsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsViews.swift; sourceTree = "<group>"; };
 		FB0D4BB60CF5FB920280CF55 /* ChatScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScreen.swift; sourceTree = "<group>"; };
+		FC8BAD8767067E7677941C55 /* call-tone-failed.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-failed.wav"; sourceTree = "<group>"; };
 		FE2FCC0CF7DDF625943EF13A /* connector-obsidian-cli.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-obsidian-cli.png"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -356,7 +388,10 @@
 				7D16B66E98EC3C200BC99C9F /* CallActivityAttributes.swift */,
 				BC663027B46DD29F92D40E89 /* CallAPI.swift */,
 				E90F592404E058825F80BEE1 /* CallAudio.swift */,
+				0AB42286066FEBEA1C407A25 /* CallCues.swift */,
 				3CEA1B02A8652DBF943B0D07 /* CallPCM.swift */,
+				ABDD915296B9B6958EC094E6 /* CallPiP.swift */,
+				9DC7155037CC6E57FDAE87D8 /* CallPolicy.swift */,
 				58F4243CE39359A977B9BAC5 /* CallProtocol.swift */,
 				F00AF41E91684A22E6917138 /* CallSession.swift */,
 			);
@@ -377,6 +412,7 @@
 		9D64B23DB0D3B0296C73026A /* OctopBotTests */ = {
 			isa = PBXGroup;
 			children = (
+				3518DCE8AD0A1B00BC69451A /* CallPolishTests.swift */,
 				CBCB87E7412576C7D3FD08A2 /* CallTests.swift */,
 				8B0D044DCA559D07FCE3738E /* CreditPacks.storekit */,
 				185F69E704AE68F0C0ED11C1 /* OctopBotTests.swift */,
@@ -388,6 +424,15 @@
 			isa = PBXGroup;
 			children = (
 				7F42D68AD0EF0EE042F76EBF /* Assets.xcassets */,
+				BB3CD49926ABBD0F95672AE9 /* call-tone-connected.wav */,
+				D76239CD466FD20BCB87C9EC /* call-tone-dialing.wav */,
+				A23779857A893677A841A4DC /* call-tone-ended.wav */,
+				FC8BAD8767067E7677941C55 /* call-tone-failed.wav */,
+				75881BE3474E15EB854232FD /* call-tone-mute_off.wav */,
+				0B02AEDA8E41AA408FE580C1 /* call-tone-mute_on.wav */,
+				AB3B5C36A1A3AD108E792321 /* call-tone-reconnected.wav */,
+				8440211F944824A3D10B8571 /* call-tone-reconnecting.wav */,
+				13FAF01984DE99D6F6C09375 /* call-tone-warning.wav */,
 				7280A8EE1534AA92B85CF8D7 /* characters.json */,
 				26C05CC216F254CF52E3122E /* connector-agently-cli.png */,
 				E90CA8DF5CCF245FC10F4A96 /* connector-baidu-map.png */,
@@ -508,6 +553,8 @@
 				0F893BED1AA06082EA47DBE2 /* AddModelKeySheet.swift */,
 				EF7D3162679B1070B3004C72 /* AttachmentViews.swift */,
 				AEC7AAD0BB828292F63AA7E0 /* BotActivityView.swift */,
+				950D59D5EA4A3DD842C5F53D /* CallRecordCard.swift */,
+				484D7EC5FD8B3E93659B7585 /* CallSheets.swift */,
 				CD947C2AF98C791A24DD5721 /* CallView.swift */,
 				29C53475F701CFC79380CBE5 /* CallVoicePicker.swift */,
 				FB0D4BB60CF5FB920280CF55 /* ChatScreen.swift */,
@@ -529,6 +576,7 @@
 				C8FC5EE7F64E7D3DE6CC62A4 /* OnboardingView.swift */,
 				45C5942C9895849A32C673AB /* Panels.swift */,
 				1C21A989B7260F2117C40E87 /* Theme.swift */,
+				0A07276AC5B71EF4FDA08B02 /* VoiceAvatar.swift */,
 				2B36A66B6B51F3F46A0C5001 /* VoiceModeView.swift */,
 			);
 			path = UI;
@@ -702,6 +750,15 @@
 				D0594327B5388BA21151650A /* LaunchSplash@2x.png in Resources */,
 				A92EDF4C2FD34A513BAC2B1E /* LaunchSplash@3x.png in Resources */,
 				1B7B58F6A8BA9CD69D10F5F4 /* Localizable.xcstrings in Resources */,
+				BAB63B7AF571811F360EF8A4 /* call-tone-connected.wav in Resources */,
+				51951180E53B0EE7B70B33F5 /* call-tone-dialing.wav in Resources */,
+				28D0E28E946847EC6CC51DCC /* call-tone-ended.wav in Resources */,
+				F51840D07B3F386753BF8AB2 /* call-tone-failed.wav in Resources */,
+				37B736EF5FF1B9C35E260AC6 /* call-tone-mute_off.wav in Resources */,
+				3D9E26813F57D79A37EDBC78 /* call-tone-mute_on.wav in Resources */,
+				B8B867C33E689E4E0FD1F4BD /* call-tone-reconnected.wav in Resources */,
+				9847245E5E44799FF9C32658 /* call-tone-reconnecting.wav in Resources */,
+				9577E07F9C00936B2701242B /* call-tone-warning.wav in Resources */,
 				C37A0D05944FEC7D2C355DC7 /* characters.json in Resources */,
 				0467DCBD2D455F71AED3F0F0 /* connector-agently-cli.png in Resources */,
 				79EF0EAA13C5240180DA07D5 /* connector-baidu-map.png in Resources */,
@@ -776,9 +833,14 @@
 				B0026E55E7B3AA74232A817D /* CallAPI.swift in Sources */,
 				1A21E849E06C1E20DAF774DA /* CallActivityAttributes.swift in Sources */,
 				B1F0282815109E0E20F30C46 /* CallAudio.swift in Sources */,
+				09C32433828089E2D7AC6866 /* CallCues.swift in Sources */,
 				EA297B61F0C561F42B6FF1E8 /* CallPCM.swift in Sources */,
+				0B4FA6CE59DE1D159EDBCCCC /* CallPiP.swift in Sources */,
+				D815DA4B071E9FF266A4EFEE /* CallPolicy.swift in Sources */,
 				5F334AED0705696A399F8627 /* CallProtocol.swift in Sources */,
+				24FFEFCA497551FF286F5180 /* CallRecordCard.swift in Sources */,
 				48A64B85EA6630E6B2726D3A /* CallSession.swift in Sources */,
+				E787D7C0C49500942E1CD94C /* CallSheets.swift in Sources */,
 				8C31303EFF65EFF040F71041 /* CallView.swift in Sources */,
 				7B3B94CD7CBA0439E7D22362 /* CallVoicePicker.swift in Sources */,
 				23EE84C97894827ED6A8E595 /* CharacterView.swift in Sources */,
@@ -830,6 +892,7 @@
 				19E2EB24C0D7CC125AC821D9 /* Theme.swift in Sources */,
 				CD7616B5467A4A99D9892C05 /* ToolCalls.swift in Sources */,
 				A53EA84F3C4475B95A47F587 /* Voice.swift in Sources */,
+				706F5DA46C2B09083E362969 /* VoiceAvatar.swift in Sources */,
 				C4FEC5251E5ED4CB56B08AA8 /* VoiceModeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -855,6 +918,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F3D876FD3A35D7BA841D4A60 /* CallPolishTests.swift in Sources */,
 				DDF6CA3A58E40466A45790B5 /* CallTests.swift in Sources */,
 				2B28871028EA4B40CBC4DAEE /* OctopBotTests.swift in Sources */,
 			);

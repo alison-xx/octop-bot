@@ -1017,6 +1017,13 @@ def _serialize_history_message(
     duration = additional_kwargs.get("turn_duration_ms")
     if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration >= 0:
         entry["duration_ms"] = int(duration)
+    # Voice calls: the "📞" line carries the call card; its transcript turns name the call.
+    call_card = additional_kwargs.get("octop_voice_call")
+    if isinstance(call_card, dict):
+        entry["octop_voice_call"] = call_card
+    call_turn = additional_kwargs.get("octop_voice_call_turn")
+    if isinstance(call_turn, str):
+        entry["octop_voice_call_turn"] = call_turn
     return _apply_history_timestamp(entry, msg, fallback_created_at)
 
 

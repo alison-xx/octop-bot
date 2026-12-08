@@ -86,8 +86,39 @@ export interface DesktopSessionBridge {
   revoke(accessToken: string): Promise<boolean>;
 }
 
+/** What the shell's always-on-top call window shows. */
+export interface DesktopCallFloatState {
+  name: string;
+  /** The voice portrait as a ``data:`` URL (the window's CSP allows no network). */
+  avatar: string | null;
+  /** ``listening`` / ``thinking`` / ``bot_speaking`` / ``user_speaking`` or the call phase. */
+  state: string;
+  status: string;
+  muted: boolean;
+  canMute: boolean;
+  /** Epoch ms the call clock counts from; null before the call is live. */
+  startedAt: number | null;
+  working: boolean;
+  dark: boolean;
+  labels: {
+    mute: string;
+    unmute: string;
+    hangup: string;
+    restore: string;
+    working: string;
+  };
+}
+
 export interface OctopDesktopBridge {
   showBotOrb?: () => void;
+  /**
+   * Floating call window: shown by the shell while a call runs and the main
+   * window is minimized or in the background. ``null`` ends it. Absent on older shells.
+   */
+  callFloat?: {
+    update(state: DesktopCallFloatState | null): void;
+    onCommand(callback: (command: "mute" | "hangup") => void): () => void;
+  };
   /** Opens the shell's server picker (this computer, Lynxce Cloud, or a self-hosted server). */
   openServerPicker?: () => void;
   onBotShortcut?: (

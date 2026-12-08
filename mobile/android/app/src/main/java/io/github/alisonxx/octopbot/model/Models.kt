@@ -78,7 +78,20 @@ data class ChatMessage(
     val attachments: List<FileAttachment> = emptyList(),
     val status: MessageStatus = MessageStatus.Done,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Server mode: this is a voice call's "📞" line; draw it as one call card. */
+    val call: VoiceCallRecord? = null,
 )
+
+/** A finished voice call in a chat (history entry `octop_voice_call`, mobile/PROTOCOL.md §V). */
+data class VoiceCallRecord(
+    val callId: String,
+    val seconds: Long,
+    val mode: String?,
+    val voice: String?,
+    val lines: List<Line>,
+) {
+    data class Line(val fromUser: Boolean, val text: String)
+}
 
 /** A photo ready to send: JPEG bytes plus the URI it was picked from (for display). */
 class ImageAttachment(val uri: String, val jpeg: ByteArray)

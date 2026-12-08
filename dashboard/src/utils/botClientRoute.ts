@@ -76,6 +76,7 @@ export const BOT_SETTINGS_SECTIONS = [
   "connect",
   "tools",
   "knowledge",
+  "voice",
   "usage",
   "enterprise",
   "about",

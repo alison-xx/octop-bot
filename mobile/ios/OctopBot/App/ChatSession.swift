@@ -20,6 +20,8 @@ final class ChatSession {
     var draft = ""
     /// Bumped to ask the composer to take focus (e.g. after "Edit").
     private(set) var focusRequest = 0
+    /// Bumped to bring the newest message into view (the card of a call that just ended).
+    private(set) var scrollToEndRequest = 0
     private var task: Task<Void, Never>?
     /// A question or approval the Bot is waiting on.
     var pause: HitlPause?
@@ -162,6 +164,7 @@ final class ChatSession {
     func openThread(_ id: String) async {
         await reloadConversations()
         await open(conversations.first { $0.id == id } ?? ConversationSummary(id: id, title: ""))
+        scrollToEndRequest += 1
     }
 
     func open(_ conversation: ConversationSummary) async {

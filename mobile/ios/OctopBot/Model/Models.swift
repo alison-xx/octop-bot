@@ -101,6 +101,10 @@ struct ChatMessage: Identifiable, Hashable {
     /// Group rooms: which Bot wrote this message.
     var authorId: String? = nil
     var authorName: String? = nil
+    /// Server mode: the "📞" line of a voice call, drawn as one call card.
+    var voiceCall: VoiceCallRecord? = nil
+    /// Server mode: a transcript line of this call; hidden while its card is shown.
+    var voiceCallTurn: String? = nil
 }
 
 /// Incremental output of one reply.

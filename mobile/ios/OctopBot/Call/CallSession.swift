@@ -11,7 +11,7 @@ final class CallSession: Identifiable {
     /// The call in progress, for the Live Activity's hang-up button.
     static weak var current: CallSession?
 
-    enum Phase: Equatable { case connecting, live, reconnecting, ended }
+    nonisolated enum Phase: Equatable, Sendable { case connecting, live, reconnecting, ended }
 
     struct Ending: Equatable {
         var reason: String
@@ -33,8 +33,9 @@ final class CallSession: Identifiable {
 
     let id = UUID()
     let bot: BotProfile
-    let creditsPerMinute: Double?
-    private let server: ServerBackend
+    /// `lynxce` or `own_key`.
+    private(set) var mode: String?
+    let server: ServerBackend
 
     private(set) var phase: Phase = .connecting
     private(set) var state: CallState = .listening
@@ -44,6 +45,11 @@ final class CallSession: Identifiable {
     private(set) var micLevel: Float = 0
     private(set) var botLevel: Float = 0
     private(set) var poorNetwork = false
+    private(set) var network: CallNetwork = .good
+    /// Where the Bot's voice comes out now.
+    private(set) var route: CallRoute?
+    /// Bumped on every tap-to-interrupt, so the screen can react at once.
+    private(set) var interruptCount = 0
     /// The server is re-opening the model connection (voice change, upstream drop).
     private(set) var upstreamReconnecting = false
     private(set) var audioInterrupted = false
@@ -51,14 +57,27 @@ final class CallSession: Identifiable {
     private(set) var voice: String?
     private(set) var threadId: String?
     private(set) var showHeadphoneTip = false
+    /// The Bot task this call started; a finished one folds away after a few seconds.
+    private(set) var task: CallTask?
+    /// A chip button was tapped; its buttons wait for the server's next `task` frame.
+    private(set) var taskAnswered = false
+    /// The Bot is running a task for this call ("执行中" on the floating window).
+    var working: Bool { task?.isActive ?? false }
     var muted = false {
         didSet {
+            guard muted != oldValue else { return }
             audio?.setMuted(muted)
+            cue(muted ? .muteOn : .muteOff)
             updateActivity()
         }
     }
-    var speakerOn = true {
-        didSet { audio?.setSpeaker(speakerOn) }
+    /// Speaker or earpiece; the last choice becomes the default for the next call.
+    var speakerOn = CallOutputDefault.speaker {
+        didSet {
+            guard speakerOn != oldValue else { return }
+            CallOutputDefault.speaker = speakerOn
+            audio?.setSpeaker(speakerOn)
+        }
     }
 
     private var callId: String?
@@ -69,7 +88,10 @@ final class CallSession: Identifiable {
     private var pinger: Task<Void, Never>?
     private var reconnector: Task<Void, Never>?
     private var hangupTimeout: Task<Void, Never>?
+    private var taskFold: Task<Void, Never>?
     private var lastPong = Date()
+    private var lastRTT: TimeInterval?
+    private var activeObserver: NSObjectProtocol?
     private var droppedAt: Date?
     private var attempt = 0
     private var hangingUp = false
@@ -80,7 +102,13 @@ final class CallSession: Identifiable {
         self.server = server
         threadId = thread
         voice = settings?.voice
-        creditsPerMinute = settings?.creditsPerMinute
+        mode = settings?.mode
+    }
+
+    /// Plays a cue (never over the Bot) and keeps the microphone quiet while it sounds.
+    private func cue(_ cue: CallCue) {
+        let length = CallCuePlayer.shared.play(cue, botSpeaking: phase == .live && state == .botSpeaking)
+        audio?.holdMicrophone(for: length > 0 ? length + 0.15 : 0)
     }
 
     var motion: BotMotion {
@@ -101,10 +129,13 @@ final class CallSession: Identifiable {
 
     var statusText: String {
         if phase == .connecting { return L("call.connecting") }
-        if phase == .reconnecting || upstreamReconnecting { return L("call.reconnecting") }
         if phase == .ended { return L("call.ended") }
+        if phase == .reconnecting || upstreamReconnecting { return L("call.reconnecting") }
+        if audioInterrupted { return L("call.paused") }
+        if muted && state != .botSpeaking && state != .thinking { return L("call.state.muted") }
         switch state {
-        case .listening, .userSpeaking: return L("call.state.listening")
+        case .listening: return L("call.state.listening")
+        case .userSpeaking: return L("call.state.hearing")
         case .thinking: return L("call.state.thinking")
         case .botSpeaking: return L("call.state.speaking")
         }
@@ -120,6 +151,8 @@ final class CallSession: Identifiable {
             finish(reason: "error", code: "MIC_DENIED", message: L("voice.micDenied"))
             return
         }
+        guard ending == nil else { return }
+        CallCuePlayer.shared.startDialing()
         await Self.endStaleActivities()
         connect()
     }
@@ -147,7 +180,9 @@ final class CallSession: Identifiable {
         send(["type": "interrupt"])
         audio?.flush()
         botLevel = 0
-        Haptics.tap()
+        interruptCount += 1
+        if state == .botSpeaking { state = .listening }
+        CallCuePlayer.fire(.rigid)
     }
 
     func changeVoice(_ id: String) {
@@ -189,9 +224,15 @@ final class CallSession: Identifiable {
                 guard let self, !Task.isCancelled, self.socket === task else { return }
                 guard self.phase == .live else { continue }
                 self.send(["type": "ping", "t": Date().timeIntervalSince1970 * 1000])
-                if Date().timeIntervalSince(self.lastPong) > 3 { self.poorNetwork = true }
+                self.updateNetwork()
             }
         }
+    }
+
+    private func updateNetwork() {
+        let quality = CallNetwork.quality(rtt: lastRTT, sincePong: Date().timeIntervalSince(lastPong))
+        if quality != network { network = quality }
+        if poorNetwork != (quality == .poor) { poorNetwork = quality == .poor }
     }
 
     private func send(_ object: [String: Any]) {
@@ -222,13 +263,17 @@ final class CallSession: Identifiable {
             resumeToken = ready.resume
             if let voice = ready.voice { self.voice = voice }
             if let thread = ready.threadId { threadId = thread }
+            if let mode = ready.mode { self.mode = mode }
+            let wasReconnecting = phase == .reconnecting
             startedAt = Date().addingTimeInterval(-ready.elapsed)
             phase = .live
             droppedAt = nil
             attempt = 0
             poorNetwork = false
+            network = .good
+            lastRTT = nil
             lastPong = Date()
-            if first { connected() }
+            if first { connected() } else if wasReconnecting { cue(.reconnected) }
             updateActivity()
         case .state(let state):
             self.state = state
@@ -243,30 +288,72 @@ final class CallSession: Identifiable {
             switch code {
             case "low_balance":
                 notice = .lowBalance(minutes: value ?? 2)
-                Haptics.error()
+                cue(.warning)
             case "time_limit":
                 notice = .timeLimit(seconds: value ?? 300)
+                cue(.warning)
             case "reconnecting":
+                if !upstreamReconnecting { cue(.reconnecting) }
                 upstreamReconnecting = true
             case "reconnected":
+                if upstreamReconnecting { cue(.reconnected) }
                 upstreamReconnecting = false
             default:
                 break
             }
             updateActivity()
+        case .task(let task):
+            showTask(task)
         case .error(let code, let message):
             finish(reason: "error", code: code, message: message)
         case .ended(let reason, let seconds, let thread):
             if let thread { threadId = thread }
-            finish(reason: reason, seconds: seconds)
+            finish(reason: reason, seconds: seconds, code: Self.endCode(reason))
         case .pong(let sent):
             lastPong = Date()
-            let rtt = Date().timeIntervalSince1970 * 1000 - sent
-            poorNetwork = rtt > 800
+            lastRTT = max(0, Date().timeIntervalSince1970 * 1000 - sent) / 1000
+            updateNetwork()
         case .unknown:
             break
         }
     }
+
+    /// How long a finished task stays on screen.
+    static let taskFoldDelay: Duration = .seconds(6)
+
+    private func showTask(_ next: CallTask) {
+        let changed = task?.id != next.id || task?.status != next.status
+        task = next
+        taskAnswered = false
+        taskFold?.cancel()
+        if changed && next.status == .confirm { Haptics.tap() }
+        updateActivity()
+        guard !next.isActive else { return }
+        taskFold = Task { [weak self] in
+            try? await Task.sleep(for: Self.taskFoldDelay)
+            guard !Task.isCancelled, let self, self.task == next else { return }
+            self.task = nil
+        }
+    }
+
+    /// The task chip's 取消 button.
+    func cancelTask() {
+        guard task?.isActive == true, !taskAnswered else { return }
+        Haptics.tap()
+        taskAnswered = true
+        send(["type": "task.cancel"])
+    }
+
+    /// The task chip's 同意 / 拒绝 buttons (the user can also answer out loud).
+    func confirmTask(_ approve: Bool) {
+        guard task?.status == .confirm, !taskAnswered else { return }
+        Haptics.tap()
+        taskAnswered = true
+        send(["type": "task.confirm", "approve": approve])
+    }
+
+    /// Enough to scroll back through a long call.
+    static let captionLimit = 60
 
     func upsertCaption(_ caption: Caption) {
         guard !caption.text.isEmpty else { return }
@@ -274,7 +361,18 @@ final class CallSession: Identifiable {
             captions[index] = caption
         } else {
             captions.append(caption)
-            if captions.count > 6 { captions.removeFirst(captions.count - 6) }
+            if captions.count > Self.captionLimit { captions.removeFirst(captions.count - Self.captionLimit) }
+        }
+    }
+
+    /// Why the server hung up, when it wasn't us: shown on the end panel instead of closing it. An `error`
+    /// with its own `error` frame has ended the call already; one without is a newer call taking over.
+    nonisolated static func endCode(_ reason: String) -> String? {
+        switch reason {
+        case "balance": "INSUFFICIENT_CREDITS"
+        case "time_limit": "VOICE_CALL_TIME_LIMIT"
+        case "error": "VOICE_CALL_REPLACED"
+        default: nil
         }
     }
 
@@ -304,7 +402,9 @@ final class CallSession: Identifiable {
         }
         let since = droppedAt ?? Date()
         droppedAt = since
+        if phase != .reconnecting { cue(.reconnecting) }
         phase = .reconnecting
+        network = .poor
         audio?.flush()
         updateActivity()
         let delay = CallURL.backoff(attempt: attempt)
@@ -326,7 +426,11 @@ final class CallSession: Identifiable {
         let duration = seconds ?? startedAt.map { Date().timeIntervalSince($0) } ?? 0
         ending = Ending(reason: reason, seconds: duration, threadId: threadId, code: code, message: message)
         phase = .ended
+        upstreamReconnecting = false
+        CallCuePlayer.shared.stopDialing()
         hangupTimeout?.cancel()
+        taskFold?.cancel()
+        task = nil
         reconnector?.cancel()
         pinger?.cancel()
         receiver?.cancel()
@@ -336,15 +440,22 @@ final class CallSession: Identifiable {
         audio = nil
         micLevel = 0
         botLevel = 0
+        route = nil
+        UIDevice.current.isProximityMonitoringEnabled = false
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+        activeObserver = nil
         endActivity()
         if Self.current === self { Self.current = nil }
-        code == nil ? Haptics.success() : Haptics.error()
+        // A failure plays `failed`; a hang-up (or the server ending it normally) plays `ended`.
+        let failed = code != nil && reason != "hangup"
+        cue(failed ? .failed : .ended)
+        AccessibilityNotification.Announcement(failed ? L("call.failed") : L("call.ended")).post()
     }
 
     // MARK: Audio
 
     private func connected() {
-        Haptics.success()
+        CallCuePlayer.shared.stopDialing()
         if !UserDefaults.standard.bool(forKey: "call.headphoneTipShown") {
             UserDefaults.standard.set(true, forKey: "call.headphoneTipShown")
             showHeadphoneTip = true
@@ -357,9 +468,10 @@ final class CallSession: Identifiable {
             frame: { [weak self] frame in Self.onMain { self?.sendAudio(frame) } },
             micLevel: { [weak self] level in Self.onMain { self?.setLevel(mic: level) } },
             botLevel: { [weak self] level in Self.onMain { self?.setLevel(bot: level) } },
-            interrupted: { [weak self] on in Self.onMain { self?.audioInterrupted = on } }
+            interrupted: { [weak self] on in Self.onMain { self?.setInterrupted(on) } },
+            route: { [weak self] route in Self.onMain { self?.setRoute(route) } }
         )
-        let audio = CallAudio(handlers: handlers, injected: Self.injectedAudio)
+        let audio = CallAudio(handlers: handlers, injected: Self.injectedAudio, speaker: speakerOn)
         do {
             try audio.start()
             audio.setMuted(muted)
@@ -368,7 +480,30 @@ final class CallSession: Identifiable {
             finish(reason: "error", code: "MIC_UNAVAILABLE", message: L("voice.micUnavailable"))
             return
         }
+        cue(.connected)
+        AccessibilityNotification.Announcement(L("call.connected")).post()
+        // An interruption that ended while the app was in the background resumes when it comes back.
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.audio?.resumeIfNeeded() }
+        }
         startActivity()
+    }
+
+    private func setInterrupted(_ on: Bool) {
+        guard audioInterrupted != on else { return }
+        audioInterrupted = on
+        if on {
+            botLevel = 0
+            micLevel = 0
+        }
+        updateActivity()
+    }
+
+    /// The earpiece turns the screen off at the ear; any other output keeps it on.
+    private func setRoute(_ route: CallRoute?) {
+        guard phase != .ended else { return }
+        if self.route != route { self.route = route }
+        UIDevice.current.isProximityMonitoringEnabled = route?.kind == .receiver
     }
 
     private func setLevel(mic: Float? = nil, bot: Float? = nil) {
