@@ -127,6 +127,8 @@ class CallSession:
         self._playback_until = 0.0
         self._state = "listening"
         self._ended = False
+        self._end_reason = "error"
+        self._connected = False
         self._switching = False
         self._idle_closed = False
         self._drops: list[float] = []
@@ -139,6 +141,10 @@ class CallSession:
         self._notes: list[str] = []
         self._title = ""
         self._step = ""
+        # Finished user utterances, and how many there were when the task asked for a yes: the
+        # model may approve only after the user has spoken since (never on its own say-so).
+        self._user_turns = 0
+        self._confirm_turns: int | None = None
 
     # -- lifecycle --------------------------------------------------------------------------
 
@@ -148,10 +154,14 @@ class CallSession:
 
     async def start(self) -> None:
         await self._connect(self.voice, greet=self.setup.greeting)
-        self._spawn(self._time_limit())
+        if not self._ended:
+            self._spawn(self._time_limit())
 
     async def _connect(self, voice: str, *, greet: bool = False) -> None:
         route = await self.setup.route()
+        if self._connected and self.mode == "own_key" and route.mode != "own_key":
+            # The key went away mid-call: never move a call on the user's own key onto credits.
+            raise CallError("VOICE_CALL_KEY_REQUIRED")
         upstream = await Upstream.open(route, agent_id=self.setup.agent_id, call_id=self.call_id)
         try:
             instructions = await self.setup.instructions(self._turns.chat_lines())
@@ -189,6 +199,11 @@ class CallSession:
         except BaseException:
             await upstream.close()
             raise
+        if self._ended:
+            # The call ended (hang-up, time limit, a redial) while this session was opening.
+            await upstream.close()
+            return
+        self._connected = True
         self._upstream = upstream
         self.voice = voice
         self.mode = route.mode
@@ -199,6 +214,18 @@ class CallSession:
         self._reader = asyncio.create_task(self._read(upstream, events))
 
     async def attach(self, client: CallClient, *, resumed: bool) -> None:
+        if self._ended:
+            with contextlib.suppress(Exception):
+                await client.send_json(
+                    {
+                        "type": "ended",
+                        "reason": self._end_reason,
+                        "seconds": self.elapsed,
+                        "thread_id": self.setup.thread_id,
+                    }
+                )
+                await client.close()
+            return
         if self._grace is not None:
             self._grace.cancel()
             self._grace = None
@@ -238,6 +265,7 @@ class CallSession:
         if self._ended:
             return
         self._ended = True
+        self._end_reason = reason
         self._registry.forget(self)
         if self._task is not None:
             # The task goes on in the chat (and pushes when done); the call stops following it.
@@ -368,6 +396,8 @@ class CallSession:
             return
         finally:
             self._switching = False
+        if self._ended:
+            return
         if not quiet:
             await self._send({"type": "notice", "code": "reconnected", "voice": self.voice})
         await self._set_state("listening")
@@ -441,6 +471,8 @@ class CallSession:
             item = str(event.get("item_id"))
             line = self._turns.get(item, "user")
             line.text, line.final = str(event.get("transcript") or ""), True
+            if line.text.strip():
+                self._user_turns += 1
             await self._send(
                 {"type": "user.transcript", "id": item, "text": line.text, "final": True}
             )
@@ -590,7 +622,16 @@ class CallSession:
             await self._task.cancel()
             return tasks.output(ok=True, status="cancelled")
         if name == tasks.CONFIRM:
-            if self._task is None or not await self._task.decide(args.get("approve") is True):
+            approve = args.get("approve") is True
+            if (
+                approve
+                and self._task is not None
+                and (self._confirm_turns is None or self._user_turns <= self._confirm_turns)
+            ):
+                return tasks.output(
+                    ok=False, error="ask the user out loud and wait for their answer first"
+                )
+            if self._task is None or not await self._task.decide(approve):
                 return tasks.output(ok=False, error="nothing is waiting for approval")
             await self._show_task("running")
             return tasks.output(ok=True, status="continuing")
@@ -604,6 +645,7 @@ class CallSession:
             self._step = event.text
             await self._show_task("running")
         elif event.kind == "confirm":
+            self._confirm_turns = self._user_turns
             await self._show_task("confirm", summary=event.text)
             await self._note(tr("voice_call.notes.confirm", locale, summary=event.text or "-"))
         else:
@@ -685,11 +727,18 @@ class CallRegistry:
         self.credits_per_minute: float | None = QUOTED_CREDITS_PER_MINUTE
 
     async def start(self, setup: CallSetup) -> CallSession:
-        for call in [c for c in self._calls.values() if c.setup.user_id == setup.user_id]:
-            await call.end("error")
         call = CallSession(setup, self)
-        await call.start()
+        others = [c for c in self._calls.values() if c.setup.user_id == setup.user_id]
+        # Listed before it connects, so a redial from another device while this one is still
+        # opening ends this one too (its session closes as soon as it opens).
         self._calls[call.call_id] = call
+        for other in others:
+            await other.end("error")
+        try:
+            await call.start()
+        except BaseException:
+            self.forget(call)
+            raise
         return call
 
     def resume(
