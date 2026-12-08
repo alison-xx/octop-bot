@@ -370,6 +370,23 @@ describe("TurnFileChangeCard", () => {
     expect(checkpoints.turnSummary).not.toHaveBeenCalled();
   });
 
+  it("opens a cloud tenant's file itself, never the Git panel", async () => {
+    account.cloudTenant = true;
+    const { openFilePreview, openGitChange, openTurnDiff } = renderCard([
+      writeMessage(),
+    ]);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /1 个文件变更/ }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "查看本轮改动" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("src/app.py"));
+    expect(openFilePreview).toHaveBeenCalledWith("src/app.py", "ag-1");
+    expect(openGitChange).not.toHaveBeenCalled();
+    expect(openTurnDiff).not.toHaveBeenCalled();
+  });
+
   it("Open still opens the file viewer", () => {
     const { openFilePreview } = renderCard([writeMessage()]);
     fireEvent.click(screen.getByRole("button", { name: /1 个文件变更/ }));

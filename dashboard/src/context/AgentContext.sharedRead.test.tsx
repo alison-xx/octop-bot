@@ -6,17 +6,23 @@ const api = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("../api/modules/agent", () => ({ agentApi: api }));
 vi.mock("../hooks/useCurrentUser", () => ({ useCurrentUser: () => null }));
 
-let refresh: ReturnType<typeof useAgent>["refresh"] = async () => undefined;
+let current: ReturnType<typeof useAgent> | null = null;
 function Probe() {
-  refresh = useAgent().refresh;
+  current = useAgent();
   return null;
 }
 
+const agent = (agent_id: string) => ({
+  agent_id,
+  name: agent_id,
+  status: "running",
+});
+
 describe("AgentProvider", () => {
-  it("shares a list read already on its way and reads anew when forced", async () => {
-    let release: (value: unknown[]) => void = () => undefined;
+  it("lets refreshes during a read share one later read", async () => {
+    const releases: Array<(value: unknown[]) => void> = [];
     api.list.mockImplementation(
-      () => new Promise((resolve) => (release = resolve)),
+      () => new Promise((resolve) => releases.push(resolve)),
     );
     render(
       <AgentProvider>
@@ -24,15 +30,25 @@ describe("AgentProvider", () => {
       </AgentProvider>,
     );
     expect(api.list).toHaveBeenCalledTimes(1);
+
+    // A change lands while the mount read is on its way; the refreshes that
+    // follow must not settle for that older read.
+    let refreshed = Promise.resolve();
     await act(async () => {
-      void refresh({ silent: true });
-      void refresh({ silent: true });
+      void current!.refresh({ silent: true });
+      void current!.refresh({ silent: true, force: true });
+      refreshed = current!.refresh({ silent: true });
     });
     expect(api.list).toHaveBeenCalledTimes(1);
+
+    await act(async () => releases[0]([agent("old")]));
+    expect(api.list).toHaveBeenCalledTimes(2);
+
     await act(async () => {
-      void refresh({ silent: true, force: true });
+      releases[1]([agent("old"), agent("created")]);
+      await refreshed;
     });
     expect(api.list).toHaveBeenCalledTimes(2);
-    await act(async () => release([]));
+    expect(current!.agents.map((a) => a.agent_id)).toEqual(["old", "created"]);
   });
 });

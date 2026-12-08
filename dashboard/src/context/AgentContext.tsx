@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
@@ -483,6 +482,46 @@ export function mapBridgeAgent(
   };
 }
 
+/**
+ * Mount, focus and page refreshes often land together. A refresh that comes
+ * while a list read is on its way may follow a change that read cannot see, so
+ * it waits for one read that starts after it, shared by every refresh that
+ * came in the meantime.
+ */
+function coalescedAgentReads(): (
+  includeBridge: boolean,
+) => Promise<FetchAgentsResult> {
+  type Read = { bridge: boolean; promise: Promise<FetchAgentsResult> };
+  let running: Read | null = null;
+  let queued: Read | null = null;
+  const start = (bridge: boolean): Promise<FetchAgentsResult> => {
+    const read: Read = { bridge, promise: fetchAgents(bridge) };
+    running = read;
+    const done = () => {
+      if (running === read) running = null;
+    };
+    read.promise.then(done, done);
+    return read.promise;
+  };
+  return (bridge) => {
+    if (!running) return start(bridge);
+    if (queued?.bridge === bridge) return queued.promise;
+    const settled = running.promise.then(
+      () => undefined,
+      () => undefined,
+    );
+    const read: Read = {
+      bridge,
+      promise: settled.then(() => {
+        if (queued === read) queued = null;
+        return start(bridge);
+      }),
+    };
+    queued = read;
+    return read.promise;
+  };
+}
+
 export function AgentProvider({ children }: { children: ReactNode }) {
   const user = useCurrentUser();
   const includeBridge = userCan(user, "bridge");
@@ -490,10 +529,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const [activeAgentId, setActiveAgentIdState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const inflight = useRef<{
-    bridge: boolean;
-    promise: Promise<FetchAgentsResult>;
-  } | null>(null);
+  const [readAgents] = useState(coalescedAgentReads);
 
   const persistAndApply = useCallback((id: string | null) => {
     setActiveAgentIdState((prev) => {
@@ -516,25 +552,11 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       }
       setError(null);
       try {
-        // Mount, focus and page refreshes often land together: share the read
-        // already on its way. A forced refresh (after a change) always reads anew.
-        const shared =
-          !options?.force && inflight.current?.bridge === includeBridge
-            ? inflight.current.promise
-            : null;
-        const promise = shared ?? fetchAgents(includeBridge);
-        if (!shared) {
-          inflight.current = { bridge: includeBridge, promise };
-          const clear = () => {
-            if (inflight.current?.promise === promise) inflight.current = null;
-          };
-          promise.then(clear, clear);
-        }
         const {
           agents: list,
           liveConnectionIds,
           resolvedConnectionIds,
-        } = await promise;
+        } = await readAgents(includeBridge);
         // Only update state when content actually changed, to prevent
         // unnecessary re-renders of every component subscribed to this context
         // (the chat page polls every 10 s to refresh unread badges).
@@ -574,7 +596,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [includeBridge, persistAndApply],
+    [includeBridge, persistAndApply, readAgents],
   );
 
   // Initial fetch — fire once on mount. Login flow lives elsewhere; this

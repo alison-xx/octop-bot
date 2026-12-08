@@ -306,8 +306,9 @@ export default function TurnFileChangeCard({
   const useServer = !streaming && serverFiles.length > 0;
   // Client-side file estimates are enough to show the changed-file card, but
   // Review and Undo require an authoritative server checkpoint. Without it,
-  // the checkpoint endpoints correctly return "not found".
-  const canReviewTurn = !canCheckpoint || useServer;
+  // the checkpoint endpoints correctly return "not found". Cloud tenants have
+  // neither checkpoints nor the Git panel, so their rows open the file itself.
+  const canReviewTurn = !checkpointsClosed && (!canCheckpoint || useServer);
   const canRewindTurn = canCheckpoint && useServer;
   // Server stats are authoritative per checkpointed file, but rows the
   // client estimate detected without a checkpoint (sub-agent writes,
@@ -381,12 +382,12 @@ export default function TurnFileChangeCard({
     // checkpoint is keyed by the harness-recorded path, which can differ in
     // form from the display path.
     const path = row.checkpointPath ?? row.displayPath;
-    if (!canCheckpoint) {
-      filePreview?.openGitChange(path, agentId);
-      return;
-    }
     if (!canReviewTurn) {
       filePreview?.openFilePreview(row.openPath, row.agentId);
+      return;
+    }
+    if (!canCheckpoint) {
+      filePreview?.openGitChange(path, agentId);
       return;
     }
     filePreview?.openTurnDiff(
