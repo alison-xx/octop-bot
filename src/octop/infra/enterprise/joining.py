@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from octop.infra.db.repos.invites import PENDING, InviteRow
+from octop.infra.db.repos.invites import PENDING, InviteRow, invite_status_payload
 from octop.infra.db.repos.users import UserRow
 from octop.infra.db.services import SharedServices
 from octop.infra.desktop import bot_enterprise_org_id
@@ -33,6 +33,20 @@ def require_local_directory() -> None:
         raise OctopError.localized(ErrorCode.NOT_FOUND)
 
 
+def _may_grant(actor: User, role: Any) -> bool:
+    """Whether *actor* may hand out *role* (a role template row)."""
+    if role.is_admin and not actor.is_admin:
+        return False
+    if not may_manage_account(str(actor.role), role.user_role_id):
+        return False
+    if not role.is_admin:
+        try:
+            assert_can_assign_permissions(actor, list(role.permissions))
+        except OctopError:
+            return False
+    return True
+
+
 def _check_role(services: SharedServices, actor: User, role_id: str | None) -> tuple[str, str]:
     """The invite's role template (id, name); ``user`` when none is named."""
     from octop.infra.db.repos.user_roles import UserRoleRepo  # noqa: PLC0415
@@ -40,13 +54,49 @@ def _check_role(services: SharedServices, actor: User, role_id: str | None) -> t
     role = UserRoleRepo(services.db).get(role_id or Role.USER)
     if role is None:
         raise OctopError.localized(ErrorCode.NOT_FOUND)
-    if role.is_admin and not actor.is_admin:
+    if not _may_grant(actor, role):
         raise OctopError.localized(ErrorCode.FORBIDDEN)
-    if not may_manage_account(str(actor.role), role.user_role_id):
-        raise OctopError.localized(ErrorCode.FORBIDDEN)
-    if not role.is_admin:
-        assert_can_assign_permissions(actor, list(role.permissions))
     return role.user_role_id, role.user_role_name
+
+
+def _visible(services: SharedServices, actor: User, invite: InviteRow) -> bool:
+    """A link is shown only to someone who may grant its role: its code signs people up.
+
+    Links with a role template that no longer resolves are hidden (they cannot be redeemed)."""
+    if actor.is_admin:
+        return True
+    from octop.infra.db.repos.user_roles import UserRoleRepo  # noqa: PLC0415
+
+    repo = UserRoleRepo(services.db)
+    if invite.role:
+        role = repo.get(invite.role)
+    elif invite.role_name:
+        role = repo.get_by_name(invite.role_name)
+    else:
+        role = repo.get(Role.USER)
+    return role is not None and _may_grant(actor, role)
+
+
+def link_payload(invite: InviteRow) -> dict[str, Any]:
+    return dict(invite_status_payload(invite))
+
+
+def list_links(services: SharedServices, actor: User) -> list[dict[str, Any]]:
+    """The invite links *actor* may see: those whose role they may grant."""
+    require_local_directory()
+    return [
+        link_payload(row)
+        for row in services.invite_repo.list_all()
+        if _visible(services, actor, row)
+    ]
+
+
+def disable_link(services: SharedServices, actor: User, invite_id: int) -> dict[str, Any]:
+    require_local_directory()
+    invite = services.invite_repo.get(invite_id)
+    if invite is None or not _visible(services, actor, invite):
+        raise OctopError.localized(ErrorCode.NOT_FOUND)
+    return dict(InviteService(services).set_enabled(invite_id, enabled=False, actor=actor))
 
 
 def create_link(
@@ -82,14 +132,16 @@ def pending(services: SharedServices) -> list[UserRow]:
     rows = [
         row
         for row in services.user_repo.list(include_disabled=True)
-        if row.employment_status == PENDING
+        if row.employment_status == PENDING and row.disabled
     ]
     return sorted(rows, key=lambda row: (row.created_at, row.id))
 
 
 def _waiting(services: SharedServices, actor: User, user_id: int) -> UserRow:
     row = services.user_repo.get(user_id)
-    if row is None or row.employment_status != PENDING:
+    # Only an account that is still disabled is waiting: reject deletes it, so an account
+    # someone already let in another way must never match.
+    if row is None or row.employment_status != PENDING or not row.disabled:
         raise OctopError.localized(ErrorCode.NOT_FOUND)
     if not may_manage_account(str(actor.role), str(row.role)):
         raise OctopError.localized(ErrorCode.FORBIDDEN)

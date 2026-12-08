@@ -13,7 +13,6 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from octop.api.deps import get_server, require_permission
-from octop.infra.db.repos.invites import invite_status_payload
 from octop.infra.desktop import bot_enterprise_enabled
 from octop.infra.enterprise import joining
 from octop.infra.errors import ErrorCode, OctopError
@@ -89,17 +88,18 @@ def _request(row: Any) -> JoinRequest:
 @router.get(
     "/invites",
     summary="List the company's invite links",
+    description="Only links whose role the caller may grant: a link's code signs people up.",
     response_model=list[JoinLink],
     dependencies=[Depends(_local_enterprise_only)],
 )
 async def list_links(
     request: Request,
-    _: Any = Depends(require_permission("org.members")),
+    actor: User = Depends(require_permission("org.members")),
     server: Any = Depends(get_server),
 ) -> list[JoinLink]:
-    rows = await asyncio.to_thread(server.services.invite_repo.list_all)
+    payloads = await asyncio.to_thread(joining.list_links, server.services, actor)
     base = _base(request)
-    return [_link(invite_status_payload(row), base) for row in rows]
+    return [_link(payload, base) for payload in payloads]
 
 
 @router.post(
@@ -128,7 +128,7 @@ async def create_link(
         max_uses=body.max_uses,
         note=body.note,
     )
-    return _link(invite_status_payload(row), _base(request))
+    return _link(joining.link_payload(row), _base(request))
 
 
 @router.post(
@@ -143,11 +143,7 @@ async def disable_link(
     actor: User = Depends(require_permission("org.members")),
     server: Any = Depends(get_server),
 ) -> JoinLink:
-    from octop.infra.users.invites import InviteService  # noqa: PLC0415
-
-    payload = await asyncio.to_thread(
-        InviteService(server.services).set_enabled, invite_id, enabled=False, actor=actor
-    )
+    payload = await asyncio.to_thread(joining.disable_link, server.services, actor, invite_id)
     return _link(payload, _base(request))
 
 
