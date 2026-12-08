@@ -3,6 +3,7 @@ import { Button, Dropdown, type MenuProps } from "antd";
 import {
   ArrowLeftRight,
   ArrowRight,
+  Building2,
   CalendarClock,
   Cpu,
   ExternalLink,
@@ -43,6 +44,7 @@ import styles from "./accountMenu.module.less";
 import { CreditsAmount, useRecharge } from "./CreditsWidgets";
 import { OCTOP_BOT_SITE, openAccountWebsite } from "./botWebsite";
 import { useBotServerInfo } from "./useBotServerInfo";
+import { useEnterpriseDiscovery } from "./useEnterpriseDiscovery";
 import { apiErrorMessage } from "../../utils/apiError";
 import {
   formatCredits,
@@ -138,6 +140,7 @@ export default function AccountMenu({
   const from = { state: { from: location.pathname } };
   const credits = useLynxceCredits();
   const serverInfo = useBotServerInfo();
+  const enterprise = useEnterpriseDiscovery();
   const modelRecharge = useRecharge();
   const openWebsite = async (scope: "account" | "recharge") => {
     setOpen(false);
@@ -208,6 +211,17 @@ export default function AccountMenu({
             <CalendarClock size={16} />,
             t("botSettings.tabs.tasks"),
             botSettingsPath("team", "tasks"),
+          ),
+        ]
+      : []),
+    // Cloud accounts without an active enterprise plan are invited to open one.
+    ...(enterprise?.offer
+      ? [
+          plain(
+            "enterprise",
+            <Building2 size={16} />,
+            t("botSettings.enterprise.menu"),
+            botSettingsPath("enterprise"),
           ),
         ]
       : []),
