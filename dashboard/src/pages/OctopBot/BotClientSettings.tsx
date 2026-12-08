@@ -151,8 +151,13 @@ export default function BotClientSettings() {
     botAccountName(user, t("botClient.account.lynxceUser"));
   const { recharge, opening } = useRecharge();
   const lynxceSignedIn = web || Boolean(cloudAccount);
+  // A private enterprise deployment is a web build without Lynxce sign-in: its admin runs users,
+  // directory sign-in and security from here.
+  const privateEnterprise =
+    serverInfo?.capabilities?.enterprise_license === true;
   const adminItems =
-    !lynxceSignedIn && (edition === "desktop" || edition === "server")
+    (!lynxceSignedIn && (edition === "desktop" || edition === "server")) ||
+    privateEnterprise
       ? buildNavSections(user)
           .find((group) => group.id === "admin")
           ?.items.filter((item) => LOCAL_ADMIN_PATHS.includes(item.path)) ?? []
@@ -398,9 +403,7 @@ export default function BotClientSettings() {
               ) : section === "enterprise" ? (
                 <SettingsEnterprise
                   mode={enterpriseSectionMode(scope) ?? "offer"}
-                  license={
-                    serverInfo?.capabilities?.enterprise_license === true
-                  }
+                  license={privateEnterprise}
                 />
               ) : section === "general" ? (
                 <div className={settings.page}>

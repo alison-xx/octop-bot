@@ -6,7 +6,6 @@
 #
 # 升级：解压新版本离线包，把旧目录的 .env 和 data/ 拷过来（或保持 OCTOP_BOT_DATA 指向原目录），再运行本脚本。
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")"
 
 LICENSE=""
 while [ $# -gt 0 ]; do
@@ -15,6 +14,11 @@ while [ $# -gt 0 ]; do
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
+if [ -n "$LICENSE" ]; then
+  [ -f "$LICENSE" ] || { echo "找不到许可证文件: $LICENSE" >&2; exit 2; }
+  LICENSE="$(cd "$(dirname "$LICENSE")" && pwd)/$(basename "$LICENSE")"
+fi
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 command -v docker >/dev/null || { echo "需要先安装 Docker（含 docker compose 插件）" >&2; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "需要 docker compose 插件" >&2; exit 1; }
@@ -30,7 +34,8 @@ fi
 
 if [ ! -f .env ]; then
   cp .env.example .env
-  PASSWORD="Ob$(LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c 14)7"
+  # head 关闭管道时 tr 收到 SIGPIPE；pipefail 下要吞掉这个退出码
+  PASSWORD="Ob$( (LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom || true) | head -c 14)7"
   sed -i.bak "s|^OCTOP_ADMIN_PASSWORD=.*|OCTOP_ADMIN_PASSWORD=${PASSWORD}|" .env && rm -f .env.bak
   echo "已生成 .env，管理员初始密码: ${PASSWORD}（登录后请修改）"
 fi

@@ -66,7 +66,7 @@ sudo bash install.sh --license 公司名.lic
 
 安装或更换：
 
-- 后台：设置 → 企业管理 → 许可证，粘贴文本后点「安装许可证」。
+- 网页：管理员登录后打开 设置 → 企业版，在「许可证」里粘贴文本，点「安装许可证」。
 - 命令行：`docker compose exec -T bot octop enterprise license install - < 公司名.lic`
 - 查看：`docker compose exec bot octop enterprise license status`
 
@@ -87,15 +87,15 @@ sudo bash install.sh --license 公司名.lic
 
 员工没有自己选 Key 时，所有 Bot 都用管理员在服务器上配置的模型。用 OpenAI 兼容接口接入内网模型：
 
-后台 → 管理控制台 → 模型供应商 → 添加「OpenAI 兼容」，填 Base URL（例如 `http://llm.corp.internal:8000/v1`）、Key 和模型 id。
+网页：管理员登录后打开 设置 → 模型，添加「OpenAI 兼容」供应商，填 Base URL（例如 `http://llm.corp.internal:8000/v1`）、Key 和模型 id，保存后立即生效。
 
-或者用命令行：
+或者用命令行（命令行直接写数据库，**加完要重启服务才生效**）：
 
 ```bash
 docker compose exec bot octop provider create --name intranet --kind openai \
   --base-url http://llm.corp.internal:8000/v1 --api-key <Key> \
   --models '[{"id":"qwen3-32b","name":"Qwen3 32B","enabled":true,"input":["text"]}]'
-docker compose exec bot octop provider test 1
+docker compose restart bot
 ```
 
 模型服务和 Octop Bot 在同一台 Docker 主机上时，Base URL 不要写 `127.0.0.1`（那是容器自己），写主机的内网地址或者把两个服务放进同一个 compose 网络。
@@ -104,9 +104,9 @@ docker compose exec bot octop provider test 1
 
 任选一种或组合使用：
 
-- **管理员建号或发邀请**：设置 → 成员。邀请链接里的地址是员工访问的内网地址。
-- **LDAP / AD**：后台 → 安全 → 目录登录，配置见 `docs/ldap.md`。员工用域账号首次登录时自动建号（占一个席位）。
-- **OIDC 单点登录**：企业微信、飞书、钉钉、Keycloak 等，后台 → 安全 → 单点登录。
+- **管理员建号**：设置 → 本机管理 → 用户管理。也可以用命令行 `docker compose exec bot octop user create`。
+- **LDAP / AD**：设置 → 本机管理 → 用户管理 →「LDAP」，配置见 `docs/ldap.md`。员工用域账号首次登录时自动建号（占一个席位）。
+- **单点登录**：同一页的「企微登录」「飞书登录」「钉钉登录」「通用OIDC」（Keycloak 等）。
 
 私有化实例上管理员就是 Octop 的 `admin`，也可以给其他人分配内置的「企业管理员」角色模板。
 
@@ -176,10 +176,10 @@ sudo bash desktop/install-octop-bot-mac.sh --dmg Octop-Bot-1.0.8-mac-arm64.dmg \
 | 现象 | 处理 |
 |---|---|
 | 打不开网页 | `docker compose ps`、`docker compose logs bot --tail 200`；确认防火墙放行端口 |
-| 「席位已用完」 | 设置 → 成员里停用不用的账号，或换更多席位的许可证 |
+| 「席位已用完」 | 设置 → 本机管理 → 用户管理里停用不用的账号，或换更多席位的许可证 |
 | 「许可证已过期」 | 管理员登录后安装新许可证 |
 | 「这个许可证不能用」 | 复制时漏了字符，或是别的产品的许可证；整段重新粘贴 |
-| Bot 不回复 | 后台测试模型供应商；容器里 `curl <Base URL>/models` 看模型服务是否可达 |
+| Bot 不回复 | 设置 → 模型里检查供应商；命令行加的供应商要 `docker compose restart bot`；容器里 `curl <Base URL>/models` 看模型服务是否可达 |
 | 桌面端「公司服务器连不上」 | 员工电脑是否在公司网络；预配置文件里的地址能否在浏览器打开 |
 
 ## 附：灵策内部 · 签发许可证和登记企业码
