@@ -20,6 +20,10 @@ const mocks = vi.hoisted(() => ({
   active: "writer" as string | null,
   setActiveAgent: vi.fn(),
   agents: [] as { agent_id: string; kind?: string; name?: string }[],
+  web: false,
+  serverInfo: null as {
+    capabilities: { enterprise_license?: boolean };
+  } | null,
 }));
 
 /** Upstream page stub that can follow the links real pages use. */
@@ -103,7 +107,13 @@ vi.mock("./index", async () => {
   };
 });
 // The real settings centre renders; its own data sources are stubbed.
-vi.mock("./useBotServerInfo", () => ({ useBotServerInfo: () => null }));
+vi.mock("./useBotServerInfo", () => ({
+  useBotServerInfo: () => mocks.serverInfo,
+}));
+vi.mock("../../utils/desktopBridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/desktopBridge")>()),
+  isBotWebClient: () => mocks.web,
+}));
 vi.mock("./BotCharacter", () => ({
   BotCharacter: () => null,
   GroupCharacter: () => null,
@@ -176,6 +186,8 @@ beforeEach(() => {
   mocks.user = { role: "admin", permissions: [] };
   mocks.active = "writer";
   mocks.agents = [{ agent_id: "writer", name: "Writer" }];
+  mocks.web = false;
+  mocks.serverInfo = null;
   vi.mocked(octopBotApi.workspace).mockResolvedValue({
     chief_id: "chief",
     bots: [],
@@ -309,6 +321,23 @@ describe("Bot client capabilities in the settings centre", () => {
   it("sends unknown dashboard links to the workspace instead of a dead end", async () => {
     open("/octop-bot/settings/tools/acp");
     fireEvent.click(await screen.findByRole("button", { name: "experts" }));
+    await screen.findByText(/^workspace/);
+    expect(where()).toBe("/octop-bot");
+  });
+
+  it("keeps a web admin page while the server info loads, then follows it", async () => {
+    mocks.web = true;
+    const view = open("/admin/users");
+    await act(async () => {});
+    expect(where()).toBe("/admin/users");
+
+    mocks.serverInfo = { capabilities: { enterprise_license: false } };
+    view.rerender(
+      <MemoryRouter initialEntries={["/admin/users"]}>
+        <BotClientRoutes />
+        <Where />
+      </MemoryRouter>,
+    );
     await screen.findByText(/^workspace/);
     expect(where()).toBe("/octop-bot");
   });

@@ -53,6 +53,7 @@ const BotClientSetupRoute = lazy(() =>
   })),
 );
 const BotLoginRoute = lazy(() => import("./pages/OctopBot/BotLoginRoute"));
+const BotInviteRoute = lazy(() => import("./pages/OctopBot/BotInviteRoute"));
 const CloudComputerScreenPage = lazy(
   () => import("./pages/OctopBot/CloudComputerScreenPage"),
 );
@@ -297,8 +298,15 @@ function ThemedApp() {
                 element={botEdition ? <BotClientSetupRoute /> : <SetupPage />}
               />
               {!botEdition && <Route path="/invite" element={<InvitePage />} />}
-              {/* Enterprise invite links (private deployments), in either edition. */}
-              <Route path="/join" element={<InvitePage />} />
+              {isBotWebClient() && (
+                <Route path="/invite" element={<BotInviteRoute />} />
+              )}
+              {/* Enterprise invite links. The Bot builds open them only on a private
+                  enterprise deployment, like /invite above. */}
+              <Route
+                path="/join"
+                element={botEdition ? <BotInviteRoute /> : <InvitePage />}
+              />
               <Route path="/share/:shareId" element={<SharePage />} />
               <Route
                 path="/*"
