@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authApi, type AuthStatus } from "../../api/modules/auth";
 import { clearAuthToken, getAuthToken } from "../../api/request";
 import { botWebLogin } from "../../api/modules/botWebLogin";
+import {
+  botCloudComputerApi,
+  type BotServerInfo,
+} from "../../api/modules/botCloudComputer";
 import BotLogin from "./BotLogin";
 import BotLoginPreview from "./BotLoginPreview";
 
@@ -12,6 +16,9 @@ vi.mock("react-i18next", () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t, i18n: { language: "en" } }) };
 });
+vi.mock("../Login", () => ({
+  default: () => <h1>Password sign-in</h1>,
+}));
 vi.mock("./BotCharacter", () => ({
   BotCharacter: () => null,
   octopCharacter: {},
@@ -68,6 +75,35 @@ afterEach(() => {
 });
 
 describe("Bot web sign-in", () => {
+  it("uses the password form on a private enterprise deployment", async () => {
+    vi.spyOn(authApi, "getLynxceIdentityStatus").mockResolvedValue({
+      enabled: false,
+      claimed: false,
+    });
+    vi.spyOn(botCloudComputerApi, "serverInfo").mockResolvedValue({
+      sign_in: ["password"],
+    } as BotServerInfo);
+    open();
+    expect(
+      await screen.findByRole("heading", { name: "Password sign-in" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says sign-in is unavailable when the server offers no way in", async () => {
+    vi.spyOn(authApi, "getLynxceIdentityStatus").mockResolvedValue({
+      enabled: false,
+      claimed: false,
+    });
+    vi.spyOn(botCloudComputerApi, "serverInfo").mockRejectedValue(
+      new Error("offline"),
+    );
+    open();
+    expect(
+      await screen.findByText("botOnboarding.loginUnavailable"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Password sign-in")).toBeNull();
+  });
+
   it("cycles the demos, keeping the current conversation while reading or signing in", () => {
     vi.useFakeTimers();
     try {

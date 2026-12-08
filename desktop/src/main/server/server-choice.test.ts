@@ -6,10 +6,12 @@ import { test } from "node:test";
 
 import {
   botProfileName,
+  enterpriseCode,
   isLoopbackHost,
   normalizeServerAddress,
   probeServer,
   remoteFailurePrompt,
+  resolveEnterpriseCode,
   ServerChoiceStore,
 } from "./server-choice";
 
@@ -104,4 +106,40 @@ test("the unreachable-server prompt speaks the user's language and defaults to t
   const en = remoteFailurePrompt("https://octop.example.com", "ERR_FAILED", false);
   assert.deepEqual(en.buttons, ["Use This Computer", "Another Server…", "Retry"]);
   assert.equal(en.actions[en.defaultId], "local");
+});
+
+test("enterprise codes are told apart from host names", () => {
+  assert.equal(enterpriseCode(" abcd-2345 "), "ABCD2345");
+  assert.equal(enterpriseCode("octop.example.com"), null);
+  assert.equal(enterpriseCode("localhost"), null);
+  assert.equal(enterpriseCode("AB1"), null);
+});
+
+test("an enterprise code resolves through Octop Bot cloud to a checked address", async () => {
+  const seen: string[] = [];
+  const reply = (status: number, body: unknown) => async (url: string) => {
+    seen.push(url);
+    return { ok: status === 200, status, json: async () => body };
+  };
+  assert.deepEqual(await resolveEnterpriseCode("ABCD2345", reply(200, { origin: "https://octop.corp.example", name: "示例" })), {
+    ok: true,
+    origin: "https://octop.corp.example",
+    name: "示例",
+  });
+  assert.equal(seen[0], "https://bot.lynxce.cn/api/octop-bot/enterprise/code/ABCD2345");
+  assert.deepEqual(await resolveEnterpriseCode("ABCD2345", reply(404, {})), { ok: false, reason: "code-unknown" });
+  assert.deepEqual(await resolveEnterpriseCode("ABCD2345", reply(200, { origin: "http://evil.example.com" })), {
+    ok: false,
+    reason: "code-unknown",
+  });
+  const offline = async () => {
+    throw new Error("ENOTFOUND");
+  };
+  assert.deepEqual(await resolveEnterpriseCode("ABCD2345", offline), { ok: false, reason: "code-offline" });
+});
+
+test("a locked enterprise install only offers retry or quit", () => {
+  const prompt = remoteFailurePrompt("https://octop.corp.example", "ERR", true, true);
+  assert.deepEqual(prompt.actions, ["retry", "quit"]);
+  assert.equal(prompt.buttons.length, 2);
 });

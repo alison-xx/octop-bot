@@ -424,6 +424,11 @@ class UserRepo:
         with self._db.connect() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
 
+    def count_active(self) -> int:
+        """Enabled accounts (enterprise license seats)."""
+        with self._db.connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM users WHERE disabled = 0").fetchone()[0])
+
     def count_by_role(self, role: str) -> int:
         with self._db.connect() as conn:
             return int(

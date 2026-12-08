@@ -398,6 +398,9 @@ export default function BotClientSettings() {
               ) : section === "enterprise" ? (
                 <SettingsEnterprise
                   mode={enterpriseSectionMode(scope) ?? "offer"}
+                  license={
+                    serverInfo?.capabilities?.enterprise_license === true
+                  }
                 />
               ) : section === "general" ? (
                 <div className={settings.page}>
