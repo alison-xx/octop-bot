@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { EnterpriseDiscovery } from "../../../api/modules/botEnterprise";
+import {
+  enterpriseApi,
+  type EnterpriseDiscovery,
+} from "../../../api/modules/botEnterprise";
 import SettingsEnterprise from "./SettingsEnterprise";
 
 const state = vi.hoisted(() => ({
@@ -81,10 +84,20 @@ describe("SettingsEnterprise", () => {
     expect(screen.queryByText("botSettings.enterprise.viewPlans")).toBeNull();
   });
 
-  it("shows the management page on a company's own instance", () => {
+  it("shows the company directory on a company's own instance", async () => {
     state.value = discovery({});
+    vi.spyOn(enterpriseApi, "me").mockResolvedValue({
+      organization_name: "Acme",
+      department: null,
+      role: "org_admin",
+      role_name: null,
+      employment_status: "active",
+      manages: true,
+    });
+    vi.spyOn(enterpriseApi, "departments").mockResolvedValue([]);
+    vi.spyOn(enterpriseApi, "members").mockResolvedValue([]);
     render(<SettingsEnterprise mode="manage" />);
-    expect(screen.getByText("botSettings.enterprise.manageTitle")).toBeTruthy();
+    expect(await screen.findByText("Acme")).toBeTruthy();
     expect(screen.queryByText("botSettings.enterprise.viewPlans")).toBeNull();
   });
 });

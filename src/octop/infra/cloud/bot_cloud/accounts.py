@@ -25,6 +25,8 @@ from typing import TYPE_CHECKING, Any
 from octop.infra.auth import lynxce_cloud
 from octop.infra.auth.grant_lock import grant_lock
 from octop.infra.crypto.fernet import decrypt_json, encrypt_json
+from octop.infra.desktop import bot_enterprise_enabled
+from octop.infra.enterprise import directory as enterprise_directory
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.async_tasks import finish
 
@@ -365,6 +367,15 @@ async def provision(
 
             await users.enable(existing.username)
             await asyncio.to_thread(deletion_purge.clear_deletion, services, existing.id)
+        elif (
+            existing is not None
+            and existing.disabled
+            and bot_enterprise_enabled()
+            and await asyncio.to_thread(users.disabled_reason, existing.id)
+            == enterprise_directory.LEFT_REASON
+        ):
+            # A member who left may have rejoined: the directory check below decides again.
+            await users.enable(existing.username)
         claims: dict[str, Any] = {"name": session.display_name or ""}
         user = await users.resolve_or_create_sso_user(
             provider_id=provider_id, subject=session.account_id, claims=claims
@@ -377,6 +388,9 @@ async def provision(
         raise
     await lynxce_cloud.keep_session(services, user.id, session)
     try:
+        if bot_enterprise_enabled():
+            # Before any key is minted: only the company's active members get in.
+            await enterprise_directory.admit(services, users, user.id)
         # Signing in again is how a tenant recovers from a key revoked in the Lynxce console.
         await ensure_model_key(services, user.id, verify=True)
         await ensure_media_scopes(services, user.id)

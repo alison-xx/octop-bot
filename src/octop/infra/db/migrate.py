@@ -117,6 +117,18 @@ def _ensure_column(db: DatabasePool, table: str, column: str, definition: str) -
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
+def _ensure_org_departments_schema(db: DatabasePool) -> None:
+    """Migration 037 on SQLite, idempotent: the table, then the two ``users`` columns."""
+    path = next(p for version, p in _discover(db.dialect) if version == 37)
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("CREATE TABLE")
+    with db.connect() as conn:
+        conn.executescript(sql[start : sql.index(");", start) + 2])
+    if _table_exists(db, "users"):
+        _ensure_column(db, "users", "department_id", "TEXT")
+        _ensure_column(db, "users", "employment_status", "TEXT NOT NULL DEFAULT 'active'")
+
+
 def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
     """v30: group delegation records and hop limits. Idempotent, also after a v27 repair."""
     if not _table_exists(db, "bot_groups"):
@@ -1922,7 +1934,7 @@ def _ensure_user_group_profile_schema(db: DatabasePool) -> None:
 
 
 def _ensure_cron_runs_schema(db: DatabasePool) -> None:
-    """Scheduled-run history (v37; upstream v28). Idempotent when a database skipped the file."""
+    """Scheduled-run history (v38; upstream v28). Idempotent when a database skipped the file."""
     if _table_exists(db, "cron_runs"):
         return
     if db.dialect == "postgresql":
@@ -1964,7 +1976,7 @@ def _ensure_cron_runs_schema(db: DatabasePool) -> None:
 
 
 def _ensure_hitl_pending_schema(db: DatabasePool) -> None:
-    """Pending approval cards (v37; upstream v28). Idempotent when a database skipped the file."""
+    """Pending approval cards (v38; upstream v28). Idempotent when a database skipped the file."""
     if _table_exists(db, "hitl_pending"):
         return
     if db.dialect == "postgresql":
@@ -2026,7 +2038,7 @@ def _ensure_instance_lease_schema(db: DatabasePool) -> None:
 
 
 def _ensure_connector_credential_lease_schema(db: DatabasePool) -> None:
-    """Credential-rotation lease on connectors (v37; upstream v28). Idempotent."""
+    """Credential-rotation lease on connectors (v38; upstream v28). Idempotent."""
     if not _table_exists(db, "connectors"):
         return
     until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
@@ -2704,6 +2716,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
+    if version == 37:
+        _ensure_org_departments_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
     if version == 30:
         _ensure_bot_group_calls_schema(db)
         with db.connect() as conn:
@@ -3098,10 +3115,10 @@ def run_migrations(db: DatabasePool) -> None:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         # Upstream's v28 (connector leases, cron runs, pending approvals) ships
-        # here as v37. Replaying from an older watermark re-runs this file.
+        # here as v38. Replaying from an older watermark re-runs this file.
         # SQLite ALTER COLUMN is not idempotent, so use the same helper as the
         # final repair.
-        if version == 37:
+        if version == 38:
             _ensure_connector_credential_lease_schema(db)
             _ensure_cron_runs_schema(db)
             _ensure_hitl_pending_schema(db)

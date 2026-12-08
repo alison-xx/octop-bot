@@ -67,6 +67,11 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "health", "description": "Liveness probe for load balancers and monitoring."},
     {"name": "users", "description": "Admin user management, roles, and user groups."},
     {
+        "name": "enterprise",
+        "description": "Enterprise instance: the company directory (departments, members) "
+        "and each member's place in it.",
+    },
+    {
         "name": "agents",
         "description": "Create and configure AI agents; start, stop, and inspect runtime status.",
     },

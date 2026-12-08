@@ -64,3 +64,18 @@ def seed_enterprise_roles(db: DatabasePool) -> list[str]:
             continue
         created.append(role_id)
     return created
+
+
+def may_manage_account(actor_role: str, target_role: str) -> bool:
+    """Whether an account manager holding *actor_role* may change an account with *target_role*.
+
+    Holding ``users`` is not enough on its own: only an administrator changes an administrator
+    account, and only an administrator or the enterprise owner changes or grants the owner.
+    """
+    if actor_role == "admin":
+        return True
+    if target_role == "admin":
+        return False
+    if target_role == ORG_OWNER_ROLE_ID:
+        return actor_role == ORG_OWNER_ROLE_ID
+    return True

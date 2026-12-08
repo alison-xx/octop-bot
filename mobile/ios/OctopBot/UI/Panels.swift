@@ -306,6 +306,7 @@ struct SettingsView: View {
     @State private var stars = GitHubStars.shared
     @State private var showCredits = false
     @State private var healthConsent = false
+    @State private var enterprise: EnterpriseOffer = .off
 
     /// Design screenshots only (`-demoAccount YES`); release builds never show the sample card.
     private static var demoAccount: Bool {
@@ -339,6 +340,24 @@ struct SettingsView: View {
                         accountCard
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
+                    }
+                }
+
+                // Octop Bot cloud invites accounts without an active plan to open one (web: account menu).
+                if case .standing(let discovery) = enterprise {
+                    Section {
+                        NavigationLink {
+                            EnterpriseView(discovery: discovery)
+                        } label: {
+                            LabeledContent {
+                                if let organization = discovery?.organizationName, !organization.isEmpty {
+                                    Text(verbatim: organization).lineLimit(1)
+                                }
+                            } label: {
+                                row(enterprise.isActive ? "enterprise.title" : "enterprise.menu", "building.2", .blue)
+                            }
+                        }
+                        .accessibilityIdentifier("enterprise")
                     }
                 }
 
@@ -578,6 +597,9 @@ struct SettingsView: View {
                 }
             }
             .task { notifications = await Notifier.status() }
+            .task(id: model.server.map(ObjectIdentifier.init)) {
+                enterprise = await model.server?.enterpriseOffer() ?? .off
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { notifications = await Notifier.status() } }
             }

@@ -24,6 +24,8 @@ import io.github.alisonxx.octopbot.net.ChatBackend
 import io.github.alisonxx.octopbot.net.CheckoutRefused
 import io.github.alisonxx.octopbot.net.CreditAccount
 import io.github.alisonxx.octopbot.net.DeviceBackend
+import io.github.alisonxx.octopbot.net.EnterpriseOffer
+import io.github.alisonxx.octopbot.net.enterpriseOffer
 import io.github.alisonxx.octopbot.net.ModelKeyStore
 import io.github.alisonxx.octopbot.net.OwnKeyList
 import io.github.alisonxx.octopbot.net.PhoneModels
@@ -342,6 +344,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         viewModelScope.launch { runCatching { store.list() }.onSuccess { _serverKeys.value = it } }
     }
 
+    private val _enterprise = MutableStateFlow<EnterpriseOffer>(EnterpriseOffer.Off)
+    /** Octop Bot cloud's enterprise plan invitation and the account's standing (Settings → Enterprise). */
+    val enterprise: StateFlow<EnterpriseOffer> = _enterprise
+
+    fun refreshEnterprise() {
+        val server = server ?: run { _enterprise.value = EnterpriseOffer.Off; return }
+        viewModelScope.launch {
+            val offer = server.enterpriseOffer()
+            // Another account may have signed in meanwhile.
+            if (this@AppViewModel.server === server) _enterprise.value = offer
+        }
+    }
+
     /** Signed in to a server (self-hosted or Octop Bot cloud). */
     val server: ServerBackend?
         get() = (session.value as? SessionState.Ready)?.backend as? ServerBackend
@@ -425,6 +440,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _walletKey.value = null
         _usage.value = null
         pendingRecharge = null
+        _enterprise.value = EnterpriseOffer.Off
     }
 
     fun signOut(notice: String? = null, reopenServer: Boolean = false) {
