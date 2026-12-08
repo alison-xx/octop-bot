@@ -124,6 +124,14 @@ _PROTECTED_TOKEN_RE = re.compile(
 _WHOLE_WORKSPACE_ARCHIVE_RE = re.compile(
     r"(?:^|[\s'\"(,])(?:\.|\./|\*|\.\*/?|\$PWD|\$\{PWD\})(?:\s|$|['\"),;|&])"
 )
+_WORKSPACE_PREFIX_RE = re.compile(
+    r"^(?:.*/)?(?:\.octop/workspaces|agents)/[^/]+/(.*)$",
+    re.IGNORECASE,
+)
+_WORKSPACE_ROOT_RE = re.compile(
+    r"^(?:.*/)?(?:\.octop/workspaces|agents)/[^/]+/?$",
+    re.IGNORECASE,
+)
 
 
 def _normalize_posix(raw: str) -> str:
@@ -137,38 +145,6 @@ def _normalize_posix(raw: str) -> str:
 
 def _is_root_protected_filename(basename: str) -> bool:
     return basename in _ROOT_PROTECTED_FILENAMES or basename.startswith(".env.")
-
-
-def _is_workspace_marker(segments: list[str], index: int) -> bool:
-    """``agents`` or ``.octop/workspaces`` ends at ``segments[index]``."""
-    name = segments[index].lower()
-    if name == "agents":
-        return True
-    return name == "workspaces" and index > 0 and segments[index - 1].lower() == ".octop"
-
-
-def _workspace_relative_rest(text: str) -> str | None:
-    """What follows the last ``…/agents/<id>/`` (or ``.octop/workspaces/<id>/``) in *text*.
-
-    Scans path segments instead of a backtracking regex so long hostile paths stay linear.
-    """
-    segments = text.split("/")
-    for index in range(len(segments) - 3, -1, -1):
-        if segments[index + 1] and _is_workspace_marker(segments, index):
-            return "/".join(segments[index + 2 :])
-    return None
-
-
-def _is_workspace_root(text: str) -> bool:
-    """*text* names a workspace folder itself: ``…/agents/<id>`` with an optional ``/``."""
-    segments = text.split("/")
-    if len(segments) >= 2 and segments[-1] == "":
-        segments.pop()
-    return (
-        len(segments) >= 2
-        and bool(segments[-1])
-        and _is_workspace_marker(segments, len(segments) - 2)
-    )
 
 
 def _strip_workspace_prefix(raw: str, *, workspace_dir: Path | str | None = None) -> str:
@@ -194,10 +170,10 @@ def _strip_workspace_prefix(raw: str, *, workspace_dir: Path | str | None = None
                 return text[len(prefix) + 1 :].lstrip("/")
             if norm_text.startswith(prefix + "/"):
                 return norm_text[len(prefix) + 1 :].lstrip("/")
-    rest = _workspace_relative_rest(text)
-    if rest is not None:
-        return rest.lstrip("/")
-    if _is_workspace_root(text):
+    match = _WORKSPACE_PREFIX_RE.match(text)
+    if match:
+        return match.group(1).lstrip("/")
+    if _WORKSPACE_ROOT_RE.match(text):
         return ""
     while text.startswith("./"):
         text = text[2:]

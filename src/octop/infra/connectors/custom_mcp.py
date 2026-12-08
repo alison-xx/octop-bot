@@ -550,7 +550,7 @@ _LEADING_MASK_RE = re.compile(r"^(?:\*{4,}|•{4,})[A-Za-z0-9_.\-+/=]{0,12}$")
 _TRAILING_MASK_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,16}(?:\*{4,}|•{4,})$")
 _MIDDLE_MASK_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,16}(?:\*{4,}|•{4,})[A-Za-z0-9_.\-+/=]{1,12}$")
 _REDACTED_TAG_RE = re.compile(r"^\[REDACTED(?:_[A-Z0-9_]+)?\]$")
-_AUTH_PREFIX_RE = re.compile(r"^(?:Bearer|Basic|Token)\s+(\S.*)$", re.IGNORECASE)
+_AUTH_PREFIX_RE = re.compile(r"^(?:Bearer|Basic|Token)\s+(.+)$", re.IGNORECASE)
 
 
 def is_masked_secret_placeholder(value: object) -> bool:
