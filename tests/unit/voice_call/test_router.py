@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlparse
 
 import pytest
 from fastapi import FastAPI
@@ -159,7 +160,7 @@ def test_preferences_and_own_key(client: TestClient, server: Any) -> None:
     prefs = client.get("/api/voice-call/preferences").json()
     assert prefs["mode"] == "none" and prefs["greeting"] is True
     assert prefs["own_key"] == {"allowed": True, "configured": False, "key_hint": None}
-    assert prefs["key_help_url"].startswith("https://bailian.console.aliyun.com")
+    assert urlparse(prefs["key_help_url"]).hostname == "bailian.console.aliyun.com"
 
     changed = client.put(
         "/api/voice-call/preferences", json={"greeting": False, "voice": "Emily_v3.1"}
