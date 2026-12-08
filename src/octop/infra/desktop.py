@@ -80,6 +80,11 @@ def bot_cloud_enabled() -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def bot_product_enabled() -> bool:
+    """Any Octop Bot edition: the desktop Bot app, the Bot web/NAS build or the Bot cloud."""
+    return bot_desktop_enabled() or bot_web_enabled() or bot_cloud_enabled()
+
+
 def bot_cloud_session_login_enabled() -> bool:
     """Cloud accepts a Lynxce refresh token handed over by a desktop (``OCTOP_BOT_SESSION_LOGIN=1``).
 

@@ -3280,6 +3280,44 @@ class AgentManager:
             return []
         return id_list_from_row(row, "mcp_servers")
 
+    def mcp_servers_off_for_agent(self, agent_id: str, user_id: int) -> set[str]:
+        """Connectors visible to *user_id* that are switched off for this agent."""
+        return self._connector_svc.mcp_server_names_off_for_agent(user_id, agent_id)
+
+    def bot_turn_mcp_servers(self, agent_id: str, user_id: int) -> list[str]:
+        """Octop Bot: connectors every turn of this Bot carries without a pick.
+
+        Only the Bot's owner chatting with it gets them: their own active
+        connectors that are not switched off for this Bot, plus their enabled
+        custom MCP servers. Built-in remote connectors come along only when their
+        tools already loaded at agent start, so a broken one does not rebuild the
+        agent on every turn. Gateway and custom servers load on demand as usual.
+        """
+        from octop.infra.agents.teams import is_team_agent
+        from octop.infra.desktop import bot_product_enabled
+
+        if not bot_product_enabled():
+            return []
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None or row.user_id != user_id or is_team_agent(row):
+            return []
+        names = self._connector_svc.list_agent_mcp_server_names(user_id, agent_id)
+        if not names:
+            return []
+        on_demand = gateway_mcp_server_names(
+            connector_repo=self._repos.connector_repo, user_id=user_id
+        ) | set(self._connector_svc.get_custom_servers(user_id))
+        try:
+            agent = self.get_agent(agent_id)
+        except OctopError:
+            return [name for name in names if name in on_demand]
+        tool_set: frozenset[str] = getattr(agent, "_mcp_tool_name_set", frozenset())
+        return [
+            name
+            for name in names
+            if name in on_demand or any(tool.startswith(f"{name}_") for tool in tool_set)
+        ]
+
     def default_knowledge_base_ids(self, agent_id: str) -> list[str]:
         """Composer knowledge bases selected on the expert for new sessions."""
         row = self._repos.agent_repo.get(agent_id)
@@ -3314,6 +3352,19 @@ class AgentManager:
             uid = connector_user_id
         owner_raw = getattr(row, "user_id", None) if row is not None else None
         owner_id = owner_raw if isinstance(owner_raw, int) else None
+        if uid is not None:
+            # "Which Bots can use it": a connector switched off for this agent is
+            # never loaded for it, whoever asked for it.
+            off = self._connector_svc.mcp_server_names_off_for_agent(uid, agent_id)
+            if off:
+                logger.info(
+                    "prepare_chat_mcp agent=%s: skip connectors off for this agent %s",
+                    agent_id,
+                    sorted(off & set(names)),
+                )
+                names = [name for name in names if name not in off]
+                if not names:
+                    return []
         requested = list(names)
         aliases: dict[str, str] = {}
         if owner_id is not None and uid is not None and owner_id != uid:
@@ -3601,6 +3652,10 @@ class AgentManager:
         """
         repo = self._repos.connector_repo
         if not repo.connector_feature_allows(user_id):
+            return
+        off = self._connector_svc.mcp_server_names_off_for_agent(user_id, agent_id)
+        server_names = [name for name in server_names if name not in off]
+        if not server_names:
             return
         for inst in repo.list_visible(user_id):
             if inst.status != "active" or inst.mcp_server_name not in server_names:

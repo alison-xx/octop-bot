@@ -415,8 +415,9 @@ export default function ChatInputActionsRow({
     };
   }, [showModelPicker]);
   const allowWriteTools = conversationMode === "craft";
+  // Octop Bot chats carry every connector the Bot may use; there is nothing to pick.
   const showConnectorPicker = Boolean(
-    allowWriteTools && availableConnectors && onConnectorsChange,
+    !botOnly && allowWriteTools && availableConnectors && onConnectorsChange,
   );
   const showKnowledgePicker = Boolean(
     availableKnowledgeBases && onKnowledgeBaseIdsChange,

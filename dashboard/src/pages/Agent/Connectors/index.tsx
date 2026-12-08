@@ -38,6 +38,7 @@ import {
 } from "../../../utils/permissions";
 import { apiErrorMessage, probeErrorMessage } from "../../../utils/apiError";
 import { copyText } from "../../../utils/copyText";
+import { isBotClient } from "../../../utils/desktopBridge";
 import {
   clearFormDraft,
   loadFormDraft,
@@ -2633,22 +2634,26 @@ export function ConnectorConfigDrawer({
           )}
 
           <div className={styles.formOptions}>
-            <div className={styles.formOptionRow}>
-              <div className={styles.formOptionCopy}>
-                <span className={styles.switchLabel}>
-                  {t("connectors.defaultEnabled", "是否默认开启")}
-                </span>
-                <span className={styles.formOptionHint}>
-                  {t(
-                    "connectors.defaultOpenHint",
-                    "关闭时需在对话中手动勾选才会注入工具。",
-                  )}
-                </span>
+            {/* Octop Bot: every Bot allowed to use a connector gets it in each
+                chat, so "on by default" means nothing there. */}
+            {!isBotClient() && (
+              <div className={styles.formOptionRow}>
+                <div className={styles.formOptionCopy}>
+                  <span className={styles.switchLabel}>
+                    {t("connectors.defaultEnabled", "是否默认开启")}
+                  </span>
+                  <span className={styles.formOptionHint}>
+                    {t(
+                      "connectors.defaultOpenHint",
+                      "关闭时需在对话中手动勾选才会注入工具。",
+                    )}
+                  </span>
+                </div>
+                <Form.Item name="default_open" valuePropName="checked" noStyle>
+                  <Switch size="small" />
+                </Form.Item>
               </div>
-              <Form.Item name="default_open" valuePropName="checked" noStyle>
-                <Switch size="small" />
-              </Form.Item>
-            </div>
+            )}
             <ResourceVisibilityGate allowOwner visibility={connectorVisibility}>
               <div className={styles.formOptionRowVisibility}>
                 <div className={styles.formOptionCopy}>

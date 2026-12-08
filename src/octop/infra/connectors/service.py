@@ -830,6 +830,38 @@ class ConnectorService:
                 names.append(name)
         return names
 
+    def mcp_server_names_off_for_agent(self, user_id: int, agent_id: str) -> set[str]:
+        """Connectors visible to *user_id* that are switched off for *agent_id*."""
+        if not self._repo.connector_feature_allows(user_id):
+            return set()
+        return {
+            inst.mcp_server_name
+            for inst in self._repo.list_visible(user_id)
+            if agent_id in read_off_for_agents(ConnectorRepo.parse_config_json(inst))
+        }
+
+    def list_agent_mcp_server_names(self, user_id: int, agent_id: str) -> list[str]:
+        """The user's own active connectors that *agent_id* may use (Octop Bot turns).
+
+        Same scope as ``default_open`` (own connectors and own custom MCP servers)
+        without needing the flag, minus connectors switched off for this agent.
+        """
+        if not self._repo.connector_feature_allows(user_id):
+            return []
+        names: list[str] = []
+        for inst in self._repo.list_by_user(user_id):
+            if is_custom_mcp_kind(inst.kind):
+                continue
+            if inst.status != "active" or not inst.has_credentials:
+                continue
+            if agent_id in read_off_for_agents(ConnectorRepo.parse_config_json(inst)):
+                continue
+            names.append(inst.mcp_server_name)
+        for name, spec in self.get_custom_servers(user_id).items():
+            if isinstance(spec, dict) and server_enabled(spec):
+                names.append(name)
+        return names
+
     def merge_turn_mcp_servers(
         self,
         user_id: int,

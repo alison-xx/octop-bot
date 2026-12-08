@@ -10616,7 +10616,7 @@
       "readOnlyHint": "Bots only use tools the service marks read-only: nothing is created, changed or deleted",
       "readOnlyOn": "Read-only: Bots can use {{count}} read-only tools",
       "whichBots": "Which Bots can use it",
-      "whichBotsHint": "New Bots can use it by default.",
+      "whichBotsHint": "Bots switched on here use it in every chat, with nothing to pick in the chat. New Bots are switched on by default.",
       "botUses": "{{name}} can use it",
       "enabled": "Enabled",
       "edit": "Edit settings",
