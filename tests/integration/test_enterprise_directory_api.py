@@ -258,3 +258,50 @@ async def test_a_left_member_stays_disabled_until_the_directory_admits_them(
     state["members"] = [_member("lx-ann")]
     user = await accounts.provision(srv.services, srv.user_manager, session)
     assert user.id == ann and not srv.services.user_repo.get(ann).disabled
+
+
+async def test_a_failed_sign_in_never_undoes_a_concurrent_admission(enterprise, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from octop.infra.cloud.bot_cloud import accounts
+
+    _c, srv, _auth, state = enterprise
+    ann = await _lynxce_user(srv, "lx-ann")
+    await srv.user_manager.disable(
+        srv.services.user_repo.get(ann).username, reason=directory.LEFT_REASON
+    )
+    state["members"] = [_member("lx-ann")]
+
+    async def nothing(*_a: Any, **_kw: Any) -> None:
+        return None
+
+    for name in ("keep_session", "forget_session", "discard_session"):
+        monkeypatch.setattr(accounts.lynxce_cloud, name, nothing)
+    monkeypatch.setattr(accounts, "ensure_model_key", nothing)
+    monkeypatch.setattr(accounts, "ensure_media_scopes", nothing)
+
+    first_reading, release_first = asyncio.Event(), asyncio.Event()
+    calls = 0
+    real_read = directory.read_directory
+
+    async def read(services, user_id):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            first_reading.set()
+            await release_first.wait()
+            raise RuntimeError("Lynxce is down")
+        return await real_read(services, user_id)
+
+    monkeypatch.setattr(directory, "read_directory", read)
+    session = SimpleNamespace(account_id="lx-ann", display_name="Ann", binding=None)
+    failing = asyncio.create_task(accounts.provision(srv.services, srv.user_manager, session))
+    await first_reading.wait()
+    admitted = asyncio.create_task(accounts.provision(srv.services, srv.user_manager, session))
+    await asyncio.sleep(0.2)
+    release_first.set()
+    with pytest.raises(RuntimeError):
+        await failing
+    user = await admitted
+    assert user.id == ann and not srv.services.user_repo.get(ann).disabled
