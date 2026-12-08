@@ -110,11 +110,12 @@
                 android:value="true" />
         </service>
 
-        <!-- A voice call in progress; started only while the app is on screen. -->
+        <!-- A voice call in progress; started only while the app is on screen. shortService: only to leave the
+             foreground cleanly when the microphone type is refused (CallService). -->
         <service
             android:name=".call.CallService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|shortService" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

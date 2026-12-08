@@ -99,6 +99,7 @@ internal class CallAudio(
 
     /** [speakerDefault]: start on the speaker (else the earpiece) when no headset is connected. */
     fun start(speakerDefault: Boolean) {
+        latest = this
         speakerByDefault = speakerDefault
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         routes = listRoutes()
@@ -151,8 +152,11 @@ internal class CallAudio(
         target?.let(::setRoute)
     }
 
-    /** Stop everything and give the phone its audio mode back. */
-    fun stop() {
+    /**
+     * Stop everything and give the phone its audio mode back, [restoreAfterMs] later (the last cue still sounds on
+     * the call's route meanwhile).
+     */
+    fun stop(restoreAfterMs: Long = 0) {
         running = false
         switcher.shutdown()
         player.queue.clear()
@@ -164,6 +168,13 @@ internal class CallAudio(
         runCatching { audio.unregisterAudioDeviceCallback(devices) }
         unlisten()
         proximity?.takeIf { it.isHeld }?.release()
+        if (restoreAfterMs > 0) main.postDelayed(::restoreMode, restoreAfterMs) else restoreMode()
+    }
+
+    private fun restoreMode() {
+        // A newer call has the audio by now: leave its mode and route alone.
+        if (latest !== this) return
+        latest = null
         if (Build.VERSION.SDK_INT >= 31) {
             audio.clearCommunicationDevice()
         } else {
@@ -558,5 +569,8 @@ internal class CallAudio(
         const val PAUSE_FOCUS = "focus"
         const val PAUSE_PHONE = "phone"
         const val PAUSE_SILENCED = "silenced"
+
+        /** The call audio started last; only it may restore the phone's audio mode. */
+        @Volatile var latest: CallAudio? = null
     }
 }

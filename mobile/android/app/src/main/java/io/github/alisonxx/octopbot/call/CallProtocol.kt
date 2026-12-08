@@ -73,6 +73,8 @@ object CallProtocol {
     /** RTT over this, or no pong for [PONG_TIMEOUT_MS], shows "poor network". */
     const val SLOW_RTT_MS = 800L
     const val PONG_TIMEOUT_MS = 3_000L
+    /** Pings in a row without a pong before the socket counts as dropped (half-open) and the call resumes. */
+    const val PINGS_BEFORE_RESUME = 4
     /** The server keeps a dropped call this long. */
     const val RESUME_WINDOW_MS = 30_000L
     val RESUME_BACKOFF_MS = listOf(500L, 1_000L, 2_000L, 4_000L)
