@@ -10730,7 +10730,66 @@
         }
       },
       "viewPlans": "See enterprise plans",
-      "footnote": "Pick a plan and book activation on the Octop Bot website."
+      "footnote": "Pick a plan and book activation on the Octop Bot website.",
+      "tabs": {
+        "members": "Members",
+        "models": "Models"
+      },
+      "models": {
+        "title": "Company models",
+        "description": "Choose which models each member may use. A model set as Default or Required becomes their default for new chats; a model a member picked themselves comes first. A model without rules is open to everyone.",
+        "loadFailed": "Could not load the models. Try again later.",
+        "none": "This instance has no models yet.",
+        "open": "Open to everyone",
+        "rules": "{{count}} rules",
+        "pushed": {
+          "default": "default for some",
+          "required": "required for some"
+        },
+        "edit": "Who can use it",
+        "editTitle": "Who can use {{name}}",
+        "editHint": "Set rules for the whole company, a department, a group, a role or a person. When several rules name one member, Blocked wins; otherwise the highest applies: Required > Default > Available."
+      },
+      "rules": {
+        "empty": "No rules yet: every member can use it.",
+        "subject": "Applies to",
+        "who": "Choose who",
+        "pick": "Choose",
+        "mode": "Mode",
+        "subjects": {
+          "org": "Company",
+          "department": "Department",
+          "group": "Group",
+          "role": "Role",
+          "user": "Person"
+        },
+        "modes": {
+          "available": "Available",
+          "default": "Default",
+          "required": "Required",
+          "denied": "Blocked"
+        },
+        "roles": {
+          "user": "Member",
+          "org_admin": "Enterprise admin",
+          "org_owner": "Enterprise owner"
+        },
+        "children": "Include sub-departments",
+        "remove": "Remove this rule",
+        "add": "Add rule",
+        "preview": "Reaches {{count}} of {{total}} active members",
+        "counts": {
+          "available": "available {{count}}",
+          "default": "default {{count}}",
+          "required": "required {{count}}",
+          "open": "no rule {{count}}",
+          "hidden": "cannot see {{count}}"
+        },
+        "save": "Save",
+        "cancel": "Cancel",
+        "saved": "Saved",
+        "saveFailed": "Could not save"
+      }
     }
   },
   "botFriends": {
