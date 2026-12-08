@@ -10616,7 +10616,7 @@
       "readOnlyHint": "Bot 只能用服务标为只读的工具，不能新建、修改或删除",
       "readOnlyOn": "只读：Bot 只能用 {{count}} 个只读工具",
       "whichBots": "哪些 Bot 可以用",
-      "whichBotsHint": "新建的 Bot 默认可以用。",
+      "whichBotsHint": "开着的 Bot 每次对话都会用上它，不用在对话里再选。新建的 Bot 默认开着。",
       "botUses": "{{name}} 可以用",
       "enabled": "启用",
       "edit": "编辑配置",

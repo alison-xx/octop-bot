@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import cx from "classnames";
 
 import type { CustomMcpTransport } from "../../../api/modules/connectors";
+import { isBotClient } from "../../../utils/desktopBridge";
 import {
   ResourceAvatar,
   ResourceAvatarPicker,
@@ -508,36 +509,40 @@ export function CustomMcpServerCard({
           )}
 
           <div className={styles.formOptions}>
-            <div className={styles.formOptionRow}>
-              <div className={styles.formOptionCopy}>
-                <span className={styles.switchLabel}>
-                  {t("connectors.defaultEnabled", "是否默认开启")}
-                </span>
-                <span className={styles.formOptionHint}>
-                  {effectiveEnabled
-                    ? t(
-                        "connectors.defaultOpenHint",
-                        "关闭时需在对话中手动勾选才会注入工具。",
-                      )
-                    : t(
-                        "connectors.customMcp.defaultOpenRequiresEnable",
-                        "需先启用连接器。",
-                      )}
-                </span>
+            {/* Octop Bot: every Bot allowed to use a connector gets it in each
+                chat, so "on by default" means nothing there. */}
+            {!isBotClient() && (
+              <div className={styles.formOptionRow}>
+                <div className={styles.formOptionCopy}>
+                  <span className={styles.switchLabel}>
+                    {t("connectors.defaultEnabled", "是否默认开启")}
+                  </span>
+                  <span className={styles.formOptionHint}>
+                    {effectiveEnabled
+                      ? t(
+                          "connectors.defaultOpenHint",
+                          "关闭时需在对话中手动勾选才会注入工具。",
+                        )
+                      : t(
+                          "connectors.customMcp.defaultOpenRequiresEnable",
+                          "需先启用连接器。",
+                        )}
+                  </span>
+                </div>
+                <Switch
+                  size="small"
+                  checked={card.defaultOpen}
+                  disabled={!effectiveEnabled}
+                  onChange={(checked) => {
+                    if (onDefaultOpenChange) {
+                      onDefaultOpenChange(checked);
+                      return;
+                    }
+                    onUpdate(card.key, { defaultOpen: checked });
+                  }}
+                />
               </div>
-              <Switch
-                size="small"
-                checked={card.defaultOpen}
-                disabled={!effectiveEnabled}
-                onChange={(checked) => {
-                  if (onDefaultOpenChange) {
-                    onDefaultOpenChange(checked);
-                    return;
-                  }
-                  onUpdate(card.key, { defaultOpen: checked });
-                }}
-              />
-            </div>
+            )}
             <ResourceVisibilityGate allowOwner visibility={card.visibility}>
               <div className={styles.formOptionRowVisibility}>
                 <div className={styles.formOptionCopy}>
@@ -564,7 +569,7 @@ export function CustomMcpServerCard({
               </div>
             </ResourceVisibilityGate>
           </div>
-          {effectiveEnabled && card.defaultOpen ? (
+          {effectiveEnabled && card.defaultOpen && !isBotClient() ? (
             <Alert
               type="warning"
               showIcon

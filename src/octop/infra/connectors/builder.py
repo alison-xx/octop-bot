@@ -1131,6 +1131,9 @@ def inject_missing_gateway_tools(
             continue
         if inst.mcp_server_name not in wanted:
             continue
+        if agent_id in read_off_for_agents(_instance_config(inst)):
+            logger.info("  skip %s (%s): off for this agent", inst.mcp_server_name, inst.kind)
+            continue
         if any(str(t).startswith(f"{inst.mcp_server_name}_") for t in tool_set):
             continue
         extra.extend(
