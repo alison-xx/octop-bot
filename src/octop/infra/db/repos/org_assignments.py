@@ -81,40 +81,43 @@ class OrgAssignmentRepo:
         mode: str,
         created_by: int | None = None,
     ) -> None:
-        """Make *subject_ids* the only ``subject_type`` rows of one resource.
+        """Make *subject_ids* the owner-picked ``subject_type`` rows of one resource.
 
-        A subject that already had a row keeps its mode (and ``include_children``); only new
-        subjects get *mode*. The user-group picker therefore never resets a group that the
-        enterprise console made ``default`` or ``required``.
+        The owner's picker (the user-group visibility control) only owns rows it could have
+        written itself: *mode* and no ``created_by``. A rule the enterprise console saved
+        (``created_by`` set) or any other mode (``denied``, ``default``, ``required``) stays as
+        it is, so re-saving the picker, or choosing "everyone", never drops a company rule.
         """
         now = now_ts()
         with self._db.transaction() as conn:
-            kept = {
-                str(r["subject_id"]): (str(r["mode"]), int(r["include_children"]))
+            company = {
+                str(r["subject_id"])
                 for r in conn.execute(
-                    "SELECT subject_id, mode, include_children FROM org_assignments"
-                    " WHERE resource_type = ? AND resource_key = ? AND subject_type = ?",
-                    (resource_type, resource_key, subject_type),
+                    "SELECT subject_id FROM org_assignments"
+                    " WHERE resource_type = ? AND resource_key = ? AND subject_type = ?"
+                    " AND (mode <> ? OR created_by IS NOT NULL)",
+                    (resource_type, resource_key, subject_type, mode),
                 ).fetchall()
             }
             conn.execute(
                 "DELETE FROM org_assignments"
-                " WHERE resource_type = ? AND resource_key = ? AND subject_type = ?",
-                (resource_type, resource_key, subject_type),
+                " WHERE resource_type = ? AND resource_key = ? AND subject_type = ?"
+                " AND mode = ? AND created_by IS NULL",
+                (resource_type, resource_key, subject_type, mode),
             )
-            for subject_id in subject_ids:
-                row_mode, children = kept.get(subject_id, (mode, 1))
+            for subject_id in dict.fromkeys(subject_ids):
+                if subject_id in company:
+                    continue
                 conn.execute(
                     "INSERT INTO org_assignments(resource_type, resource_key, subject_type,"
                     " subject_id, mode, include_children, created_by, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    " VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
                     (
                         resource_type,
                         resource_key,
                         subject_type,
                         subject_id,
-                        row_mode,
-                        children,
+                        mode,
                         created_by,
                         now,
                     ),
@@ -207,7 +210,7 @@ class OrgAssignmentRepo:
     def delete_prefix(self, resource_type: str, prefix: str) -> None:
         with self._db.transaction() as conn:
             conn.execute(
-                "DELETE FROM org_assignments"
-                " WHERE resource_type = ? AND (resource_key = ? OR resource_key LIKE ?)",
-                (resource_type, prefix, f"{prefix}/%"),
+                "DELETE FROM org_assignments WHERE resource_type = ?"
+                " AND (resource_key = ? OR SUBSTR(resource_key, 1, ?) = ?)",
+                (resource_type, prefix, len(prefix) + 1, f"{prefix}/"),
             )

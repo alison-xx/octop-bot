@@ -109,6 +109,33 @@ def viewer_for(repos: Any, user_id: int) -> Viewer:
     )
 
 
+def viewers_for(repos: Any, users: Iterable[Any]) -> dict[int, Viewer]:
+    """``viewer_for`` for many accounts (user rows) with a fixed number of queries."""
+    enabled = {row.user_group_id for row in repos.user_group_repo.list_all() if row.enabled}
+    groups: dict[int, set[str]] = {}
+    for group_id, user_ids in repos.user_group_member_repo.user_ids_by_group().items():
+        if group_id in enabled:
+            for user_id in user_ids:
+                groups.setdefault(int(user_id), set()).add(group_id)
+    departments = {row.department_id: row for row in repos.org_department_repo.list_all()}
+    out: dict[int, Viewer] = {}
+    for user in users:
+        department_id = getattr(user, "department_id", None) or None
+        department = departments.get(department_id) if department_id else None
+        out[int(user.id)] = Viewer(
+            user_id=int(user.id),
+            role=getattr(user, "role", None),
+            group_ids=frozenset(groups.get(int(user.id), ())),
+            department_id=department_id,
+            department_path=(
+                frozenset(department.ancestors_and_self())
+                if department is not None
+                else frozenset()
+            ),
+        )
+    return out
+
+
 def assignment_visibility_sql(resource_type: str, key_expr: str) -> str:
     """SQL twin of :func:`visible` for list queries. Binds the user id once (``?``).
 

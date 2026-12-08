@@ -1,7 +1,7 @@
 import { useState } from "react";
 import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
+import { userCanKey } from "../../../utils/permissions";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
 import SettingsEnterpriseInvites from "./SettingsEnterpriseInvites";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
@@ -29,9 +29,10 @@ const TABS = [
     permission: "org.models",
   },
   {
+    // The log needs org.audit; the data switches on the same page need only org.policies.
     key: "audit",
     labelKey: "botSettings.enterprise.tabs.audit",
-    permission: "org.audit",
+    permission: ["org.audit", "org.policies"],
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -59,7 +60,7 @@ export default function SettingsEnterprise({
       // License and invite links belong to a private deployment; Lynxce admits members
       // of a hosted company.
       ((tab.key !== "license" && tab.key !== "invites") || license) &&
-      (!user || userCan(user, tab.permission)),
+      (!user || userCanKey(user, tab.permission)),
   );
   const [picked, setPicked] = useState<Tab>("members");
   if (mode === "offer") return <SettingsEnterpriseOffer />;
