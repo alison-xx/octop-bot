@@ -207,3 +207,47 @@ it("goes straight to the main settings places and classic Agent mode", async () 
   expect(assign).toHaveBeenCalledWith("/chat");
   localStorage.clear();
 });
+
+it("shows a company account on a private enterprise deployment, with no Lynxce entries", async () => {
+  const edition = vi.spyOn(serverInfo, "useBotServerInfo").mockReturnValue({
+    edition: "web",
+    product: "octop-bot",
+    version: "test",
+    setup_required: false,
+    sign_in: ["password"],
+    capabilities: {
+      wallet: false,
+      cloud_computer: false,
+      media_generation: false,
+      file_store: "local",
+      enterprise_license: true,
+    },
+  });
+  const balance = vi
+    .spyOn(credits, "useLynxceCredits")
+    .mockReturnValue({ status: "none", wallet: null });
+  try {
+    render(
+      <MemoryRouter>
+        <AccountMenu />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /botClient.menu.settings/ }),
+    );
+    expect(
+      (await screen.findAllByText("botClient.account.enterprise")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText("botClient.account.lynxce")).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: /botClient.menu.accountCenter/ }),
+    ).toBeNull();
+    expect(screen.queryByText("botClient.menu.lynxceSignIn")).toBeNull();
+    expect(
+      screen.getByRole("menuitem", { name: /auth.logout/ }),
+    ).toBeInTheDocument();
+  } finally {
+    balance.mockRestore();
+    edition.mockRestore();
+  }
+});
