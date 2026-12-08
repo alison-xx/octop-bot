@@ -34,6 +34,10 @@ export interface MyEnterprise {
   role_name: string | null;
   employment_status: "active" | "suspended" | "left";
   manages: boolean;
+  /** Draw the company watermark over the chat area. */
+  watermark?: boolean;
+  /** The watermark's name and account; the client adds the time. */
+  watermark_label?: string | null;
 }
 
 export interface EnterpriseMember {

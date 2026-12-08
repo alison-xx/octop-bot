@@ -32,10 +32,14 @@ class EnterpriseSettings(BaseModel):
         description="Record which tools members' Bots call (no arguments, output or "
         "conversation), kept 90 days, under the bot_action audit category."
     )
+    watermark: bool = Field(
+        description="Draw each member's name and account with the time over the chat area."
+    )
 
 
 class EnterpriseSettingsPatch(BaseModel):
     action_recording: bool | None = None
+    watermark: bool | None = None
 
 
 def _read(server: Any) -> EnterpriseSettings:

@@ -80,6 +80,8 @@ export const enterpriseAuditApi = {
 export interface EnterpriseSettings {
   /** Record which tools members' Bots call, kept 90 days. */
   action_recording: boolean;
+  /** Draw each member's name and account with the time over the chat area. */
+  watermark: boolean;
 }
 
 export const enterpriseSettingsApi = {
