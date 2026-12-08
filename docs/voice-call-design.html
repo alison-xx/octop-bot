@@ -66,7 +66,7 @@ ul{padding-left:1.2em;margin:.4em 0}li{margin:.25em 0;max-width:72ch}
     <p>2026-12-08 已在灵策生产容器里用现有百炼 key 实测：从建连到收到第一段音频约 0.7 秒；用户说话时服务端会自动打断 Bot。从 22 个候选音色里挑了 12 个能用的，并生成了试听片段。</p>
     <div class="k">
       <div><b>~0.7 s</b><span>首包音频（服务器实测）</span></div>
-      <div><b>¥0.03–0.08</b><span>每分钟模型成本（估算）</span></div>
+      <div><b>10 积分</b><span>每分钟，按秒折算（成本约 4–8 积分）</span></div>
       <div><b>12</b><span>首批音色，可试听</span></div>
     </div>
   </div>
@@ -122,9 +122,9 @@ ul{padding-left:1.2em;margin:.4em 0}li{margin:.25em 0;max-width:72ch}
 
 <section id="ui"><h2>界面与交互</h2>
 <div class="mini">
-  <div class="scr"><b>聊天页顶栏</b>
-    <div class="row">☰ <span style="margin:auto;background:#1e1e22;border-radius:14px;padding:4px 12px">小章鱼</span> <span>📞</span> <span>✎</span></div>
-    <p style="color:#9a9aa3">顶栏的新对话按钮旁边加电话按钮，点一下直接拨号。没登录灵策、或 Bot 还在准备中时按钮置灰，并说明原因。</p></div>
+  <div class="scr"><b>聊天页输入框</b>
+    <div class="row"><span style="flex:1;background:#1e1e22;border-radius:14px;padding:6px 12px;color:#9a9aa3">发消息…</span> <span>🎙</span> <span style="display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#f4f4f5;color:#050607">📞</span></div>
+    <p style="color:#9a9aa3">输入框右侧原来的圆形语音模式按钮换成电话按钮，点一下直接拨号；麦克风听写保留。顶栏仍是云电脑、历史、新对话。没登录灵策、或 Bot 还在准备中时按钮变淡，并说明原因；不能通话的 Bot 仍显示语音模式按钮。</p></div>
   <div class="scr"><b>设置 → 通话音色</b>
     <div class="row"><span class="dot" style="background:#ff8fb1"></span>安倩 · 亲切自然 <span class="sel">✓</span><span class="play">▶</span></div>
     <div class="row"><span class="dot" style="background:#ffb347"></span>安欢 · 活泼开朗<span class="play">▶</span></div>
@@ -160,7 +160,18 @@ ul{padding-left:1.2em;margin:.4em 0}li{margin:.25em 0;max-width:72ch}
 </div>
 </section>
 
-<section id="billing"><h2>计费方案（价格请老板定）</h2>
+<section id="billing"><h2>计费：每分钟 10 积分，按秒折算，含联网搜索</h2>
+<div class="ask"><b>12-08 已定：方案 A。</b>下面是换算依据。
+<ul>
+<li><b>积分换算：</b>1 积分 = ¥0.01，按灵策现有的元→积分换算。</li>
+<li><b>每秒扣费：</b>每秒 10 ÷ 60 ≈ 0.167 积分。每段按「秒数 × 10 ÷ 60」计算，四舍五入到 0.01 积分。每 60 秒和挂断时各结算一段。</li>
+<li><b>每分钟成本：</b>按官方 token 价（音频输入 ¥6、文本输入 ¥1.5、输出 ¥12，单位都是每百万 token）估算，约 ¥0.04–0.08，即 4–8 积分。</li>
+<li><b>和「成本 ×2」比较：</b>成本 ×2 是 8–16 积分/分钟。10 积分落在这个区间里，毛利率约 20%–60%。</li>
+<li><b>联网搜索：</b>不单独收费。搜索次数和每段的 token 成本写进流水的 metadata（<code>costYuan</code>）。老板可以在后台用量账本里核对真实毛利。</li>
+<li><b>配置：</b>灵策后台 → 系统配置 → Octop Bot 算力 →「语音通话 · 积分/分钟」，默认值 10。改价不用发版；填 0 或清空就关闭通话。</li>
+<li><b>App 显示：</b>点电话按钮后，连接中的通话页显示「约 10 积分/分钟」。数值取灵策中转最近一次报的价，还没有报价时用公布价 10。</li>
+<li><b>余额：</b>开始通话至少要有 10 积分。剩余不足 2 分钟（少于 20 积分）时提醒。已经说完的那一分钟照扣，允许扣成负数；扣到 0 以下立即挂断。</li>
+</ul></div>
 <p>灵策生产里给桌面「打电话」配的 <code>lynxce-realtime-voice</code> 现价是 0.02 积分/秒，即 1.2 积分/分钟。那条链路只做识别和朗读，比这次的端到端模型便宜，所以不能直接沿用。</p>
 <table class="stack"><thead><tr><th>项目</th><th>官方价（北京）</th><th>实测换算</th></tr></thead><tbody>
 <tr><td>音频输入</td><td class="n">¥6 / 百万 token</td><td>6.25 token/秒（5.12 秒 = 32 token）</td></tr>
@@ -175,7 +186,7 @@ ul{padding-left:1.2em;margin:.4em 0}li{margin:.25em 0;max-width:72ch}
 <div class="card"><h3>B · 按 token</h3><p>按成本 × 倍率收费（TokenHub 线是 ×3，千问AI 目录是 ×5）。价格最准，但用户事先不知道一分钟要多少积分，App 只能显示「约 N 积分/分钟」。</p></div>
 <div class="card"><h3>搜索</h3><p>可以按次加价（参照现有联网搜索的 3.6 积分/次），也可以计入分钟价、不单独收费，或者直接关掉搜索。</p></div>
 </div>
-<div class="ask"><b>需要你和老板拍板：</b>①选方案 A 还是 B；②定单价。方案 A 填每分钟多少积分；按成本 ×2 约 8–10 积分，×3 约 12–15 积分；会员标准档每月 7,000 积分，按 10 积分/分钟算能打约 700 分钟。③搜索怎么收：加价、包含在分钟价里，还是关闭。<br>代码里价格默认留空，留空时中转直接拒绝通话（返回「服务未开放」），由老板在灵策后台「系统配置」里填写，不需要发版。</div>
+<div class="note"><b>当时的待定项（已定为方案 A，每分钟 10 积分）：</b>①选方案 A 还是 B；②定单价。方案 A 填每分钟多少积分；按成本 ×2 约 8–10 积分，×3 约 12–15 积分；会员标准档每月 7,000 积分，按 10 积分/分钟算能打约 700 分钟。③搜索怎么收：加价、包含在分钟价里，还是关闭。<br>代码里价格默认留空，留空时中转直接拒绝通话（返回「服务未开放」），由老板在灵策后台「系统配置」里填写，不需要发版。上线时默认值已改为 10。</div>
 </section>
 
 <section id="risk"><h2>风险</h2>
@@ -192,11 +203,11 @@ ul{padding-left:1.2em;margin:.4em 0}li{margin:.25em 0;max-width:72ch}
 
 <section id="plan"><h2>实施与验收</h2>
 <table class="stack"><thead><tr><th>部分</th><th>内容</th><th>状态</th></tr></thead><tbody>
-<tr><td>灵策</td><td>realtime 中转、会话字段白名单、余额预检、分段结算、计费配置组、nginx location、测试、Codex 复核、发版申请</td><td>代码和测试完成（含真实 PostgreSQL 扣费测试），待 Codex 复核与发版车；单价待老板定</td></tr>
-<tr><td>Octop</td><td><code>infra/voice_call</code>（音色表和试听、指令、上游连接、通话桥、写回）、路由、i18n、测试，PR 提到 alison-xx/octop-bot</td><td>完成，已连真实模型跑通通话、换音色、续接、打断和写回</td></tr>
+<tr><td>灵策</td><td>realtime 中转、会话字段白名单、余额预检、分段结算、计费配置组、nginx location、测试、Codex 复核、发版申请</td><td>代码和测试完成（含真实 PostgreSQL 扣费测试）；Codex 复核 3 轮，11 项全部修复，第 3 轮无阻断；单价 10 积分/分钟；分支已推，等发版批条上车</td></tr>
+<tr><td>Octop</td><td><code>infra/voice_call</code>（音色表和试听、指令、上游连接、通话桥、写回）、路由、i18n、测试，PR 提到 alison-xx/octop-bot</td><td>完成，PR #244；已连真实模型跑通通话、换音色、续接、打断和写回</td></tr>
 <tr><td>iOS</td><td>通话页、音频引擎（VoiceProcessingIO）、后台、实时活动、聊天页入口、音色设置和试听</td><td>完成，iPhone 模拟器连真实服务器跑通（注入音频当麦克风），锁屏实时活动可挂断</td></tr>
 <tr><td>Android</td><td>通话页、前台服务和通知、AudioRecord/AudioTrack、聊天页入口、音色设置和试听</td><td>完成，模拟器连真实服务器跑通（注入音频当麦克风）</td></tr>
-<tr><td>验收</td><td>iOS 模拟器和 Android 模拟器各打通一次完整通话（来回对话、打断、切后台、挂断后有记录）；换音色立即生效；灵策流水里能看到记录</td><td>待做</td></tr>
+<tr><td>验收</td><td>iOS 模拟器和 Android 模拟器各打通一次完整通话（来回对话、打断、切后台、挂断后有记录）；换音色立即生效；灵策流水里能看到记录</td><td>两端模拟器已打通并截图，换音色立即生效；灵策流水要等灵策中转上线后核对</td></tr>
 </tbody></table>
 <p class="note">发版和应用商店提交不在本次范围内。模拟器没有真实麦克风时，用电脑麦克风或注入的音频文件代替，以录屏为准。</p>
 </section>

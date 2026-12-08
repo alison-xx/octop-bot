@@ -62,7 +62,9 @@ def get_voice(voice_id: str | None) -> Voice | None:
 
 
 def preview_path(voice_id: str) -> Path | None:
-    if voice_id not in _BY_ID:
+    voice = _BY_ID.get(voice_id)
+    if voice is None:
         return None
-    path = PREVIEW_DIR / f"{voice_id}.m4a"
+    # Build the path from the catalog's own id, never from the request value.
+    path = PREVIEW_DIR / f"{voice.id}.m4a"
     return path if path.is_file() else None
