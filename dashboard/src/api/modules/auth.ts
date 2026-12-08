@@ -87,6 +87,8 @@ export interface OctopUser {
    * ``null`` or omitted means local shell.
    */
   default_backend_type?: string | null;
+  /** Octop Bot cloud tenant: host-level surfaces (checkpoints, browser recording) answer 403. */
+  cloud_tenant?: boolean;
 }
 
 export interface LoginResponse {

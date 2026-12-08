@@ -88,6 +88,8 @@ async def test_im_call_merges_default_open_mcp_servers(
         7, None, apply_defaults=True, extra_defaults=[], agent_owner_id=None
     )
     agent_manager.prepare_chat_mcp.assert_awaited_once()
+    # An IM sender is not the owner: the owner's Bot connectors stay out of the turn.
+    agent_manager.bot_turn_mcp_servers.assert_not_called()
     assert captured["request"]["mcp_servers"] == ["docs__1"]
     if allowed_tools is None:
         assert "allowed_tools" not in captured["request"]
@@ -407,3 +409,36 @@ async def test_resolve_turn_mcp_servers_names_connectors_that_need_authorization
     assert ei.value.details["connectors"] == blocked
     agent_manager.connector_auth_blocked.assert_awaited_once_with(1, ["notion__1"])
     assert ei.value.localized_message("zh") == "以下连接器需要授权后才能使用：Notion"
+
+
+@pytest.mark.asyncio
+async def test_bot_connectors_join_only_turns_the_owner_wrote() -> None:
+    """IM and group guest turns resolve to the owner's id; only owner turns get their connectors."""
+    agent_manager = MagicMock()
+    agent_manager.get_row = MagicMock(return_value=SimpleNamespace(kind="expert", user_id=1))
+    agent_manager.merge_turn_mcp_servers = MagicMock(return_value=[])
+    agent_manager.default_mcp_servers = MagicMock(return_value=[])
+    agent_manager.mcp_servers_off_for_agent = MagicMock(return_value=set())
+    agent_manager.bot_turn_mcp_servers = MagicMock(return_value=["gmail__1"])
+    agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
+
+    processor = GlobalProcessor(
+        agent_manager=agent_manager,
+        thread_registry=MagicMock(),
+        audit_repo=MagicMock(),
+        agent_repo=MagicMock(),
+        user_repo=MagicMock(),
+        connector_repo=MagicMock(),
+        dispatcher=SlashDispatcher(),
+        usage_repo=None,
+        gateway=None,
+    )
+
+    assert (
+        await processor._resolve_turn_mcp_servers(agent_id="a1", user_id=1, explicit=None) is None
+    )
+    agent_manager.bot_turn_mcp_servers.assert_not_called()
+    resolved = await processor._resolve_turn_mcp_servers(
+        agent_id="a1", user_id=1, explicit=None, owner_turn=True
+    )
+    assert resolved is not None and resolved.harness == ["gmail__1"]

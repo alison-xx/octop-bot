@@ -2665,3 +2665,23 @@ final class DirectoryLayoutTests: XCTestCase {
         XCTAssertNil((layout.body["sections"] as? [[String: Any]])?.first?["color"])
     }
 }
+
+@MainActor
+final class EnterpriseOfferTests: XCTestCase {
+    private func decode(_ json: String) throws -> EnterpriseDiscovery {
+        try JSONDecoder().decode(EnterpriseDiscovery.self, from: Data(json.utf8))
+    }
+
+    func testDecodesDiscovery() throws {
+        let d = try decode("""
+        {"offer":true,"is_enterprise":true,"active":false,"can_manage":true,
+         "organization_name":"Acme","plan_name":null,"pricing_url":"https://octop-bot.lynxce.cn/pricing.html#enterprise"}
+        """)
+        XCTAssertTrue(d.offer && d.isEnterprise && d.canManage)
+        XCTAssertFalse(d.active)
+        XCTAssertEqual(d.organizationName, "Acme")
+        XCTAssertFalse(EnterpriseOffer.standing(d).isActive)
+        XCTAssertTrue(EnterpriseOffer.standing(try decode(#"{"offer":false,"is_enterprise":true,"active":true}"#)).isActive)
+        XCTAssertFalse(EnterpriseOffer.standing(nil).isActive)
+    }
+}

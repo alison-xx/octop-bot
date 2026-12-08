@@ -448,20 +448,36 @@ def get_raw_object(
     return data, mime
 
 
-def delete_raw_object(
+# Chat history links a Bot's raw media and attachments by key, so removing one from the Bot's
+# file view only hides it: an empty ``<key>.octop-hidden`` beside it. The object itself goes
+# with the account (``delete_prefix``).
+HIDDEN_SUFFIX = ".octop-hidden"
+
+
+def hidden_marker_key(key: str) -> str:
+    return key + HIDDEN_SUFFIX
+
+
+def visible_raw_keys(keys: list[str]) -> set[str]:
+    """``keys`` without hide markers and without the objects they hide."""
+    present = set(keys)
+    return {
+        key
+        for key in present
+        if not key.endswith(HIDDEN_SUFFIX) and hidden_marker_key(key) not in present
+    }
+
+
+def hide_raw_object(
     key: str,
     *,
     config: FileStoreConfig | None = None,
     client: Any | None = None,
 ) -> None:
-    """Best-effort delete of a raw object."""
+    """Take a raw object out of the Bot's file view; links to it keep working."""
     store = config or require_config()
     s3 = client or _client(store)
-    try:
-        s3.delete_object(Bucket=store.bucket, Key=key)
-    except Exception as exc:  # noqa: BLE001
-        if not _is_not_found_error(exc):
-            logger.warning("delete_raw_object failed for %s: %s", key, exc)
+    s3.put_object(Bucket=store.bucket, Key=hidden_marker_key(key), Body=b"")
 
 
 USER_ROOTS = ("users", "media", "attachments", "downloads")
@@ -590,7 +606,8 @@ def list_raw_prefix(
         token = resp.get("NextContinuationToken")
         if not token:
             break
-    return entries
+    visible = visible_raw_keys([str(e["key"]) for e in entries if not e["is_dir"]])
+    return [e for e in entries if e["is_dir"] or e["key"] in visible]
 
 
 def extract_same_bucket_key(url: str, config: FileStoreConfig) -> str | None:

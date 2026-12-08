@@ -88,6 +88,12 @@ class SqlitePool:
             # cannot wait that out. Taking the write lock up front makes the competing writer
             # wait instead of aborting us.
             conn = self._live_connection()
+            if conn.in_transaction:
+                # Nested inside this thread's own transaction (the RLock keeps other threads
+                # out): a savepoint, so the outer transaction stays one unit.
+                with self._savepoint(conn):
+                    yield conn
+                return
             conn.execute("BEGIN IMMEDIATE")
             try:
                 yield conn
@@ -95,6 +101,18 @@ class SqlitePool:
             except Exception:
                 conn.execute("ROLLBACK")
                 raise
+
+    @staticmethod
+    @contextmanager
+    def _savepoint(conn: sqlite3.Connection) -> Iterator[None]:
+        conn.execute("SAVEPOINT octop_nested")
+        try:
+            yield
+        except BaseException:
+            conn.execute("ROLLBACK TO octop_nested")
+            conn.execute("RELEASE octop_nested")
+            raise
+        conn.execute("RELEASE octop_nested")
 
     def close(self) -> None:
         # Wait for an in-flight query. Closing the shared connection underneath

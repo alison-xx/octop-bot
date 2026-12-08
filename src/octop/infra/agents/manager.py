@@ -6036,17 +6036,27 @@ class AgentManager:
             search_services = self._account_services()
             if media_source(search_services, row.user_id) is not None:
                 searcher = row.user_id
+                search_locale = resolve_user_locale(
+                    user_repo=self._repos.user_repo, user_id=searcher or 0
+                )
                 agent_middleware.append(
                     LynxceWebSearch(
                         lynxce_web_search_tool(
-                            lambda: media_auth(search_services, searcher), bot_id=row.agent_id
-                        )
+                            lambda: media_auth(search_services, searcher),
+                            bot_id=row.agent_id,
+                            locale=search_locale,
+                        ),
+                        locale=search_locale,
                     )
                 )
         # Last, so the request it repeats already carries the tools the middleware above adds.
-        from octop.infra.agents.middleware.announced_step import AnnouncedStepMiddleware
+        # Octop Bot only: its fast thinking-off line is the one that announces and stops.
+        from octop.infra.desktop import bot_product_enabled
 
-        agent_middleware.append(AnnouncedStepMiddleware())
+        if bot_product_enabled():
+            from octop.infra.agents.middleware.announced_step import AnnouncedStepMiddleware
+
+            agent_middleware.append(AnnouncedStepMiddleware())
         # agent_list / ask_agent: PeerAgentMiddleware (team_enabled=True), not config.tools.
 
         acp_section = cfg.get("acp")

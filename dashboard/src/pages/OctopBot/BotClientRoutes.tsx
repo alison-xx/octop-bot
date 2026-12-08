@@ -27,6 +27,7 @@ import {
   botSettingsPath,
 } from "../../utils/botClientRoute";
 import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
+import { useBotServerInfo } from "./useBotServerInfo";
 import styles from "./index.module.less";
 import {
   applyBotLook,
@@ -217,6 +218,11 @@ function BotRedirect() {
 export default function BotClientRoutes() {
   const navigate = useNavigate();
   const location = useLocation();
+  const web = isBotWebClient();
+  const serverInfo = useBotServerInfo(web);
+  // Private enterprise deployments are web builds administered here (see BotClientSettings).
+  const localAdmin =
+    !web || serverInfo?.capabilities?.enterprise_license === true;
   // IPC callbacks subscribe once and read the route through this ref.
   const current = useRef({ navigate, path: location.pathname });
   useEffect(() => {
@@ -286,7 +292,7 @@ export default function BotClientRoutes() {
               path={BOT_SETTINGS + "/:section?/:tab?"}
               element={<Settings />}
             />
-            {!isBotWebClient() &&
+            {localAdmin &&
               LOCAL_ADMIN_PATHS.map((path) => (
                 <Route key={path} path={path} element={<Settings />} />
               ))}

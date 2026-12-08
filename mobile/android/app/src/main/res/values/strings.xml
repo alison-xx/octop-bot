@@ -887,4 +887,24 @@
     <string name="call_task_failed">Couldn\'t finish</string>
     <string name="call_task_failed_detail">Couldn\'t finish · %1$s</string>
     <string name="call_task_stopped">Stopped</string>
+
+    <!-- Settings → Enterprise (Octop Bot cloud); copy follows the web's botSettings.enterprise.* -->
+    <string name="enterprise_title">Enterprise</string>
+    <string name="enterprise_menu">Get Enterprise</string>
+    <string name="enterprise_description">Your company sets up models, expert Bots and knowledge bases once; everyone opens Octop Bot and starts working.</string>
+    <string name="enterprise_inactive">%1$s\'s enterprise plan is not active</string>
+    <string name="enterprise_inactive_manager">Renew or reactivate the plan to give members their enterprise space.</string>
+    <string name="enterprise_inactive_member">Ask your company admin to renew or activate the enterprise plan.</string>
+    <string name="enterprise_active">Enterprise plan active: %1$s · %2$s</string>
+    <string name="enterprise_active_hint">The enterprise space is being prepared; you\'ll enter it from here.</string>
+    <string name="enterprise_view_plans">See enterprise plans</string>
+    <string name="enterprise_footnote">Pick a plan and book activation on the Octop Bot website.</string>
+    <string name="enterprise_benefit_configure_title">Central setup</string>
+    <string name="enterprise_benefit_configure_text">Admins set up models, expert Bots and knowledge bases once, for everyone.</string>
+    <string name="enterprise_benefit_permissions_title">Access by person</string>
+    <string name="enterprise_benefit_permissions_text">Give Bots and knowledge bases to departments and roles; files reach only the right people.</string>
+    <string name="enterprise_benefit_billing_title">One bill</string>
+    <string name="enterprise_benefit_billing_text">The company wallet pays for everyone, plus 3,000 Octop credits per seat each month.</string>
+    <string name="enterprise_benefit_handover_title">Handover</string>
+    <string name="enterprise_benefit_handover_text">Bots and files in the enterprise space belong to the company and hand over when someone leaves.</string>
 </resources>

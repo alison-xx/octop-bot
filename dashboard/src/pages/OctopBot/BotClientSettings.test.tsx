@@ -23,9 +23,16 @@ const mocks = vi.hoisted(() => ({
   config: vi.fn(),
   edition: null as string | null,
   web: null as boolean | null,
+  license: false,
 }));
 vi.mock("./useBotServerInfo", () => ({
-  useBotServerInfo: () => (mocks.edition ? { edition: mocks.edition } : null),
+  useBotServerInfo: () =>
+    mocks.edition
+      ? {
+          edition: mocks.edition,
+          capabilities: { enterprise_license: mocks.license },
+        }
+      : null,
 }));
 vi.mock("../../utils/desktopBridge", async (original) => {
   const real = await original<typeof import("../../utils/desktopBridge")>();
@@ -162,6 +169,7 @@ beforeEach(() => {
   mocks.role = "admin";
   mocks.edition = null;
   mocks.web = null;
+  mocks.license = false;
   vi.mocked(providerApi.listResolvedModels).mockResolvedValue([model]);
   mocks.config.mockReturnValue({
     presets: [{ id: "ollama", name: "Ollama" }],
@@ -197,6 +205,21 @@ describe("settings navigation", () => {
       expect(
         screen.queryByRole("button", { name: "nav.adminUsers" }),
       ).toBeNull();
+    },
+  );
+  it.each([
+    [true, true],
+    [false, false],
+  ])(
+    "web build with private enterprise license %s shows local administration: %s",
+    (license, shown) => {
+      mocks.edition = "web";
+      mocks.web = true;
+      mocks.license = license;
+      openSettings();
+      const button = screen.queryByRole("button", { name: "nav.adminUsers" });
+      if (shown) expect(button).toBeInTheDocument();
+      else expect(button).toBeNull();
     },
   );
   it("lists the sections and shows only the selected one", () => {
@@ -771,5 +794,19 @@ describe("Octop Bot cloud", () => {
       ).toBeNull(),
     );
     expect(ownModelKeysApi.remove).not.toHaveBeenCalled();
+  });
+
+  it("shows the account's Lynxce model as the current model", async () => {
+    mocks.edition = "cloud";
+    mocks.web = true;
+    mocks.role = "user";
+    vi.mocked(providerApi.listResolvedModels).mockResolvedValue([]);
+    vi.mocked(ownModelKeysApi.list).mockResolvedValue({
+      keys: [],
+      in_use: null,
+      selected_model: "tencent/deepseek-v4.1-flash-1017",
+    });
+    openSettings();
+    expect(await screen.findByText("botModels.current")).toBeInTheDocument();
   });
 });

@@ -1,0 +1,5 @@
+{
+  "server": "https://octop.corp.example",
+  "name": "示例公司",
+  "lock": true
+}

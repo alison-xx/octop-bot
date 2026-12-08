@@ -13462,6 +13462,262 @@
           }
         }
       }
+    },
+    "enterprise.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enterprise"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "企业版"
+          }
+        }
+      }
+    },
+    "enterprise.menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get Enterprise"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开通企业版"
+          }
+        }
+      }
+    },
+    "enterprise.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your company sets up models, expert Bots and knowledge bases once; everyone opens Octop Bot and starts working."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司统一配好模型、专家 Bot 和知识库，员工打开 Octop Bot 直接用。"
+          }
+        }
+      }
+    },
+    "enterprise.inactive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@'s enterprise plan is not active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的企业版套餐未生效"
+          }
+        }
+      }
+    },
+    "enterprise.inactiveManager": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renew or reactivate the plan to give members their enterprise space."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "续费或重新开通后，成员即可使用企业空间。"
+          }
+        }
+      }
+    },
+    "enterprise.inactiveMember": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask your company admin to renew or activate the enterprise plan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请联系公司管理员续费或开通企业版。"
+          }
+        }
+      }
+    },
+    "enterprise.active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enterprise plan active: %1$@ · %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开通企业版：%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "enterprise.activeHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The enterprise space is being prepared; you'll enter it from here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "企业空间正在准备中，上线后可在这里进入。"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.configure.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Central setup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一配置"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.configure.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admins set up models, expert Bots and knowledge bases once, for everyone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理员一次配好模型、专家 Bot 和知识库，全员自动同步。"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.permissions.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access by person"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按人授权"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.permissions.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give Bots and knowledge bases to departments and roles; files reach only the right people."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按部门、角色分配可用的 Bot 和知识库，资料只给该看的人。"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.billing.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One bill"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "集中计费"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.billing.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The company wallet pays for everyone, plus 3,000 Octop credits per seat each month."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司钱包统一付费，每个座席每月另含 3,000 Octop 积分。"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.handover.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handover"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离职交接"
+          }
+        }
+      }
+    },
+    "enterprise.benefits.handover.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots and files in the enterprise space belong to the company and hand over when someone leaves."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "企业空间里的 Bot 和资料归公司，员工离职一键交接。"
+          }
+        }
+      }
     }
   }
 }

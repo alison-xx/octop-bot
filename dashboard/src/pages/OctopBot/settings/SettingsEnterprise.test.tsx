@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({
 vi.mock("../useEnterpriseDiscovery", () => ({
   useEnterpriseDiscovery: () => state.value,
 }));
+vi.mock("./SettingsEnterpriseLicense", () => ({
+  default: () => <p>license-card</p>,
+}));
 vi.mock("react-i18next", () => {
   const t = (key: string, data?: Record<string, string>) =>
     key + (data ? ":" + Object.values(data).join("|") : "");
@@ -99,5 +102,27 @@ describe("SettingsEnterprise", () => {
     render(<SettingsEnterprise mode="manage" />);
     expect(await screen.findByText("Acme")).toBeTruthy();
     expect(screen.queryByText("botSettings.enterprise.viewPlans")).toBeNull();
+  });
+
+  it("adds the license tab only on a private deployment", async () => {
+    state.value = discovery({});
+    vi.spyOn(enterpriseApi, "me").mockResolvedValue({
+      organization_name: "Acme",
+      department: null,
+      role: "org_admin",
+      role_name: null,
+      employment_status: "active",
+      manages: true,
+    });
+    vi.spyOn(enterpriseApi, "departments").mockResolvedValue([]);
+    vi.spyOn(enterpriseApi, "members").mockResolvedValue([]);
+    const { unmount } = render(<SettingsEnterprise mode="manage" />);
+    expect(
+      screen.queryByText("botSettings.enterprise.tabs.license"),
+    ).toBeNull();
+    unmount();
+    render(<SettingsEnterprise mode="manage" license />);
+    fireEvent.click(screen.getByText("botSettings.enterprise.tabs.license"));
+    expect(await screen.findByText("license-card")).toBeTruthy();
   });
 });

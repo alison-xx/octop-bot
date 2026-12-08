@@ -38,10 +38,19 @@ _ZH = re.compile(
     rf"|让我|先|这就|马上|立刻|接下来|下面)(?:来|去)?(?:帮你|给你|为你)?{_ZH_VERB}"
     r"|^(?:请)?稍等"
 )
+# "Let me know …", "I'll be here …", "Looking forward …" and "Checking in later …" are
+# closings, so an English announcement needs an action verb right after its opener.
+_EN_VERB = (
+    r"(?:check|look|search|find|read|list|create|build|set up|start|open|run|fetch|pull"
+    r"|review|compare|analy[sz]e|prepare|verify|see|try|take a look|dig|gather|draft|write"
+    r"|generate|query|scan|browse|investigate|research|confirm|figure out)"
+)
 _EN = re.compile(
-    r"^(?:(?:ok(?:ay)?|sure|got it|alright)[,.!\s]+)?"
-    r"(?:let me|i'll|i will|i'm going to|i am going to|first,? i'll|first,? let me"
-    r"|one moment|give me a (?:moment|second)|checking|looking)\b",
+    r"^(?:(?:ok(?:ay)?|sure|got it|alright)[,.!\s]+)?(?:first,?\s+)?"
+    r"(?:(?:let me|i'll|i will|i'm going to|i am going to)"
+    r"(?:\s+(?:first|now|quickly|just|go ahead and|go and))?\s+" + _EN_VERB + r"\b"
+    r"|(?:one moment|give me a (?:moment|second))\b"
+    r"|(?:checking|searching|looking (?:into|up|at|for)|pulling up)\b(?!\s+(?:in|back)\b))",
     re.IGNORECASE,
 )
 # Done or asking: the reply is a real ending.

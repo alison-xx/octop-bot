@@ -160,6 +160,14 @@ Grok-style: dark-first, chat-first, one big character.
     (`ACCOUNT_CENTRE_OPEN`). iOS has no 个人中心 entry and never mentions the website (App Store 3.1.1).
     Otherwise: Chief character 56 pt, account name and connection line ("this phone" or the server's
     host:port).
+  - *Enterprise* (Octop Bot cloud, only when server-info has `capabilities.enterprise_offer`): one row,
+    "开通企业版" / "Get Enterprise", or "企业版" / "Enterprise" with the company's name once its plan is
+    active. The page reads `GET /api/octop-bot/enterprise/discover`: a personal account sees the benefits,
+    and on Android "See plans", which opens `pricing_url` (the website's enterprise plans) with
+    `from=android`; a lapsed company plan adds a renewal notice, worded for owners/admins
+    (`can_manage`) or for members; an active plan shows its status only. The copy mirrors the web's
+    `botSettings.enterprise.*`. iOS has no plans button and no footnote: it describes the plans only
+    and never mentions the website (App Store 3.1.1).
   - *General*: language (follow system / 简体中文 / English — switches live, also drives
     `Accept-Language` and speech recognition), appearance (follow system / dark / light), chat text
     size (small / standard / large = 0.9 / 1.0 / 1.15 × body), haptics (on by default).

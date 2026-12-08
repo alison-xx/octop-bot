@@ -79,9 +79,14 @@ describe("sidebarNav", () => {
       expect.arrayContaining(["bridge", "workbench", "remote-desktop"]),
     );
     const tenant = keys(true);
-    for (const key of ["bridge", "workbench", "remote-desktop", "acp"])
+    for (const key of [
+      "bridge",
+      "workbench",
+      "remote-desktop",
+      "acp",
+      "knowledge-bases",
+    ])
       expect(tenant).not.toContain(key);
-    expect(tenant).toContain("knowledge-bases");
   });
 
   it("opens Memory through Personalization for users with memory access", () => {

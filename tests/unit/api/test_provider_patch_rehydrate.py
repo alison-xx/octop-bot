@@ -105,7 +105,7 @@ async def test_admin_patch_note_only_skips_on_provider_changed() -> None:
     server.app_runtime.agent_registry.on_provider_changed = on_changed
 
     body = ProviderPatchBody.model_validate({"note": "only note"})
-    await admin_patch_provider(provider_id=1, body=body, _=None, server=server)
+    await admin_patch_provider(provider_id=1, body=body, user=None, server=server)
 
     server.services.provider_repo.update.assert_called_once_with(1, note="only note")
     on_changed.assert_not_awaited()
@@ -123,7 +123,7 @@ async def test_admin_patch_api_key_calls_on_provider_changed() -> None:
     server.app_runtime.agent_registry.on_provider_changed = on_changed
 
     body = ProviderPatchBody.model_validate({"api_key": "sk-new"})
-    await admin_patch_provider(provider_id=1, body=body, _=None, server=server)
+    await admin_patch_provider(provider_id=1, body=body, user=None, server=server)
 
     server.services.provider_repo.update.assert_called_once_with(1, api_key="sk-new")
     on_changed.assert_awaited_once_with(provider_name="test-openai")
@@ -141,7 +141,7 @@ async def test_admin_patch_null_api_key_clears_stored_key() -> None:
     server.app_runtime.agent_registry.on_provider_changed = on_changed
 
     body = ProviderPatchBody.model_validate({"api_key": None})
-    await admin_patch_provider(provider_id=1, body=body, _=None, server=server)
+    await admin_patch_provider(provider_id=1, body=body, user=None, server=server)
 
     server.services.provider_repo.update.assert_called_once_with(1, api_key=None)
     on_changed.assert_awaited_once_with(provider_name="DeepSeek")
@@ -162,7 +162,7 @@ async def test_admin_patch_models_clears_stale_agent_default_and_active() -> Non
         {"models": [{"id": "keep", "name": "keep", "enabled": True}]}
     )
     with patch("octop.api.routers.providers.clear_stale_pins_for_provider") as clear_pins:
-        await admin_patch_provider(provider_id=1, body=body, _=None, server=server)
+        await admin_patch_provider(provider_id=1, body=body, user=None, server=server)
 
     clear_pins.assert_called_once_with(
         agent_repo=server.services.agent_repo,

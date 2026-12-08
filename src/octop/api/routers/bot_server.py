@@ -19,6 +19,7 @@ from octop.infra.desktop import (
     bot_enterprise_offer_enabled,
     bot_web_enabled,
 )
+from octop.infra.enterprise.license import license_enforced
 from octop.infra.errors import OctopError
 from octop.infra.setup.self_update import get_local_version
 
@@ -65,6 +66,11 @@ class ServerCapabilities(BaseModel):
         default=False,
         description="Octop Bot cloud offers enterprise plans; clients read "
         "/api/octop-bot/enterprise/discover for the account's own standing.",
+    )
+    enterprise_license: bool = Field(
+        default=False,
+        description="A private enterprise deployment: seats come from an installed license "
+        "(/api/enterprise/license).",
     )
     file_store: Literal["local", "object"] = Field(
         default="local",
@@ -116,6 +122,9 @@ async def server_info(
         "cloud": ["lynxce"],
         "web": ["lynxce", "password"],
     }.get(edition, ["password"])  # type: ignore[assignment]
+    if license_enforced():
+        # A private company network may not reach Lynxce: accounts are local or directory ones.
+        sign_in = ["password"]
     cloud_computer = edition == "cloud" and current_manager() is not None
     if edition == "desktop":
         token = extract_raw_token(authorization=request.headers.get("Authorization"))
@@ -138,5 +147,6 @@ async def server_info(
             media_generation=True,
             file_store="object" if edition == "cloud" else "local",
             enterprise_offer=bot_enterprise_offer_enabled(),
+            enterprise_license=license_enforced(),
         ),
     )

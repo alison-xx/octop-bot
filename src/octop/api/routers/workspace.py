@@ -460,7 +460,8 @@ async def delete_workspace_file(
             await asyncio.to_thread(cloud_files.head_raw_object, raw_key, config=cfg) is not None
         )
         if raw_existed:
-            await asyncio.to_thread(cloud_files.delete_raw_object, raw_key, config=cfg)
+            # Chat history still shows this file: hide it from the file view, keep the object.
+            await asyncio.to_thread(cloud_files.hide_raw_object, raw_key, config=cfg)
     try:
         await ws.adelete(rel)
     except FileNotFoundError:

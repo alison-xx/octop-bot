@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from octop.infra.enterprise import expert_library
+from octop.infra.enterprise.license import state as license_state
 from octop.infra.enterprise.roles import ORG_ADMIN_PERMISSIONS, seed_enterprise_roles
 from tests.support.auth import create_user, resolve_user_id
 
@@ -31,6 +32,8 @@ async def _running(client: Any, auth: dict[str, str], agent_id: str) -> dict[str
 async def company(env_with_provider, monkeypatch):
     c, srv, auth = env_with_provider
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    # No ORG_ID: a private deployment, whose unlicensed seat limit (3) is not under test.
+    monkeypatch.setattr(license_state, "license_enforced", lambda: False)
     seed_enterprise_roles(srv.services.db)
     ops = await create_user(
         c, auth, username="ops", role="org_admin", permissions=sorted(ORG_ADMIN_PERMISSIONS)

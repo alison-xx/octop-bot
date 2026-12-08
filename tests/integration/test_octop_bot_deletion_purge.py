@@ -185,6 +185,17 @@ async def test_purge_removes_only_the_deleted_tenants_data_and_is_retryable(
         store = cloud_files.FileStoreConfig.from_env()
         assert store is not None
 
+        # Group folders live under Alice's workspace-root policy, not the Octop home.
+        from octop.infra.bot_groups.workspace import owner_rooms_dir
+        from octop.infra.users.resource_policy import POLICY_WORKSPACE_ROOT_DIR
+
+        services.user_policy_repo.set(
+            alice, POLICY_WORKSPACE_ROOT_DIR, str(tmp_octop_home / "alice-root")
+        )
+        rooms = owner_rooms_dir(services, alice)
+        (rooms / "left-over").mkdir(parents=True)
+        (rooms / "left-over" / "notes.md").write_text("x")
+
         auth = {"Authorization": f"Bearer {alice_in['access_token']}"}
         assert (await client.post(DELETE, headers=auth)).status_code == 200
         [marker] = purge.load_markers(services)
@@ -219,6 +230,7 @@ async def test_purge_removes_only_the_deleted_tenants_data_and_is_retryable(
         assert purge.load_markers(services) == []
 
         # Alice's data is gone.
+        assert not rooms.exists()
         assert services.agent_repo.list_by_user(alice, include_shadows=True) == []
         assert repos.bot_group_repo.list_by_owner(alice) == []
         for key in (

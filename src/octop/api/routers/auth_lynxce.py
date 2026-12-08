@@ -30,6 +30,7 @@ from octop.infra.desktop import (
     bot_web_enabled,
 )
 from octop.infra.enterprise import expert_library
+from octop.infra.enterprise.license import license_enforced
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import Role
 from octop.infra.utils.locale import normalize_locale, resolve_request_locale
@@ -223,7 +224,8 @@ def _record_failure(keys: list[str]) -> None:
 
 
 def _require_enabled() -> None:
-    if not (bot_web_enabled() or bot_cloud_enabled()):
+    # A private enterprise deployment signs in with local or directory accounts.
+    if not (bot_web_enabled() or bot_cloud_enabled()) or license_enforced():
         raise OctopError.localized(ErrorCode.FORBIDDEN)
 
 
@@ -236,8 +238,10 @@ async def lynxce_identity_status(server: Any = Depends(get_server)) -> LynxceIde
     """Whether this instance signs in with Lynxce, and whether an owner is bound yet."""
     if bot_cloud_enabled():
         return LynxceIdentityStatus(enabled=True, claimed=False, cloud=True)
-    if not bot_web_enabled() or not server.database_bound:
-        return LynxceIdentityStatus(enabled=bot_web_enabled(), claimed=False)
+    if not bot_web_enabled() or license_enforced() or not server.database_bound:
+        return LynxceIdentityStatus(
+            enabled=bot_web_enabled() and not license_enforced(), claimed=False
+        )
     binding = await asyncio.to_thread(owner_binding, server.services.settings_repo)
     legacy = binding is None and server.user_manager.get(LEGACY_OWNER_USERNAME) is not None
     return LynxceIdentityStatus(enabled=True, claimed=binding is not None, legacy_owner=legacy)

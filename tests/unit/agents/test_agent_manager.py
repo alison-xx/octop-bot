@@ -3408,3 +3408,21 @@ async def test_restore_respects_runtime_capability_and_expert_scope(
     finally:
         for row in rows:
             await manager.stop(row.agent_id)
+
+
+@pytest.mark.parametrize("bot", [False, True])
+def test_announced_step_middleware_only_on_octop_bot(
+    manager: AgentManager, monkeypatch: pytest.MonkeyPatch, bot: bool
+) -> None:
+    from octop.infra.agents.middleware.announced_step import AnnouncedStepMiddleware
+
+    for key in ("OCTOP_DESKTOP_SHELL", "OCTOP_DESKTOP_PRODUCT", "OCTOP_BOT_WEB", "OCTOP_BOT_CLOUD"):
+        monkeypatch.delenv(key, raising=False)
+    if bot:
+        monkeypatch.setenv("OCTOP_DESKTOP_SHELL", "1")
+        monkeypatch.setenv("OCTOP_DESKTOP_PRODUCT", "bot")
+
+    cfg = manager._build_harness_config(_row())
+
+    mounted = any(isinstance(m, AnnouncedStepMiddleware) for m in cfg.middleware or [])
+    assert mounted is bot
