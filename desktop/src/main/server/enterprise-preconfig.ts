@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { posix, win32 } from "node:path";
 
 import { LYNXCE_CLOUD_ORIGIN, normalizeServerAddress, type ServerChoiceStore } from "./server-choice";
 
@@ -29,10 +29,10 @@ export const PRECONFIG_FILE = "octop-enterprise.json";
 export function preconfigPaths(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string[] {
   if (platform === "win32") {
     const programData = env.ProgramData || env.PROGRAMDATA || "C:\\ProgramData";
-    return [join(programData, "Octop Bot", PRECONFIG_FILE)];
+    return [win32.join(programData, "Octop Bot", PRECONFIG_FILE)];
   }
-  if (platform === "darwin") return [join("/Library/Application Support/Octop Bot", PRECONFIG_FILE)];
-  return [join("/etc/octop-bot", PRECONFIG_FILE)];
+  if (platform === "darwin") return [posix.join("/Library/Application Support/Octop Bot", PRECONFIG_FILE)];
+  return [posix.join("/etc/octop-bot", PRECONFIG_FILE)];
 }
 
 export type PreconfigResult =

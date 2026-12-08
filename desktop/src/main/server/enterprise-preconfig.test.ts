@@ -13,7 +13,7 @@ const files = (map: Record<string, string>) => (path: string) => {
 };
 
 test("machine-wide locations per platform", () => {
-  assert.deepEqual(preconfigPaths("win32", { ProgramData: "D:\\PD" }), [join("D:\\PD", "Octop Bot", "octop-enterprise.json")]);
+  assert.deepEqual(preconfigPaths("win32", { ProgramData: "D:\\PD" }), ["D:\\PD\\Octop Bot\\octop-enterprise.json"]);
   assert.deepEqual(preconfigPaths("darwin", {}), ["/Library/Application Support/Octop Bot/octop-enterprise.json"]);
   assert.deepEqual(preconfigPaths("linux", {}), ["/etc/octop-bot/octop-enterprise.json"]);
 });
