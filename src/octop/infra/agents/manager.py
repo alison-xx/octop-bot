@@ -113,6 +113,7 @@ from octop.infra.connectors.builder import (
 )
 from octop.infra.connectors.service import ConnectorService
 from octop.infra.db.repos.audit import ACTOR_SYSTEM
+from octop.infra.enterprise import action_recording
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.skills.presentation import apply_skill_presentation, localize_skill_summary
 from octop.infra.skills.skill_package_store import SkillPackageStore
@@ -2516,11 +2517,26 @@ class AgentManager:
                     if room or account
                     else self._harness_manager.stream(agent_id, cast(Any, req))
                 )
+                actions = await asyncio.to_thread(
+                    action_recording.start_turn,
+                    self._repos,
+                    agent_id=agent_id,
+                    thread_id=thread_id,
+                )
                 try:
                     async for chunk in chunk_stream:
+                        if actions is not None:
+                            actions.observe(chunk)
                         yield chunk
                 finally:
                     await close_event_stream(chunk_stream)
+                    await action_recording.flush(
+                        self._repos,
+                        actions,
+                        user_id=req.get("user"),
+                        agent_id=agent_id,
+                        thread_id=thread_id,
+                    )
             self._apply_pending_bootstrap_graph_refresh(agent_id)
 
     def _turn_model_access_from_request(self, request: dict[str, Any]) -> Any:
@@ -2844,12 +2860,33 @@ class AgentManager:
                     or (agent_id, thread_id) in getattr(self, "_pending_account_models", {})
                     else self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
                 )
+                actions = await asyncio.to_thread(
+                    action_recording.start_turn,
+                    self._repos,
+                    agent_id=agent_id,
+                    thread_id=thread_id,
+                    resume=True,
+                )
                 try:
                     async for chunk in chunk_stream:
+                        if actions is not None:
+                            actions.observe(chunk)
                         yield chunk
                 finally:
                     await close_event_stream(chunk_stream)
+                    await action_recording.flush(
+                        self._repos,
+                        actions,
+                        user_id=await asyncio.to_thread(self._thread_user_id, thread_id),
+                        agent_id=agent_id,
+                        thread_id=thread_id,
+                    )
             self._apply_pending_bootstrap_graph_refresh(agent_id)
+
+    def _thread_user_id(self, thread_id: str) -> int | None:
+        repo = getattr(self._repos, "thread_repo", None)
+        thread = repo.get(thread_id) if thread_id and repo is not None else None
+        return getattr(thread, "user_id", None)
 
     def running_room_agent(self, agent_id: str, thread_id: str) -> HarnessAgent | None:
         """The harness using this room's workspace while its turn is running."""

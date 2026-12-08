@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from octop.infra.db.services import RepoBundle
-from octop.infra.enterprise.expert_library import part_of_path
+from octop.infra.enterprise.expert_library import part_of_path, parts_of_path
 
 
 @pytest.mark.parametrize(
@@ -18,13 +18,16 @@ from octop.infra.enterprise.expert_library import part_of_path
         ("skills", "skills"),
         ("skills/report/SKILL.md", "skills"),
         (".octop/skills/x/SKILL.md", "skills"),
-        (".octop", "skills"),
+        (".octop", None),  # the whole folder: see parts_of_path
         # Other spellings of a locked file are that file.
         (".octop/./skills/x/SKILL.md", "skills"),
         (".octop//skills/x/SKILL.md", "skills"),
         ("notes/../SOUL.md", "persona"),
         ("Soul.md", "persona"),
         ("Skills/x/SKILL.md", "skills"),
+        (".octop/agents/helper.md", "persona"),
+        (".octop/agents", "persona"),
+        (".octop/agents/data.json", None),
         ("USER.md", None),
         ("notes.md", None),
         ("agents/data.json", None),
@@ -33,6 +36,12 @@ from octop.infra.enterprise.expert_library import part_of_path
 )
 def test_part_of_path(path: str, part: str | None) -> None:
     assert part_of_path(path) == part
+
+
+def test_the_system_folder_holds_both_parts() -> None:
+    assert parts_of_path(".octop") == {"persona", "skills"}
+    assert parts_of_path("./.octop/") == {"persona", "skills"}
+    assert parts_of_path("notes.md") == frozenset()
 
 
 def test_install_records_survive_reinstall_and_removal(repos: RepoBundle) -> None:

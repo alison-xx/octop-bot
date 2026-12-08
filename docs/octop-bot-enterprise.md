@@ -563,6 +563,23 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
   - 导出操作本身记一条 `audit.export`，类别为 `security`。
 - 设置 → 企业里新增「审计」标签。
 
+### 13.6 E2f 动作记录（实现说明）
+
+- 默认关闭。持有 `org.policies` 的管理员在「企业 → 审计」页顶部打开（`PATCH /api/enterprise/settings`），开关的修改和这条 `enterprise.settings.update` 审计都在 `infra/enterprise/settings.py` 里一起完成，任何入口都绕不过审计。只有 `org.policies`、没有 `org.audit` 的成员进这个页面，只能看到开关，看不到日志。开关只通过 `infra/enterprise/action_recording.py` 的 `action_recording_enabled` 读取；策略引擎（E2a）上线后，由那一处改为读 `data.action_recording`。
+- 记录点在 `AgentManager.stream` 和 `resume_hitl`。网页聊天、IM、定时任务、团队对话都经过 `stream`，审批后继续执行的工具调用走 `resume_hitl`。外部 ACP runner 的回合不经过这两处，目前不记录。
+- 每次工具调用写一行 `audit_log`：类别 `bot_action`，动作 `bot.tool`，操作者是发起这一回合的成员，`target` 是工具名。payload 只有 Bot、会话 id、工具名、一个目标、成功或失败、耗时。
+- 目标只取三种：文件路径、URL 的域名、命令的程序名。不存参数原文、输出和对话内容。已知前缀的密钥（如 `sk-` 开头的）、`token=` 一类的键值对，以及字母数字混排的长串，都会被遮盖。
+- 只记本回合流里发起过的调用，每个调用只记一次；harness 把整段历史工具结果再交回来时，历史调用不会被算进本回合。目标解析不出来（比如格式错误的 URL）就留空，记录逻辑出错也不会打断回合。一个回合结束时（包括被中途停止的回合）批量写入，在线程里执行，不阻塞事件循环。写入失败只打日志，不影响对话。
+- 保留 90 天。写入时顺带清理，每个进程每 6 小时最多清理一次。
+
+### 13.7 E2g 水印（实现说明）
+
+- 默认关闭。在「企业 → 审计」页顶部和动作记录放在一起，改开关需要 `org.policies` 权限，每次改动都记入审计。开关只通过 `infra/enterprise/watermark.py` 的 `watermark_enabled` 读取，E2a 上线后由这一处改为读 `data.watermark`。
+- `GET /api/enterprise/me` 末尾新增两个字段：`watermark` 和 `watermark_label`。`watermark_label` 的内容是「姓名 · 账号」；没有姓名时只显示账号。不显示手机号。
+- 网页和桌面（同一套前端）在 Bot 窗口上铺一层不接收点击的水印：倾斜平铺的 SVG，内容是标签加服务器时区的当前时间，每分钟刷新，深浅色主题各用一种透明度。
+- 手机原生客户端还没接；接的时候读 `/me` 的这两个字段即可。
+- 灵策自己的 `watermarkEnabled`（L7）只管灵策的客户端。Octop 实例不镜像这个值，因为它在灵策默认是开，镜像过来会让所有企业突然全开水印。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

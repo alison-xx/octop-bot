@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.providers.resolved import list_resolved_models
 from octop.infra.desktop import bot_enterprise_enabled
-from octop.infra.enterprise import directory, distribution, expert_library
+from octop.infra.enterprise import directory, distribution, expert_library, watermark
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT_TEMPLATE, RESOURCE_MODEL, model_resource_key
 from octop.infra.users.identity import User
@@ -45,6 +45,10 @@ class MyEnterprise(BaseModel):
     role_name: str | None = None
     employment_status: str = Field(description="active, suspended or left.")
     manages: bool = Field(description="I hold at least one org.* permission.")
+    watermark: bool = Field(False, description="Draw the watermark over the chat area.")
+    watermark_label: str | None = Field(
+        None, description="The watermark's name and account; clients add the time."
+    )
 
 
 class Member(BaseModel):
@@ -97,6 +101,8 @@ async def my_enterprise(
         role_name=row.role_name,
         employment_status=row.employment_status,
         manages=any(user_has_permission(user, key) for key in ORG_PERMISSION_KEYS),
+        watermark=watermark.watermark_enabled(services.repos),
+        watermark_label=watermark.watermark_label(row.username, row.display_name),
     )
 
 

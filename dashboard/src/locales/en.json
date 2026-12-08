@@ -11126,6 +11126,18 @@
           "edit": "Edit",
           "manage": "Manage"
         }
+      },
+      "switches": {
+        "saveFailed": "Could not save",
+        "action_recording": {
+          "title": "Record Bot actions",
+          "text": "Record which tools members' Bots call, on what (a file name, a site's domain or a command's name) and whether it worked, kept 90 days, under the Bot actions category. Arguments, output and conversations are not recorded, and keys in commands are masked."
+        },
+        "title": "Data and compliance",
+        "watermark": {
+          "title": "Watermark",
+          "text": "Show each member's name, account and the current time across the Bot window on web and desktop, so a screenshot or photo shows who and when."
+        }
       }
     }
   },

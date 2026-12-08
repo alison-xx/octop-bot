@@ -223,6 +223,8 @@ export default function BotClientRoutes() {
   // Private enterprise deployments are web builds administered here (see BotClientSettings).
   const localAdmin =
     !web || serverInfo?.capabilities?.enterprise_license === true;
+  // Until the server answers, an admin page opened directly waits instead of going home.
+  const adminPending = web && serverInfo === null;
   // IPC callbacks subscribe once and read the route through this ref.
   const current = useRef({ navigate, path: location.pathname });
   useEffect(() => {
@@ -292,9 +294,15 @@ export default function BotClientRoutes() {
               path={BOT_SETTINGS + "/:section?/:tab?"}
               element={<Settings />}
             />
-            {localAdmin &&
+            {(localAdmin || adminPending) &&
               LOCAL_ADMIN_PATHS.map((path) => (
-                <Route key={path} path={path} element={<Settings />} />
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    localAdmin ? <Settings /> : <BrandLoading viewport />
+                  }
+                />
               ))}
             <Route
               path={BOT_MARKET + "/:slug?/:action?"}
