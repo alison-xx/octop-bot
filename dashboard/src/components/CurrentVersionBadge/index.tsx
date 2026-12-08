@@ -7,6 +7,9 @@ import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
 import styles from "./index.module.less";
 
+// Upstream Octop version, injected by vite.config.ts (undefined under vitest).
+declare const OCTOP_VERSION: string | undefined;
+
 interface CurrentVersionBadgeProps {
   isMobile?: boolean;
 }
@@ -19,7 +22,12 @@ export default function CurrentVersionBadge({
   const user = useCurrentUser();
   const { status } = useUpdateStatus();
 
-  const version = status?.current_version;
+  // The Octop shell shows the upstream Octop version; update checks keep
+  // using Octop Bot's own current_version.
+  const version =
+    typeof OCTOP_VERSION === "string" && status?.current_version
+      ? OCTOP_VERSION
+      : status?.current_version;
   if (!version) return null;
 
   const canUpdate = userCan(user, "update");
