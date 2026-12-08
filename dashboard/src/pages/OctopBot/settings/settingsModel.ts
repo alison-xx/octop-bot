@@ -1,6 +1,7 @@
 import {
   Blocks,
   BookOpen,
+  Building2,
   CircleUserRound,
   Cpu,
   Gauge,
@@ -13,7 +14,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { PermissionHolder } from "../../../utils/permissions";
-import { canAccessPath, userCan } from "../../../utils/permissions";
+import {
+  PERM,
+  canAccessPath,
+  userCan,
+  userCanAny,
+} from "../../../utils/permissions";
 import {
   BOT_CAPABILITY_UPSTREAM,
   BOT_SETTINGS_TABS,
@@ -32,6 +38,7 @@ export const SECTION_ICONS: Record<BotSettingsSection, LucideIcon> = {
   tools: Blocks,
   knowledge: BookOpen,
   usage: Gauge,
+  enterprise: Building2,
   about: Info,
 };
 
@@ -47,6 +54,7 @@ export const NAV_SECTIONS: readonly BotSettingsSection[] = [
   "tools",
   "knowledge",
   "usage",
+  "enterprise",
 ];
 
 type TabbedSection = keyof typeof BOT_SETTINGS_TABS;
@@ -79,6 +87,8 @@ export interface SettingsScope {
   user: PermissionHolder | null | undefined;
   /** Octop Bot cloud tenant: the host's ACP runners are closed to them. */
   cloudTenant: boolean;
+  /** ``server-info.enterprise``: a company's own instance. */
+  enterprise?: boolean;
 }
 
 export function visibleTabs(
@@ -104,10 +114,13 @@ export function visibleTabs(
 }
 
 export function visibleSections(scope: SettingsScope): BotSettingsSection[] {
-  return NAV_SECTIONS.filter(
-    (section) =>
-      !isTabbedSection(section) || visibleTabs(section, scope).length > 0,
-  );
+  return NAV_SECTIONS.filter((section) => {
+    if (section === "enterprise")
+      return (
+        Boolean(scope.enterprise) && userCanAny(scope.user, PERM.enterprise)
+      );
+    return !isTabbedSection(section) || visibleTabs(section, scope).length > 0;
+  });
 }
 
 /** Legacy ``state.tab`` values from before the settings centre. */
@@ -211,6 +224,7 @@ export const SECTION_KEYWORDS: Record<BotSettingsSection, string> = {
   tools: "tools 工具 能力",
   knowledge: "knowledge 知识",
   usage: "usage tokens credits 用量 积分 消耗",
+  enterprise: "enterprise organization company admin 企业 管理 组织 成员 部门",
   about: "about version update feedback 关于 版本 更新 反馈",
 };
 

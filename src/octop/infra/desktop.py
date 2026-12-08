@@ -80,6 +80,16 @@ def bot_cloud_enabled() -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def bot_enterprise_enabled() -> bool:
+    """A company's own Octop Bot instance (``OCTOP_BOT_ENTERPRISE=1``).
+
+    One instance serves one company. On Lynxce cloud it also runs with ``OCTOP_BOT_CLOUD=1``;
+    a private deployment runs it on its own. See ``docs/octop-bot-enterprise.md``.
+    """
+    raw = (os.environ.get("OCTOP_BOT_ENTERPRISE") or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
 def bot_product_enabled() -> bool:
     """Any Octop Bot edition: the desktop Bot app, the Bot web/NAS build or the Bot cloud."""
     return bot_desktop_enabled() or bot_web_enabled() or bot_cloud_enabled()

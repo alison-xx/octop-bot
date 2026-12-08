@@ -338,6 +338,14 @@ async def patch_user_role(
         except ValueError as exc:
             raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
         assert_can_assign_permissions(actor, permissions)
+        from octop.infra.users.role_templates import user_managers_after
+
+        rows = server.user_manager.list_all(include_disabled=False)
+        if not user_managers_after(rows, user_role_id, current.permissions, permissions):
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "this change would leave no one able to manage users",
+            )
     try:
         updated = _repo(server).update(
             user_role_id,
@@ -351,6 +359,11 @@ async def patch_user_role(
         _name_taken(exc)
         raise
     assert updated is not None
+    if permissions is not None:
+        # Holders follow the template; their own additions and removals stay.
+        await server.user_manager.reapply_role_template(
+            user_role_id, list(current.permissions), list(updated.permissions)
+        )
     server.services.audit_repo.write(
         actor=actor.username,
         action="user_role.update",

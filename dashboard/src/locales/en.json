@@ -10408,7 +10408,11 @@
       "tools": "Tools",
       "knowledge": "Knowledge",
       "usage": "Usage",
+      "enterprise": "Organization",
       "about": "About Octop Bot"
+    },
+    "enterprise": {
+      "description": "Set up members, models, Bots, knowledge and policies for the whole company here, so employees can start right away in the client. These tools are on their way."
     },
     "tabs": {
       "members": "Members",

@@ -43,6 +43,18 @@ async def test_plain_server_signs_in_with_a_password(
         assert body["sign_in"] == ["password"]
 
 
+async def test_enterprise_instance_says_so_and_keeps_its_edition(
+    tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("OCTOP_BOT_WEB", raising=False)
+    async with octop_client(tmp_octop_home) as (client, _srv):
+        assert (await client.get(INFO)).json()["enterprise"] is False
+        monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+        body = (await client.get(INFO)).json()
+        assert body["enterprise"] is True
+        assert body["edition"] == "server"
+
+
 async def test_version_is_read_once_and_off_the_event_loop(
     tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

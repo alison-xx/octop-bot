@@ -12,9 +12,11 @@ from pydantic import BaseModel, Field
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.auth.ldap.config import LDAP_KIND
 from octop.infra.auth.mfa import MfaService
+from octop.infra.desktop import bot_enterprise_enabled
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import Role, User
 from octop.infra.users.permissions import (
+    ORG_PERMISSION_KEYS,
     PERMISSIONS,
     assert_can_assign_permissions,
     expand_permission_grants,
@@ -317,8 +319,9 @@ async def list_permission_catalog(
     locale = resolve_request_locale(request)
     items: list[dict[str, str]] = []
     zh = locale.startswith("zh")
+    hidden = set() if bot_enterprise_enabled() else ORG_PERMISSION_KEYS
     for key, p in PERMISSIONS.items():
-        if not p.assignable:
+        if not p.assignable or key in hidden:
             continue
         labels = [(p.label_zh, p.label_en), *p.extra_tabs]
         for label_zh, label_en in labels:

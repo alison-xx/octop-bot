@@ -12,7 +12,12 @@ from pydantic import BaseModel, Field
 from octop.api.deps import extract_raw_token, get_server, resolve_user_from_token
 from octop.infra.auth.lynxce_cloud import has_session
 from octop.infra.cloud.computers.manager import current_manager
-from octop.infra.desktop import bot_cloud_enabled, bot_desktop_enabled, bot_web_enabled
+from octop.infra.desktop import (
+    bot_cloud_enabled,
+    bot_desktop_enabled,
+    bot_enterprise_enabled,
+    bot_web_enabled,
+)
 from octop.infra.errors import OctopError
 from octop.infra.setup.self_update import get_local_version
 
@@ -70,6 +75,11 @@ class ServerInfo(BaseModel):
         "cloud: Octop Bot cloud, where every Lynxce account gets its own account; "
         "server: a plain Octop server."
     )
+    enterprise: bool = Field(
+        default=False,
+        description="This instance belongs to one company (Octop Bot enterprise edition). "
+        "``edition`` still says where it runs: a Lynxce-hosted company instance is ``cloud``.",
+    )
     setup_required: bool = Field(description="No account exists yet; the first sign-in sets it up.")
     sign_in: list[Literal["lynxce", "password"]] = Field(
         description="Ways to sign in: as the instance's Lynxce owner, or with a local password."
@@ -112,6 +122,7 @@ async def server_info(
     return ServerInfo(
         version=await _cached_local_version(),
         edition=edition,
+        enterprise=bot_enterprise_enabled(),
         # A cloud server is set up by its operator; tenants never see the wizard.
         setup_required=users == 0 and edition != "cloud",
         sign_in=sign_in,

@@ -48,6 +48,23 @@ describe("settings centre model", () => {
     ).toContain("knowledge");
   });
 
+  it("shows enterprise management only on an enterprise instance, to org admins", () => {
+    const orgAdmin = { role: "org_admin", permissions: ["org.members"] };
+    const member = { role: "user", permissions: ["memory"] };
+    expect(
+      visibleSections({ user: orgAdmin, cloudTenant: true, enterprise: true }),
+    ).toContain("enterprise");
+    expect(
+      visibleSections({ user: orgAdmin, cloudTenant: true, enterprise: false }),
+    ).not.toContain("enterprise");
+    expect(
+      visibleSections({ user: member, cloudTenant: true, enterprise: true }),
+    ).not.toContain("enterprise");
+    expect(visibleSections({ user: admin, cloudTenant: false })).not.toContain(
+      "enterprise",
+    );
+  });
+
   it("maps the old settings tabs and capability tabs", () => {
     expect(legacySection("notifications")).toBe("general");
     expect(legacySection("privacy")).toBe("general");

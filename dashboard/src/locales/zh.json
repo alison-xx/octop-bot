@@ -10408,7 +10408,11 @@
       "tools": "工具",
       "knowledge": "知识",
       "usage": "用量",
+      "enterprise": "企业管理",
       "about": "关于 Octop Bot"
+    },
+    "enterprise": {
+      "description": "企业的成员、模型、Bot、知识库和使用策略都在这里统一配置，员工打开客户端就能直接用。这些功能正在陆续上线。"
     },
     "tabs": {
       "members": "成员",
