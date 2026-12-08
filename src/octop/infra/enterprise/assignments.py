@@ -115,8 +115,8 @@ def assignment_visibility_sql(resource_type: str, key_expr: str) -> str:
     ``resource_type`` and ``key_expr`` are fixed by the caller, not request data.
     A department row matches the account's main department, and also every department below
     it when ``include_children`` is set: the main department's ``path`` holds the row's id.
-    Department ids are ULIDs; the row must also name a real department, so an id carrying a
-    ``LIKE`` wildcard can never widen the match. Inner aliases carry an ``oa_`` prefix so they
+    "Holds" is ``REPLACE(path, '/<id>/', '') <> path``: no ``LIKE``, because a literal ``%``
+    is a placeholder to psycopg, and the row must also name a real department. Inner aliases carry an ``oa_`` prefix so they
     never shadow the caller's own (``a.agent_id`` names the agents table, not ``org_assignments``).
     """
     match = (
@@ -131,7 +131,7 @@ def assignment_visibility_sql(resource_type: str, key_expr: str) -> str:
         "oa_a.subject_id = oa_u.department_id"
         " OR (oa_a.include_children = 1 AND EXISTS (SELECT 1 FROM org_departments oa_d"
         " WHERE oa_d.department_id = oa_u.department_id"
-        " AND oa_d.path LIKE '%/' || oa_a.subject_id || '/%'"
+        " AND REPLACE(oa_d.path, '/' || oa_a.subject_id || '/', '') <> oa_d.path"
         " AND EXISTS (SELECT 1 FROM org_departments oa_x"
         " WHERE oa_x.department_id = oa_a.subject_id))))))"
     )

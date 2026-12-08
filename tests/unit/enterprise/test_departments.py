@@ -2,26 +2,56 @@
 
 from __future__ import annotations
 
+import os
+import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from octop.infra.db.migrate import run_migrations
-from octop.infra.db.pool import SqlitePool
+from octop.infra.db.pool import DatabasePool, PostgresPool, SqlitePool
 from octop.infra.db.repos._base import now_ts
 from octop.infra.db.repos.org_departments import OrgDepartmentRow
 from octop.infra.db.services import RepoBundle
 from octop.infra.enterprise.directory import department_rows, parse_directory
 from octop.infra.users.groups import GroupAccess, group_visibility_sql
+from tests.support.postgresql import requires_postgresql
 
 KEY = "openai/gpt"
 
 
-@pytest.fixture
-def repos(tmp_path: Path) -> RepoBundle:
-    pool = SqlitePool(tmp_path / "octop.db")
-    run_migrations(pool)
-    return RepoBundle.from_pool(pool)
+@pytest.fixture(
+    params=[
+        "sqlite",
+        pytest.param("postgresql", marks=[requires_postgresql, pytest.mark.postgresql]),
+    ]
+)
+def repos(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[RepoBundle]:
+    """Each test runs on SQLite and, with ``OCTOP_TEST_DATABASE_URL``, on PostgreSQL:
+    SQLite resolves a shadowed alias that PostgreSQL rejects."""
+    if request.param == "sqlite":
+        pool: DatabasePool = SqlitePool(tmp_path / "octop.db")
+        run_migrations(pool)
+        yield RepoBundle.from_pool(pool)
+        return
+    import psycopg
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    url = os.environ["OCTOP_TEST_DATABASE_URL"]
+    schema = "departments_" + uuid.uuid4().hex[:12]
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(f'CREATE SCHEMA "{schema}"')
+    info = conninfo_to_dict(url)
+    info["options"] = f"-c search_path={schema}"
+    pool = PostgresPool(make_conninfo(**info))
+    try:
+        run_migrations(pool)
+        yield RepoBundle.from_pool(pool)
+    finally:
+        pool.close()
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
 
 
 def _tree(repos: RepoBundle) -> dict[str, str]:
