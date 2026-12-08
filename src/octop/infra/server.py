@@ -905,6 +905,14 @@ class OctopServer:
                 self._room_recovery = None
             if self.app_runtime is not None:
                 rt = self.app_runtime
+                from octop.infra.voice_call.bridge import REGISTRY as VOICE_CALLS
+
+                # Live calls end first, while the gateway can still write their transcripts.
+                try:
+                    async with asyncio.timeout(15):
+                        await VOICE_CALLS.close_all()
+                except Exception:
+                    logger.exception("voice calls did not close cleanly on shutdown")
                 await rt.proactive_scheduler.shutdown()
                 await rt.cron_manager.shutdown()
                 await rt.gateway.shutdown()
