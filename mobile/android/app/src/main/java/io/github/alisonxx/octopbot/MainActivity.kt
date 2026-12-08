@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.alisonxx.octopbot.app.AppViewModel
+import io.github.alisonxx.octopbot.call.CallManager
 import io.github.alisonxx.octopbot.ui.OctopBotApp
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -41,6 +42,11 @@ class MainActivity : AppCompatActivity() {
             if (isRechargeReturn(intent.dataString)) model.appResumed(explicitReturn = true)
             return
         }
+        // The ongoing-call notification: back to the call screen.
+        if (intent.getBooleanExtra(EXTRA_CALL, false)) {
+            CallManager.showRequests.value = true
+            return
+        }
         notificationChat(intent)?.let { openBot.value = it }
     }
 
@@ -50,5 +56,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_THREAD = "io.github.alisonxx.octopbot.THREAD"
         const val EXTRA_BOT = "io.github.alisonxx.octopbot.BOT"
+        const val EXTRA_CALL = "io.github.alisonxx.octopbot.CALL"
     }
 }

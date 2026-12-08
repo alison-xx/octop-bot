@@ -14,6 +14,10 @@ struct ChatScreen: View {
     @State private var editing = false
     /// Octop Bot cloud only: the Bot's cloud computer floating over the chat.
     @State private var cloudFloat: CloudFloat?
+    /// Server Bots only: whether this Bot can take a voice call (nil until known, or on servers without calls).
+    @State private var callSettings: CallSettings?
+    @State private var call: CallSession?
+    @State private var callUnavailable: String?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -30,7 +34,11 @@ struct ChatScreen: View {
                 HitlCard(chat: chat, pause: pause)
                     .id(pause.id)
             }
-            Composer(chat: chat) { showVoice = true }
+            Composer(
+                chat: chat, onVoice: { showVoice = true },
+                onCall: callAction,
+                callEnabled: callSettings?.available == true && chat.bot.canSend
+            )
         }
         .animation(.snappy, value: chat.pause)
         .animation(.snappy, value: model.showsLowBalanceBanner)
@@ -40,6 +48,22 @@ struct ChatScreen: View {
         .sheet(isPresented: $showHistory) { HistorySheet(chat: chat) }
         .sheet(isPresented: $editing) { BotEditor(bot: chat.bot) }
         .fullScreenCover(isPresented: $showVoice) { VoiceModeView(chat: chat) }
+        .fullScreenCover(item: $call) { call in
+            CallView(call: call) { thread in
+                // A DEBUG call to another test server's Bot leaves no thread here.
+                guard let thread, model.server?.callAgent(chat.bot.id) == chat.bot.id else { return }
+                Task { await chat.openThread(thread) }
+            }
+        }
+        .alert(Text("call.unavailable"), isPresented: Binding(get: { callUnavailable != nil }, set: { if !$0 { callUnavailable = nil } })) {
+            Button("common.done") { callUnavailable = nil }
+        } message: {
+            Text(verbatim: callUnavailable ?? "")
+        }
+        .task(id: chat.bot.id) {
+            guard !chat.bot.isLocal, let server = model.server else { return }
+            callSettings = try? await server.callSettings(agent: chat.bot.id)
+        }
         .onAppear {
             model.lastBotId = chat.bot.id
             model.showing(chat.bot)
@@ -115,6 +139,31 @@ struct ChatScreen: View {
         .padding(.bottom, 2)
         .background(Palette.background)
         .zIndex(1)
+    }
+
+    /// Only Bots whose server offers calls get the call button (local Bots and older servers keep voice mode).
+    private var callAction: (() -> Void)? {
+        guard callSettings != nil else { return nil }
+        return startCall
+    }
+
+    /// Dial at once; a Bot that can't take calls says why.
+    private func startCall() {
+        guard let server = model.server, call == nil else { return }
+        Haptics.tap()
+        Task {
+            let settings = (try? await server.callSettings(agent: chat.bot.id)) ?? callSettings
+            if let settings { callSettings = settings }
+            guard let settings, settings.available else {
+                callUnavailable = CallView.reason(settings?.unavailableCode ?? "VOICE_CALL_UNAVAILABLE")
+                return
+            }
+            guard chat.bot.canSend else {
+                callUnavailable = L("call.code.AGENT_NOT_RUNNING")
+                return
+            }
+            call = CallSession(bot: chat.bot, server: server, thread: chat.conversationId, settings: settings)
+        }
     }
 
     private var botPill: some View {
@@ -718,6 +767,9 @@ struct Composer: View {
     @Bindable var chat: ChatSession
     /// Voice mode, offered in place of Send while nothing is typed (like the web composer).
     var onVoice: (() -> Void)? = nil
+    /// A Bot that takes calls offers the call in place of voice mode; a greyed one says why when tapped.
+    var onCall: (() -> Void)? = nil
+    var callEnabled = true
     @State private var photos: [PhotosPickerItem] = []
     @State private var images: [Data] = []
     @State private var recorder = VoiceRecorder()
@@ -838,7 +890,20 @@ struct Composer: View {
                     .foregroundStyle(recorder.isRecording ? .red : Palette.secondary)
             }
             .accessibilityLabel(Text("chat.dictate"))
-            if let onVoice, !recorder.isRecording {
+            if let onCall, !recorder.isRecording {
+                Button(action: onCall) {
+                    Image(systemName: "phone.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                        .background(callEnabled ? Palette.text : Palette.secondary.opacity(0.35), in: Circle())
+                        .foregroundStyle(Palette.background)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("call.start"))
+                .accessibilityIdentifier("callButton")
+                .transition(.scale.combined(with: .opacity))
+            } else if let onVoice, !recorder.isRecording {
                 Button(action: onVoice) {
                     Image(systemName: "waveform")
                         .font(.system(size: 16, weight: .semibold))

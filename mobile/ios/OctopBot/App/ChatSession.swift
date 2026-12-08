@@ -158,6 +158,12 @@ final class ChatSession {
         }
     }
 
+    /// After a voice call: show the thread that now holds its transcript.
+    func openThread(_ id: String) async {
+        await reloadConversations()
+        await open(conversations.first { $0.id == id } ?? ConversationSummary(id: id, title: ""))
+    }
+
     func open(_ conversation: ConversationSummary) async {
         guard !isStreaming, let backend = app?.backend else { return }
         visited = true

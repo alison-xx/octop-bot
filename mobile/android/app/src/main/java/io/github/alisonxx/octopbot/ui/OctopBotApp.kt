@@ -52,6 +52,9 @@ import io.github.alisonxx.octopbot.app.AttachmentFiles
 import io.github.alisonxx.octopbot.app.SessionState
 import io.github.alisonxx.octopbot.net.ServerBackend
 import io.github.alisonxx.octopbot.net.ServerProtocol
+import io.github.alisonxx.octopbot.call.CallManager
+import io.github.alisonxx.octopbot.call.CallPhase
+import io.github.alisonxx.octopbot.ui.call.CallScreen
 import io.github.alisonxx.octopbot.ui.chat.ChatScreen
 import io.github.alisonxx.octopbot.ui.common.ProvideUiPrefs
 import io.github.alisonxx.octopbot.ui.common.dismissKeyboardOnBlankTap
@@ -85,6 +88,7 @@ private object Routes {
     const val EDITOR = "editor?bot={bot}"
     const val ACTIVITY = "activity/{bot}"
     const val VOICE = "voice/{bot}"
+    const val CALL = "call"
     const val GROUP = "group/{group}"
     const val SETTINGS = "settings"
     const val MODELS = "settings/model"
@@ -210,6 +214,19 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
     }
     AskForNotifications(model)
     InstallUpdates(model)
+    // The call notification opens the call screen; a finished call shows its transcript in that Bot's chat.
+    val showCall by CallManager.showRequests.collectAsState()
+    LaunchedEffect(showCall) {
+        if (!showCall) return@LaunchedEffect
+        CallManager.showRequests.value = false
+        if (CallManager.state.value.bot != null && nav.currentDestination?.route != Routes.CALL) nav.navigate(Routes.CALL)
+    }
+    val call by CallManager.state.collectAsState()
+    LaunchedEffect(call.serial, call.phase) {
+        val bot = call.bot ?: return@LaunchedEffect
+        val thread = call.threadId ?: return@LaunchedEffect
+        if (call.phase == CallPhase.Ended) model.callEnded(bot.id, thread)
+    }
     // Back from the recharge Custom Tab: show the new balance.
     LifecycleResumeEffect(model) {
         model.appResumed()
@@ -223,6 +240,7 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
                 onNewBot = { nav.navigate(Routes.editor(null)) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
                 onVoice = { nav.navigate(Routes.voice(it)) },
+                onCall = { nav.navigate(Routes.CALL) { launchSingleTop = true } },
             )
         }
         composable(Routes.CHAT, listOf(navArgument("bot") { type = NavType.StringType })) { entry ->
@@ -233,7 +251,11 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
                 onBack = { nav.back() },
                 onEditBot = { nav.navigate(Routes.editor(bot)) },
                 onVoice = { nav.navigate(Routes.voice(bot)) },
+                onCall = { nav.navigate(Routes.CALL) { launchSingleTop = true } },
             )
+        }
+        composable(Routes.CALL) {
+            CallScreen(model, onClose = { nav.back() })
         }
         composable(
             Routes.EDITOR,

@@ -17,6 +17,8 @@ struct OctopBotApp: App {
                 .preferredColorScheme(preferences.appearance.colorScheme)
                 .task {
                     delegate.model = model
+                    // A call cut short by a forced quit leaves its Live Activity on the lock screen.
+                    await CallSession.endStaleActivities()
                     await model.start()
                 }
         }

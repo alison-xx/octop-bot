@@ -1,0 +1,377 @@
+"""The call bridge against a scripted relay: event mapping, barge-in, voice switch, resume."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+from collections.abc import AsyncIterator
+from typing import Any
+
+import pytest
+
+from octop.infra.voice_call import bridge
+from octop.infra.voice_call.bridge import CallRegistry, CallSetup
+from octop.infra.voice_call.instructions import ChatLine
+from octop.infra.voice_call.upstream import CallError
+
+
+class FakeUpstream:
+    """A relay session: the test pushes events, the bridge's sends are recorded."""
+
+    opened: list[FakeUpstream] = []
+    refuse: str | None = None
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+        self.audio: list[bytes] = []
+        self.queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        self.closed = False
+        self.queue.put_nowait({"type": "lynxce.session", "credits_per_minute": 2.5})
+
+    @classmethod
+    async def open(cls, bearer: str, *, agent_id: str, call_id: str) -> FakeUpstream:
+        if cls.refuse:
+            raise CallError(cls.refuse)
+        up = cls()
+        cls.opened.append(up)
+        return up
+
+    async def send(self, event: dict[str, Any]) -> None:
+        self.sent.append(event)
+        if event["type"] == "session.update":
+            await self.queue.put({"type": "session.updated", "session": event["session"]})
+
+    async def append_audio(self, pcm: bytes) -> None:
+        self.audio.append(pcm)
+
+    async def events(self) -> AsyncIterator[dict[str, Any]]:
+        while (event := await self.queue.get()) is not None:
+            yield event
+
+    async def close(self) -> None:
+        self.closed = True
+        self.queue.put_nowait(None)
+
+
+class FakeClient:
+    def __init__(self) -> None:
+        self.json: list[dict[str, Any]] = []
+        self.audio = bytearray()
+        self.closed = False
+
+    async def send_json(self, data: dict[str, Any]) -> None:
+        self.json.append(data)
+
+    async def send_bytes(self, data: bytes) -> None:
+        self.audio += data
+
+    async def close(self) -> None:
+        self.closed = True
+
+    def of(self, kind: str) -> list[dict[str, Any]]:
+        return [m for m in self.json if m["type"] == kind]
+
+
+@pytest.fixture(autouse=True)
+def fake_relay(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeUpstream.opened = []
+    FakeUpstream.refuse = None
+    monkeypatch.setattr(bridge, "Upstream", FakeUpstream)
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.history: list[tuple[str, list[ChatLine], int]] = []
+        self.saved: list[str] = []
+        self.instruction_calls: list[list[ChatLine]] = []
+
+    def setup(self, user_id: int = 1) -> CallSetup:
+        async def bearer() -> str:
+            return "key"
+
+        async def instructions(lines: list[ChatLine]) -> str:
+            self.instruction_calls.append(list(lines))
+            return "be brief"
+
+        async def save_voice(voice: str) -> None:
+            self.saved.append(voice)
+
+        async def write_history(call_id: str, lines: list[ChatLine], seconds: int) -> None:
+            self.history.append((call_id, lines, seconds))
+
+        return CallSetup(
+            agent_id="bot1",
+            user_id=user_id,
+            thread_id="thr1",
+            voice="longanqian_v3.1",
+            locale="zh",
+            bearer=bearer,
+            instructions=instructions,
+            save_voice=save_voice,
+            write_history=write_history,
+        )
+
+
+async def settle() -> None:
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+def audio_event(response: str, seconds: float = 0.1) -> dict[str, Any]:
+    pcm = b"\x01\x00" * int(24000 * seconds)
+    return {
+        "type": "response.audio.delta",
+        "response_id": response,
+        "delta": base64.b64encode(pcm).decode(),
+    }
+
+
+async def start(recorder: Recorder) -> tuple[CallRegistry, bridge.CallSession, FakeClient]:
+    registry = CallRegistry()
+    call = await registry.start(recorder.setup())
+    client = FakeClient()
+    await call.attach(client, resumed=False)
+    return registry, call, client
+
+
+async def test_ready_session_and_a_full_turn() -> None:
+    rec = Recorder()
+    _, call, client = await start(rec)
+    up = FakeUpstream.opened[0]
+    session = up.sent[0]["session"]
+    assert session["voice"] == "longanqian_v3.1"
+    assert session["instructions"] == "be brief"
+    assert session["turn_detection"]["type"] == "server_vad"
+    ready = client.of("ready")[0]
+    assert ready["credits_per_minute"] == 2.5
+    assert ready["input_rate"] == 16000 and ready["output_rate"] == 24000
+
+    await call.audio(b"\0\0" * 320)
+    assert up.audio == [b"\0\0" * 320]
+
+    for event in [
+        {"type": "input_audio_buffer.speech_started", "item_id": "u1"},
+        {
+            "type": "conversation.item.input_audio_transcription.delta",
+            "item_id": "u1",
+            "text": "",
+            "stash": "李白",
+        },
+        {"type": "input_audio_buffer.speech_stopped", "item_id": "u1"},
+        {"type": "response.created", "response": {"id": "r1"}},
+        {"type": "response.audio_transcript.delta", "response_id": "r1", "delta": "先出"},
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "李白出什么装备？",
+        },
+        {"type": "response.audio_transcript.delta", "response_id": "r1", "delta": "打野刀。"},
+        audio_event("r1"),
+        {"type": "response.done", "response": {"id": "r1", "status": "completed"}},
+    ]:
+        await up.queue.put(event)
+    await settle()
+
+    states = [m["state"] for m in client.of("state")]
+    assert states[:4] == ["listening", "user_speaking", "thinking", "bot_speaking"]
+    assert client.of("user.transcript")[0] == {
+        "type": "user.transcript",
+        "id": "u1",
+        "text": "李白",
+        "final": False,
+    }
+    assert client.of("user.transcript")[-1]["text"] == "李白出什么装备？"
+    # Bot captions wait for the voice, then carry the whole text.
+    bot = client.of("bot.transcript")
+    assert bot[0]["text"] == "先出打野刀。" and bot[-1]["final"] is True
+    assert len(client.audio) == 4800
+
+    await call.control({"type": "hangup"})
+    assert client.of("ended")[0]["reason"] == "hangup"
+    assert client.closed and up.closed
+    _, lines, _ = rec.history[0]
+    assert lines == [ChatLine("user", "李白出什么装备？"), ChatLine("assistant", "先出打野刀。")]
+
+
+async def test_barge_in_drops_unheard_answers() -> None:
+    rec = Recorder()
+    _, call, client = await start(rec)
+    up = FakeUpstream.opened[0]
+    for event in [
+        {"type": "input_audio_buffer.speech_started", "item_id": "u1"},
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "我在玩王者",
+        },
+        {"type": "response.created", "response": {"id": "r1"}},
+        {"type": "response.audio_transcript.delta", "response_id": "r1", "delta": "玩什么位置？"},
+        # The user kept talking: the answer was cancelled before any of it was heard.
+        {"type": "response.done", "response": {"id": "r1", "status": "cancelled"}},
+        {"type": "input_audio_buffer.speech_started", "item_id": "u2"},
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u2",
+            "transcript": "打野",
+        },
+        {"type": "response.created", "response": {"id": "r2"}},
+        {"type": "response.audio_transcript.delta", "response_id": "r2", "delta": "好的。"},
+        audio_event("r2", seconds=2),
+        # The user cuts in while the phone is still playing r2: the phone must flush.
+        {"type": "input_audio_buffer.speech_started", "item_id": "u3"},
+        audio_event("r2"),
+        {"type": "response.done", "response": {"id": "r2", "status": "cancelled"}},
+    ]:
+        await up.queue.put(event)
+    await settle()
+
+    assert len(client.of("interrupted")) == 1
+    assert len(client.audio) == 2 * 48000  # r2's audio after the cut-in was dropped
+    assert all(m["id"] != "r1" for m in client.of("bot.transcript"))
+    await call.end("hangup")
+    _, lines, _ = rec.history[0]
+    assert [line.text for line in lines] == ["我在玩王者", "打野", "好的。"]
+
+
+async def test_tap_to_interrupt_cancels_upstream() -> None:
+    _, call, client = await start(Recorder())
+    up = FakeUpstream.opened[0]
+    await up.queue.put({"type": "response.created", "response": {"id": "r1"}})
+    await up.queue.put(audio_event("r1", seconds=3))
+    await settle()
+    await call.control({"type": "interrupt"})
+    assert {"type": "response.cancel"} in up.sent
+    assert client.of("interrupted")
+    assert client.of("state")[-1]["state"] == "listening"
+    await up.queue.put(audio_event("r1"))
+    await settle()
+    assert len(client.audio) == 3 * 48000
+    await call.end("hangup")
+
+
+async def test_voice_switch_reconnects_with_the_call_so_far() -> None:
+    rec = Recorder()
+    _, call, client = await start(rec)
+    first = FakeUpstream.opened[0]
+    for event in [
+        {"type": "input_audio_buffer.speech_started", "item_id": "u1"},
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "你好",
+        },
+        {"type": "response.created", "response": {"id": "r1"}},
+        {"type": "response.audio_transcript.delta", "response_id": "r1", "delta": "你好呀"},
+        {"type": "response.done", "response": {"id": "r1", "status": "completed"}},
+    ]:
+        await first.queue.put(event)
+    await settle()
+
+    await call.control({"type": "voice", "voice": "xunanchuan_v3.1"})
+    await settle()
+    assert first.closed and len(FakeUpstream.opened) == 2
+    second = FakeUpstream.opened[1]
+    assert second.sent[0]["session"]["voice"] == "xunanchuan_v3.1"
+    assert rec.instruction_calls[-1] == [ChatLine("user", "你好"), ChatLine("assistant", "你好呀")]
+    assert rec.saved == ["xunanchuan_v3.1"]
+    codes = [m["code"] for m in client.of("notice")]
+    assert codes == ["reconnecting", "reconnected"]
+
+    await call.control({"type": "voice", "voice": "no-such-voice"})
+    assert len(FakeUpstream.opened) == 2
+    await call.end("hangup")
+
+
+async def test_dropped_phone_resumes_within_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bridge, "RESUME_GRACE_SECONDS", 0.05)
+    rec = Recorder()
+    registry, call, client = await start(rec)
+    call.detach(client)
+    assert registry.resume(call.call_id, "wrong", user_id=1, agent_id="bot1") is None
+    assert registry.resume(call.call_id, call.resume, user_id=2, agent_id="bot1") is None
+    again = registry.resume(call.call_id, call.resume, user_id=1, agent_id="bot1")
+    assert again is call
+    phone = FakeClient()
+    await call.attach(phone, resumed=True)
+    assert phone.of("ready")[0]["resumed"] is True
+    await asyncio.sleep(0.1)
+    assert not phone.of("ended")  # reattached: the grace timer was cancelled
+
+    call.detach(phone)
+    await asyncio.sleep(0.1)
+    assert registry.resume(call.call_id, call.resume, user_id=1, agent_id="bot1") is None
+    assert FakeUpstream.opened[0].closed
+
+
+async def test_relay_refusal_ends_with_a_reason() -> None:
+    rec = Recorder()
+    _, call, client = await start(rec)
+    up = FakeUpstream.opened[0]
+
+    async def refused() -> AsyncIterator[dict[str, Any]]:
+        raise CallError("INSUFFICIENT_CREDITS")
+        yield {}
+
+    # The reader is already iterating; make the relay close with the credits code.
+    call._reader.cancel()  # type: ignore[union-attr]
+    call._reader = asyncio.create_task(call._read(up, refused()))
+    await settle()
+    error = client.of("error")[0]
+    assert error["code"] == "INSUFFICIENT_CREDITS" and error["message"]
+    assert client.of("ended")[0]["reason"] == "balance"
+
+
+async def test_relay_drop_reconnects_once() -> None:
+    _, call, client = await start(Recorder())
+    first = FakeUpstream.opened[0]
+    await first.queue.put(None)  # the relay closed without a refusal code
+    await settle()
+    assert len(FakeUpstream.opened) == 2
+    assert [m["code"] for m in client.of("notice")] == ["reconnecting", "reconnected"]
+    await call.end("hangup")
+
+
+async def test_cannot_open_upstream() -> None:
+    FakeUpstream.refuse = "LYNXCE_ACCOUNT_REQUIRED"
+    with pytest.raises(CallError) as exc:
+        await CallRegistry().start(Recorder().setup())
+    assert exc.value.code == "LYNXCE_ACCOUNT_REQUIRED"
+
+
+async def test_redial_replaces_a_hanging_call() -> None:
+    rec = Recorder()
+    registry = CallRegistry()
+    old = await registry.start(rec.setup())
+    phone = FakeClient()
+    await old.attach(phone, resumed=False)
+    new = await registry.start(rec.setup())
+    assert phone.of("ended") and new is not old
+    assert registry.resume(old.call_id, old.resume, user_id=1, agent_id="bot1") is None
+    await new.end("hangup")
+
+
+async def test_silence_timeout_reconnects_quietly() -> None:
+    _, call, client = await start(Recorder())
+    first = FakeUpstream.opened[0]
+    await first.queue.put({"type": "error", "error": {"code": "response_idle_timeout"}})
+    await first.queue.put(None)
+    await settle()
+    assert len(FakeUpstream.opened) == 2
+    assert not client.of("notice")
+    await call.end("hangup")
+
+
+async def test_a_relay_that_keeps_dropping_ends_the_call() -> None:
+    _, call, client = await start(Recorder())
+    for index in range(bridge.MAX_DROPS + 1):
+        await FakeUpstream.opened[index].queue.put(None)
+        await settle()
+    assert client.of("error")[0]["code"] == "NETWORK_ERROR"
+    assert client.of("ended")[0]["reason"] == "error"
+
+
+async def test_call_button_quotes_lynxce_rate_until_the_relay_says_otherwise() -> None:
+    registry = CallRegistry()
+    assert registry.credits_per_minute == 10.0
+    await registry.start(Recorder().setup())
+    assert registry.credits_per_minute == 2.5

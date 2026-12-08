@@ -121,6 +121,10 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "providers", "description": "LLM provider configuration and active model selection."},
     {"name": "voice", "description": "Speech-to-text and text-to-speech provider configuration."},
     {
+        "name": "voice-call",
+        "description": "Realtime phone calls with a Bot: voices, per-Bot call settings, call socket.",
+    },
+    {
         "name": "observability",
         "description": "LLM observability integrations (Langfuse and Tencent Cloud CLS AgentObs tracing).",
     },
