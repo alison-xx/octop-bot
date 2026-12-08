@@ -154,18 +154,13 @@ class KnowledgeService:
     ) -> list[KnowledgeBaseRow]:
         if is_admin:
             return cast(list[KnowledgeBaseRow], self._repo.list_all())
-        bases = cast(list[KnowledgeBaseRow], self._repo.list_visible(actor_user_id))
-        repos = getattr(self._services, "repos", None)
-        if repos is None:
-            return bases
-        from octop.infra.enterprise import knowledge as company_knowledge  # noqa: PLC0415
+        from octop.infra.enterprise.knowledge import with_granted  # noqa: PLC0415
 
-        seen = {base.id for base in bases}
-        for kb_id in sorted(company_knowledge.granted_base_ids(repos, actor_user_id) - seen):
-            base = self._repo.get_base(kb_id)
-            if base is not None:
-                bases.append(base)
-        return bases
+        bases = cast(list[KnowledgeBaseRow], self._repo.list_visible(actor_user_id))
+        return cast(
+            list[KnowledgeBaseRow],
+            with_granted(getattr(self._services, "repos", None), actor_user_id, bases),
+        )
 
     def update_base(
         self,

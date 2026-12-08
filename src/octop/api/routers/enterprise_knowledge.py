@@ -124,23 +124,30 @@ async def put_knowledge_grants(
     server: Any = Depends(get_server),
 ) -> EnterpriseKnowledgeBase:
     services = server.services
-    base = _base(services, kb_id)
-    grants = company_knowledge.check_grants(
-        services.repos,
-        [company_knowledge.Grant(g.subject_type, g.subject_id, g.permission) for g in body.grants],
-    )
-    services.knowledge_acl_repo.replace(
-        base.id,
-        [(g.subject_type, g.subject_id, g.permission) for g in grants],
-        created_by=user.id,
-    )
-    services.audit_repo.write(
-        actor=user.username,
-        action="enterprise.knowledge.grants",
-        target=base.id,
-        payload=json.dumps([[g.subject_type, g.subject_id, g.permission] for g in grants]),
-    )
-    return _view(services, base)
+
+    def save() -> EnterpriseKnowledgeBase:
+        base = _base(services, kb_id)
+        grants = company_knowledge.check_grants(
+            services.repos,
+            [
+                company_knowledge.Grant(g.subject_type, g.subject_id, g.permission)
+                for g in body.grants
+            ],
+        )
+        services.knowledge_acl_repo.replace(
+            base.id,
+            [(g.subject_type, g.subject_id, g.permission) for g in grants],
+            created_by=user.id,
+        )
+        services.audit_repo.write(
+            actor=user.username,
+            action="enterprise.knowledge.grants",
+            target=base.id,
+            payload=json.dumps([[g.subject_type, g.subject_id, g.permission] for g in grants]),
+        )
+        return _view(services, base)
+
+    return await asyncio.to_thread(save)
 
 
 @router.put(
@@ -158,12 +165,16 @@ async def put_knowledge_file_access(
     server: Any = Depends(get_server),
 ) -> EnterpriseKnowledgeBase:
     services = server.services
-    base = _base(services, kb_id)
-    services.knowledge_repo.update_base(base.id, member_file_access=body.member_file_access)
-    services.audit_repo.write(
-        actor=user.username,
-        action="enterprise.knowledge.file_access",
-        target=base.id,
-        payload=json.dumps({"member_file_access": body.member_file_access}),
-    )
-    return _view(services, _base(services, kb_id))
+
+    def save() -> EnterpriseKnowledgeBase:
+        base = _base(services, kb_id)
+        services.knowledge_repo.update_base(base.id, member_file_access=body.member_file_access)
+        services.audit_repo.write(
+            actor=user.username,
+            action="enterprise.knowledge.file_access",
+            target=base.id,
+            payload=json.dumps({"member_file_access": body.member_file_access}),
+        )
+        return _view(services, _base(services, kb_id))
+
+    return await asyncio.to_thread(save)

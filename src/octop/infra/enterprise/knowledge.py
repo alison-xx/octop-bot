@@ -86,6 +86,23 @@ def granted_base_ids(repos: Any, user_id: int) -> set[str]:
     return {row.kb_id for row in repos.knowledge_acl_repo.list_all() if matches(row, viewer)}
 
 
+def with_granted(repos: Any | None, user_id: int, bases: list[Any]) -> list[Any]:
+    """*bases* plus those this account may edit or manage through a grant.
+
+    The one visibility rule for the base list, a turn's knowledge, retrieval and the
+    ids a Bot may keep: a grant reaches a base its reading rules hide.
+    """
+    if repos is None or getattr(repos, "knowledge_acl_repo", None) is None:
+        return bases
+    seen = {base.id for base in bases}
+    out = list(bases)
+    for kb_id in sorted(granted_base_ids(repos, user_id) - seen):
+        base = repos.knowledge_repo.get_base(kb_id)
+        if base is not None:
+            out.append(base)
+    return out
+
+
 def opened_for(repos: Any, user_id: int) -> tuple[list[str], list[str]]:
     """``(default, required)`` base ids the company opens in this member's chats."""
     modes = modes_for(repos, user_id, RESOURCE_KNOWLEDGE_BASE)
@@ -140,4 +157,5 @@ __all__ = [
     "granted_base_ids",
     "levels",
     "opened_for",
+    "with_granted",
 ]

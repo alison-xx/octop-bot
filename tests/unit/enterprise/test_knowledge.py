@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from octop.infra.agents.turn_resources import attach_turn_knowledge
 from octop.infra.db.repos._base import now_ts
 from octop.infra.db.services import RepoBundle
 from octop.infra.enterprise import knowledge as company_knowledge
@@ -87,6 +89,20 @@ def test_an_editor_reaches_a_base_the_reading_rules_hide(repos: RepoBundle) -> N
     service = _service(repos)
     assert [b.id for b in service.list_visible_bases(actor_user_id=editor)] == [base.id]
     service.get_readable_base(base.id, actor_user_id=editor)
+    # Chat sees it too: a turn that picks it keeps it, and its catalog lists it.
+    request: dict[str, Any] = {}
+    picked = attach_turn_knowledge(
+        request,
+        knowledge_repo=repos.knowledge_repo,
+        user_id=editor,
+        is_admin=False,
+        explicit_ids=[base.id],
+        extra_ids=None,
+        locale="en",
+        repos=repos,
+    )
+    assert picked == [base.id]
+    assert request["configurable"]["knowledge_base_ids"] == [base.id]
 
 
 def test_cite_only_keeps_originals_from_readers_only(repos: RepoBundle) -> None:

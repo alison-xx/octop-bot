@@ -45,6 +45,10 @@ def attach_turn_knowledge(
     bases = knowledge_repo.list_all() if is_admin else knowledge_repo.list_visible(user_id)
     if not isinstance(bases, list):
         return []
+    if not is_admin:
+        from octop.infra.enterprise.knowledge import with_granted
+
+        bases = with_granted(repos, user_id, bases)
     company: tuple[list[str], list[str]] = ([], [])
     if repos is not None and bot_enterprise_enabled():
         from octop.infra.enterprise.knowledge import opened_for
