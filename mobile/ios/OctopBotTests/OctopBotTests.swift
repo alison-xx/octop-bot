@@ -2684,16 +2684,4 @@ final class EnterpriseOfferTests: XCTestCase {
         XCTAssertTrue(EnterpriseOffer.standing(try decode(#"{"offer":false,"is_enterprise":true,"active":true}"#)).isActive)
         XCTAssertFalse(EnterpriseOffer.standing(nil).isActive)
     }
-
-    func testPlansURLMarksTheApp() {
-        XCTAssertEqual(
-            EnterpriseDiscovery.plansURL("https://octop-bot.lynxce.cn/pricing.html?from=web#enterprise")?.absoluteString,
-            "https://octop-bot.lynxce.cn/pricing.html?from=ios#enterprise"
-        )
-        XCTAssertEqual(
-            EnterpriseDiscovery.plansURL(nil)?.absoluteString,
-            "https://octop-bot.lynxce.cn/pricing.html?from=ios#enterprise"
-        )
-        XCTAssertNil(EnterpriseDiscovery.plansURL("http://example.com/pricing"))
-    }
 }

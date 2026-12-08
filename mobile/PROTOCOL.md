@@ -220,7 +220,7 @@ thumbnail a file, fetch it with `GET` on that link (Octop Bot cloud: get a signe
 | Recharge (Android) | `POST /api/octop-bot/wallet/recharge` `{source:"cloud", expected_account_id}` | `{url, expires_at}`; open only `https://admin.lynxce.cn/recharge?token=…` |
 | Credit packs (iOS) | `GET /api/octop-bot/wallet/packs` | Lynxce's recharge-packages body (section A) |
 | Buy a pack (iOS) | `POST /api/octop-bot/wallet/apple/intent` `{package_id}` → StoreKit → `POST /api/octop-bot/wallet/apple/transaction` `{signed_transaction}` | Lynxce's `{productId, appAccountToken}` / transaction result |
-| Enterprise standing | `GET /api/octop-bot/enterprise/discover` (only when server-info has `capabilities.enterprise_offer`) | `{offer, is_enterprise, active, can_manage, organization_name, plan_name, pricing_url}`; `offer:false` = an active plan. Open `pricing_url` (https only) with `from=ios`/`from=android` |
+| Enterprise standing | `GET /api/octop-bot/enterprise/discover` (only when server-info has `capabilities.enterprise_offer`) | `{offer, is_enterprise, active, can_manage, organization_name, plan_name, pricing_url}`; `offer:false` = an active plan. Android opens `pricing_url` (https only) with `from=android`; iOS never links to it |
 | Delete account | `POST /api/octop-bot/account/delete` | `{cooling_days}`; the account is disabled on the server too |
 | Open a file a Bot linked to | `POST /api/agents/{id}/workspace/download-link?path=…` (same query as the `…/workspace/download` link in the reply) | `{url, expires_in}`: a signed object-store URL, opened in the system browser |
 
