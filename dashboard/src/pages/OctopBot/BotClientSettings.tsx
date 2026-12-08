@@ -42,6 +42,7 @@ import SettingsPalette from "./settings/SettingsPalette";
 import SettingsTabs from "./settings/SettingsTabs";
 import SettingsUsage from "./settings/SettingsUsage";
 import SettingsAppearance from "./settings/SettingsAppearance";
+import SettingsVoiceCall from "./settings/SettingsVoiceCall";
 import {
   isTabbedSection,
   legacySection,
@@ -387,6 +388,8 @@ export default function BotClientSettings() {
                 <SettingsAppearance />
               ) : section === "usage" ? (
                 <SettingsUsage />
+              ) : section === "voice" ? (
+                <SettingsVoiceCall />
               ) : section === "general" ? (
                 <div className={settings.page}>
                   <h2>{t("botSettings.sections.general")}</h2>

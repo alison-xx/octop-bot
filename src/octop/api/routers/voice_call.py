@@ -20,11 +20,17 @@ from octop.infra.agents.bot_workspace import require_own_bot
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 from octop.infra.utils.locale import normalize_locale, resolve_request_locale
-from octop.infra.voice_call import prefs
+from octop.infra.voice_call import own_key, prefs
 from octop.infra.voice_call.bridge import REGISTRY, CallSession
-from octop.infra.voice_call.service import call_settings, start_call
+from octop.infra.voice_call.service import (
+    call_preferences,
+    call_settings,
+    check_key,
+    set_greeting,
+    start_call,
+)
 from octop.infra.voice_call.upstream import CallError
-from octop.infra.voice_call.voices import VOICES, get_voice, preview_path
+from octop.infra.voice_call.voices import VOICES, avatar_path, get_voice, preview_path
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -39,6 +45,7 @@ class VoiceOption(BaseModel):
     style: str
     gender: Literal["female", "male"]
     language: Literal["zh", "en"]
+    avatar: str = Field(description="Server path of the voice's portrait (512×512 WebP, no auth).")
 
 
 class VoiceList(BaseModel):
@@ -57,6 +64,52 @@ class CallSettingsOut(BaseModel):
         default=None,
         description="Lynxce credits per call minute, by the second: the relay's last quote, else the published rate.",
     )
+    mode: Literal["lynxce", "own_key", "none"] = Field(
+        description="How calls reach the model: Lynxce credits, the user's own 千问 key, or neither yet."
+    )
+    credits_left: float | None = Field(
+        default=None,
+        description="Spendable Lynxce credits (lynxce mode); null when unknown. Below credits_per_minute, offer a top-up instead of dialing.",
+    )
+    greeting: bool = Field(description="The Bot speaks first when the call connects.")
+
+
+class OwnKeyState(BaseModel):
+    allowed: bool = Field(
+        description="False on Octop Bot cloud, which always calls through Lynxce."
+    )
+    configured: bool
+    key_hint: str | None = Field(default=None, description="The saved key's last 4 characters.")
+
+
+class CallPreferencesOut(BaseModel):
+    voice: str = Field(description="The account's default call voice.")
+    greeting: bool = Field(description="The Bot speaks first when the call connects.")
+    mode: Literal["lynxce", "own_key", "none"]
+    own_key: OwnKeyState
+    key_help_url: str = Field(description="Where to create a 千问 (DashScope) API key.")
+
+
+class CallPreferencesIn(BaseModel):
+    voice: str | None = None
+    greeting: bool | None = None
+
+
+class OwnKeyIn(BaseModel):
+    # One token, surrounding whitespace allowed (pasted keys often carry a newline).
+    api_key: str = Field(max_length=own_key.MAX_KEY_LENGTH, pattern=r"^\s*\S+\s*$")
+
+
+class OwnKeyTestIn(BaseModel):
+    api_key: str | None = Field(
+        default=None, max_length=own_key.MAX_KEY_LENGTH, description="Absent: test the saved key."
+    )
+
+
+class OwnKeyTestOut(BaseModel):
+    ok: bool
+    code: str | None = None
+    message: str | None = None
 
 
 class VoiceChoice(BaseModel):
@@ -82,6 +135,24 @@ async def _settings_out(server: Any, user: User, agent_id: str) -> CallSettingsO
         available=s.available,
         unavailable_code=s.unavailable_code,
         credits_per_minute=s.credits_per_minute,
+        mode=s.mode,
+        credits_left=s.credits_left,
+        greeting=s.greeting,
+    )
+
+
+async def _preferences_out(server: Any, user: User) -> CallPreferencesOut:
+    p = await call_preferences(server.services, user.id)
+    return CallPreferencesOut(
+        voice=p.voice,
+        greeting=p.greeting,
+        mode=p.mode,
+        own_key=OwnKeyState(
+            allowed=p.own_key_allowed,
+            configured=p.own_key_hint is not None,
+            key_hint=p.own_key_hint,
+        ),
+        key_help_url=own_key.KEY_HELP_URL,
     )
 
 
@@ -113,6 +184,105 @@ async def voice_preview(voice_id: str, _: User = Depends(current_user)) -> FileR
     )
 
 
+@router.get(
+    "/voice-call/avatars/{voice_id}.webp",
+    summary="A voice's portrait",
+    description="512×512 WebP. Public (no auth): fixed art for the bundled voice catalog.",
+    response_class=FileResponse,
+)
+async def voice_avatar(voice_id: str) -> FileResponse:
+    path = avatar_path(voice_id)
+    if path is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "voice not found")
+    return FileResponse(
+        # The listed URL carries ?v=<content hash>, so a long cache is safe.
+        path,
+        media_type="image/webp",
+        headers={"Cache-Control": "public, max-age=2592000, immutable"},
+    )
+
+
+@router.get(
+    "/voice-call/preferences",
+    summary="Call preferences",
+    response_model=CallPreferencesOut,
+    description="Default voice, greeting, and how calls are paid for (Lynxce credits or an own 千问 key).",
+)
+async def get_preferences(
+    user: User = Depends(current_user), server: Any = Depends(get_server)
+) -> CallPreferencesOut:
+    return await _preferences_out(server, user)
+
+
+@router.put(
+    "/voice-call/preferences", summary="Change call preferences", response_model=CallPreferencesOut
+)
+async def put_preferences(
+    body: CallPreferencesIn,
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> CallPreferencesOut:
+    _require_voice(body.voice)
+    if body.voice is not None:
+        await asyncio.to_thread(
+            prefs.set_account_voice, server.services.settings_repo, user.id, body.voice
+        )
+    if body.greeting is not None:
+        await set_greeting(server.services, user.id, body.greeting)
+    return await _preferences_out(server, user)
+
+
+def _require_own_key_allowed() -> None:
+    if not own_key.allowed():
+        raise OctopError(ErrorCode.FORBIDDEN, "Octop Bot cloud calls through Lynxce.")
+
+
+@router.put(
+    "/voice-call/own-key",
+    summary="Save my own 千问 API key",
+    response_model=CallPreferencesOut,
+    description="Local/self-hosted only. Stored encrypted; never returned (only its last 4 characters). Calls then go straight to DashScope.",
+)
+async def put_own_key(
+    body: OwnKeyIn,
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> CallPreferencesOut:
+    _require_own_key_allowed()
+    await own_key.save(server.services, user.id, body.api_key.strip())
+    return await _preferences_out(server, user)
+
+
+@router.delete(
+    "/voice-call/own-key", summary="Remove my own 千问 API key", response_model=CallPreferencesOut
+)
+async def delete_own_key(
+    user: User = Depends(current_user), server: Any = Depends(get_server)
+) -> CallPreferencesOut:
+    await own_key.remove(server.services, user.id)
+    return await _preferences_out(server, user)
+
+
+@router.post(
+    "/voice-call/own-key/test",
+    summary="Test a 千问 API key",
+    response_model=OwnKeyTestOut,
+    description="Opens a DashScope realtime session with the key and closes it (no audio, nothing billed).",
+)
+async def test_own_key(
+    body: OwnKeyTestIn,
+    request: Request,
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> OwnKeyTestOut:
+    _require_own_key_allowed()
+    code = await check_key(server.services, user.id, body.api_key)
+    if code is None:
+        return OwnKeyTestOut(ok=True)
+    locale = resolve_request_locale(request)
+    return OwnKeyTestOut(ok=False, code=code, message=tr(f"voice_call.errors.{code}", locale))
+
+
 @router.put("/voice-call/default", summary="Set the account's default call voice")
 async def set_default_voice(
     body: DefaultVoice,
@@ -130,7 +300,7 @@ async def set_default_voice(
     "/agents/{agent_id}/voice-call",
     summary="A Bot's call settings",
     response_model=CallSettingsOut,
-    description="Voice, and whether a call can start (a Lynxce sign-in is required).",
+    description="Voice, greeting, and whether a call can start (a Lynxce sign-in, or an own 千问 key on a local server).",
 )
 async def get_call_settings(
     agent_id: str,

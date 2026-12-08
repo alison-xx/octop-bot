@@ -128,6 +128,10 @@ fun MessageRow(message: ChatMessage, bot: BotProfile, motion: BotMotion, actions
         NoteCaption(message.text, modifier)
         return
     }
+    message.call?.let {
+        CallRecordCard(it, bot.name, modifier)
+        return
+    }
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         if (message.role == MessageRole.User) {

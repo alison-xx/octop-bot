@@ -219,3 +219,19 @@ async def test_dumps_ws_frame_serializes_tool_results_off_the_loop(
     text = await dumps_ws_frame(frame)
     assert calls == ["dumps_frame"]
     assert json.loads(text) == frame
+
+
+def test_history_keeps_voice_call_card_metadata() -> None:
+    from octop.infra.voice_call.history import call_messages
+    from octop.infra.voice_call.instructions import ChatLine
+
+    card = {"mode": "lynxce", "voice": "libai_v3.1", "credits": 1.0}
+    marker, turn = call_messages("c9", [ChatLine("user", "在吗")], 6, "zh", card)
+    assert isinstance(marker, AIMessage) and isinstance(turn, HumanMessage)
+    entry = _serialize_history_message(marker)
+    assert entry is not None and entry["octop_voice_call"]["call_id"] == "c9"
+    assert entry["octop_voice_call"]["lines"] == [{"role": "user", "text": "在吗"}]
+    turn_entry = _serialize_history_message(turn)
+    assert turn_entry is not None and turn_entry["octop_voice_call_turn"] == "c9"
+    plain = _serialize_history_message(AIMessage(content="hi"))
+    assert plain is not None and "octop_voice_call" not in plain

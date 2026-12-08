@@ -62,6 +62,7 @@ import { ComputerReverification } from "./ComputerTargetPicker";
 import BotDetailsPanel from "./BotDetailsPanel";
 import CloudComputerFloat, { CloudComputerToggle } from "./CloudComputerFloat";
 import { useBotServerInfo } from "./useBotServerInfo";
+import { useVoiceCall } from "./useVoiceCall";
 import directory from "./directory.module.less";
 
 function ThreadHistory({
@@ -477,8 +478,17 @@ export default function BotChat({
     insertReference.current = insert;
     setPanel("reference");
   }, []);
+  const call = useVoiceCall({
+    agentId: bot.agent_id,
+    botName: bot.name,
+    botAvatar: <BotCharacter bot={bot} size={42} badges={false} />,
+    threadId,
+    enabled: isBotClient() && !bot.preparing,
+  });
+  const callEntry = call.entry;
   const host = useMemo(
     () => ({
+      call: callEntry,
       basePath: BOT_HOME + "/bots",
       recipient: { id: bot.agent_id, name: bot.name },
       isChief: bot.is_main,
@@ -518,7 +528,16 @@ export default function BotChat({
         </>
       ),
     }),
-    [openSide, openReference, bot, roster, motion, composerTop, threadId],
+    [
+      openSide,
+      openReference,
+      bot,
+      roster,
+      motion,
+      composerTop,
+      threadId,
+      callEntry,
+    ],
   );
   const standalone = isBotClient();
   const agent = agents.find((a) => a.agent_id === bot.agent_id);
@@ -701,6 +720,7 @@ export default function BotChat({
           />
         )}
       </div>
+      {call.element}
       {sharing && threadId && (
         <ShareConversationDialog
           open

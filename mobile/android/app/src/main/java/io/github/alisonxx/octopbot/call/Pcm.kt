@@ -37,6 +37,23 @@ object Pcm {
         return out
     }
 
+    /**
+     * Scales [count] bytes of PCM16LE in place, from gain [from] at the first sample to [to] at the last: a short
+     * fade so the Bot's voice never starts or stops with a click.
+     */
+    fun ramp(bytes: ByteArray, offset: Int, count: Int, from: Float, to: Float) {
+        val samples = count / 2
+        if (samples == 0) return
+        for (i in 0 until samples) {
+            val gain = from + (to - from) * (if (samples == 1) 1f else i.toFloat() / (samples - 1))
+            val at = offset + i * 2
+            val sample = ((bytes[at].toInt() and 0xFF) or (bytes[at + 1].toInt() shl 8)).toShort()
+            val scaled = (sample * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            bytes[at] = scaled.toByte()
+            bytes[at + 1] = (scaled shr 8).toByte()
+        }
+    }
+
     /** Loudness 0…1 of [length] bytes of PCM16LE (RMS, scaled so normal speech fills most of the range). */
     fun level(bytes: ByteArray, length: Int = bytes.size): Float {
         val count = length / 2
@@ -107,5 +124,37 @@ class Wav(val rate: Int, val samples: ShortArray) {
             }
             return null
         }
+    }
+}
+
+/**
+ * Half-duplex help for the loudspeaker: while the Bot talks out of the speaker, quiet microphone frames are
+ * most likely its own voice coming back (what echo cancellation left over), so they go up as silence. Real
+ * speech is louder than that; once it passes, it keeps passing for [HOLD_FRAMES] so words aren't clipped.
+ */
+class EchoGuard {
+    private var hold = 0
+
+    /** true: send this frame as silence. */
+    fun block(micLevel: Float, botLevel: Float, speakerRoute: Boolean, botSpeaking: Boolean): Boolean {
+        if (!speakerRoute || !botSpeaking) {
+            hold = 0
+            return false
+        }
+        if (micLevel >= maxOf(FLOOR, botLevel * RATIO)) {
+            hold = HOLD_FRAMES
+            return false
+        }
+        if (hold > 0) {
+            hold--
+            return false
+        }
+        return true
+    }
+
+    companion object {
+        const val FLOOR = 0.06f
+        const val RATIO = 0.35f
+        const val HOLD_FRAMES = 8
     }
 }

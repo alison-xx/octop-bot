@@ -171,9 +171,9 @@ final class CallProtocolTests: XCTestCase {
         call.upsertCaption(.init(id: "b1", speaker: .bot, text: "嗨", final: false))
         call.upsertCaption(.init(id: "b2", speaker: .bot, text: "", final: false))
         XCTAssertEqual(call.captions.map(\.text), ["你好呀", "嗨"])
-        for index in 0..<10 { call.upsertCaption(.init(id: "x\(index)", speaker: .bot, text: "\(index)", final: true)) }
-        XCTAssertEqual(call.captions.count, 6)
-        XCTAssertEqual(call.captions.last?.text, "9")
+        for index in 0..<(CallSession.captionLimit + 4) { call.upsertCaption(.init(id: "x\(index)", speaker: .bot, text: "\(index)", final: true)) }
+        XCTAssertEqual(call.captions.count, CallSession.captionLimit)
+        XCTAssertEqual(call.captions.last?.text, "\(CallSession.captionLimit + 3)")
         XCTAssertEqual(CallView.clock(75), "01:15")
         XCTAssertEqual(call.motion, .waiting)
     }

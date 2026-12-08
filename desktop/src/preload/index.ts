@@ -5,6 +5,7 @@ import {
   type BotNotification,
   type BotShortcut,
   type BotUpdateStatus,
+  type CallFloatState,
   type ClientSettings,
   type IssuedSession,
   type PlatformInfo,
@@ -62,6 +63,15 @@ const bridge = {
   botOnly,
   supportsRechargeReturn: botOnly,
   showBotOrb() { if (botOnly) ipcRenderer.send(IPC_CHANNELS.showBotOrb); },
+  /** Voice call: the always-on-top window shown while the main window is away. ``null`` ends it. */
+  callFloat: {
+    update(state: CallFloatState | null): void {
+      if (botOnly) ipcRenderer.send(IPC_CHANNELS.callFloatUpdate, state);
+    },
+    onCommand(callback: (command: "mute" | "hangup") => void): () => void {
+      return subscribe(IPC_CHANNELS.callFloatCommand, callback);
+    },
+  },
   openServerPicker() { if (botOnly) ipcRenderer.send(IPC_CHANNELS.openServerPicker); },
   onBotShortcut(callback: (action: BotShortcut) => void): () => void {
     botShortcut = callback;

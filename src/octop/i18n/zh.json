@@ -1677,7 +1677,8 @@
       "memory": "你记得的事（MEMORY.md）：",
       "recent": "你们最近在聊天里说过的话（最早的在前）：",
       "you": "你",
-      "user_label": "对方"
+      "user_label": "对方",
+      "greeting": "电话刚接通：先用一句简短、自然的话跟对方打个招呼，然后停下来等对方说话。"
     },
     "history": {
       "marker": "📞 语音通话 · {duration}"
@@ -1689,7 +1690,10 @@
       "VOICE_CALL_BUSY": "线路繁忙，请稍后再拨。",
       "AGENT_NOT_FOUND": "找不到这个 Bot。",
       "AGENT_NOT_RUNNING": "这个 Bot 还没准备好，稍后再拨。",
-      "NETWORK_ERROR": "网络中断，通话已结束。"
+      "NETWORK_ERROR": "网络中断，通话已结束。",
+      "VOICE_CALL_KEY_REQUIRED": "本地模式打电话需要先配置千问 API Key，去「设置 → 语音通话」填写；也可以登录灵策智算账号用积分通话。",
+      "VOICE_CALL_KEY_INVALID": "千问 API Key 无效或没有开通实时语音模型，请到阿里云百炼控制台检查后重新填写。",
+      "VOICE_CALL_KEY_NO_BALANCE": "千问 API Key 所在的阿里云账号已欠费，充值后就能继续通话。"
     }
   }
 }

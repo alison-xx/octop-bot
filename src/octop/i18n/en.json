@@ -1677,7 +1677,8 @@
       "memory": "What you remember (MEMORY.md):",
       "recent": "What you two said recently in the chat (oldest first):",
       "you": "You",
-      "user_label": "User"
+      "user_label": "User",
+      "greeting": "The call just connected: greet the other person with one short, natural sentence, then stop and let them talk."
     },
     "history": {
       "marker": "📞 Voice call · {duration}"
@@ -1689,7 +1690,10 @@
       "VOICE_CALL_BUSY": "All lines are busy. Please call again in a moment.",
       "AGENT_NOT_FOUND": "This Bot could not be found.",
       "AGENT_NOT_RUNNING": "This Bot is not ready yet. Call again in a moment.",
-      "NETWORK_ERROR": "The connection dropped and the call ended."
+      "NETWORK_ERROR": "The connection dropped and the call ended.",
+      "VOICE_CALL_KEY_REQUIRED": "Calls on a local server need a Qwen (DashScope) API key. Add one in Settings → Voice calls, or sign in with Lynxce to call on credits.",
+      "VOICE_CALL_KEY_INVALID": "The Qwen API key was rejected or can't use the realtime voice model. Check it in the Alibaba Cloud Bailian console and enter it again.",
+      "VOICE_CALL_KEY_NO_BALANCE": "The Alibaba Cloud account behind your Qwen API key is out of balance. Top it up to keep calling."
     }
   }
 }

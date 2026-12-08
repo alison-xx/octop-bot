@@ -1,0 +1,59 @@
+// Settings → 语音通话: the own 千问 key block.
+.ownKey {
+  margin-top: 8px;
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+}
+
+.keyCard {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 12px;
+  background: var(--fn-bg-container);
+}
+
+.keyStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fn-text-primary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.keyForm {
+  display: flex;
+  gap: 8px;
+  > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+.keyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.testResult {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--fn-color-error, #dc2626);
+  font-size: 13px;
+  line-height: 1.5;
+  svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  &[data-ok="true"] {
+    color: var(--fn-color-success, #16a34a);
+  }
+}

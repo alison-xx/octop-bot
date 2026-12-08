@@ -532,8 +532,10 @@ final class ServerBackend: ChatBackend {
                 let names = files.compactMap { $0["filename"] as? String }.map { "📎 " + $0 }
                 text = (names + [text]).filter { !$0.isEmpty }.joined(separator: "\n")
             }
-            // Consecutive assistant segments of one turn read as one reply.
-            if role == .assistant, let last = out.last, last.role == .assistant {
+            let call = VoiceCallRecord.metadata(row)
+            // Consecutive assistant segments of one turn read as one reply; a call's lines stay apart.
+            if role == .assistant, call.card == nil, call.turn == nil, let last = out.last, last.role == .assistant,
+               last.voiceCall == nil, last.voiceCallTurn == nil {
                 // A paused turn also stores a summary row repeating its segments; skip what is already there.
                 if Self.contains(last.text, text) { text = "" }
                 if Self.contains(last.thinking, thinking) { thinking = "" }
@@ -548,6 +550,8 @@ final class ServerBackend: ChatBackend {
                 continue
             }
             var message = ChatMessage(role: role, text: text, thinking: thinking, tools: tools)
+            message.voiceCall = call.card
+            message.voiceCallTurn = call.turn
             if let ms = row["timestamp"] as? Double { message.createdAt = Date(timeIntervalSince1970: ms / 1000) }
             if row["status"] as? String == "error" {
                 message.status = Self.stoppedStatus(row["error_code"] as? String) ?? .failed(L("chat.failed"))

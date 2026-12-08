@@ -1,5 +1,6 @@
 package io.github.alisonxx.octopbot.net
 
+import io.github.alisonxx.octopbot.call.CallProtocol
 import io.github.alisonxx.octopbot.device.DeviceCatalog
 import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.model.ChatMessage
@@ -348,7 +349,23 @@ object ServerProtocol {
             }
             sent.clear()
         }
-        for (row in rows.objects()) {
+        // Voice calls drawn as a card: their transcript messages stay hidden (mobile/PROTOCOL.md §V).
+        val objects = rows.objects()
+        val cards = objects.mapNotNull { CallProtocol.record(it)?.callId }.toSet()
+        for (row in objects) {
+            CallProtocol.record(row)?.let { record ->
+                flushSent()
+                val timestamp = row.double("timestamp")?.let(Times::epochMillis) ?: Times.parseIso(row.str("timestamp"))
+                out += ChatMessage(
+                    id = row.idString("id") ?: "call:${record.callId}:0",
+                    role = MessageRole.Assistant,
+                    text = "",
+                    call = record,
+                    createdAt = timestamp ?: System.currentTimeMillis(),
+                )
+                continue
+            }
+            if (CallProtocol.turnOf(row)?.let { it in cards } == true || callTurnId(row.idString("id"))?.let { it in cards } == true) continue
             val role = when (row.str("role")) {
                 "user" -> MessageRole.User
                 "assistant" -> MessageRole.Assistant
@@ -382,7 +399,7 @@ object ServerProtocol {
             val timestamp = row.double("timestamp")?.let(Times::epochMillis) ?: Times.parseIso(row.str("timestamp"))
             val files = if (role == MessageRole.Assistant) sent.toList().also { sent.clear() } else emptyList()
             val last = out.lastOrNull()
-            if (role == MessageRole.Assistant && last?.role == MessageRole.Assistant) {
+            if (role == MessageRole.Assistant && last?.role == MessageRole.Assistant && last.call == null) {
                 val separator = if (last.text.isEmpty() || text.isEmpty()) "" else "\n\n"
                 out[out.lastIndex] = last.copy(
                     text = last.text + separator + text,
@@ -415,6 +432,14 @@ object ServerProtocol {
         }
         flushSent()
         return out
+    }
+
+    /** `call:<call_id>:<n>` (n ≥ 1) is a call's transcript message; the card is `:0`. */
+    private fun callTurnId(id: String?): String? {
+        if (id == null || !id.startsWith("call:")) return null
+        val index = id.lastIndexOf(':')
+        if (index <= 5 || id.substring(index + 1) == "0") return null
+        return id.substring(5, index)
     }
 
     private val fileDeliveryTools = setOf("send_file", "send_file_to_user", "generate_image", "generate_video")

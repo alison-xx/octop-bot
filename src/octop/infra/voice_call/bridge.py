@@ -23,7 +23,10 @@ from octop.infra.voice_call.instructions import ChatLine
 from octop.infra.voice_call.upstream import (
     QUOTED_CREDITS_PER_MINUTE,
     CallError,
+    Mode,
+    Route,
     Upstream,
+    event_error,
     session_config,
 )
 
@@ -62,10 +65,15 @@ class CallSetup:
     thread_id: str
     voice: str
     locale: str
-    bearer: Callable[[], Awaitable[str]]
+    route: Callable[[], Awaitable[Route]]
     instructions: Callable[[list[ChatLine]], Awaitable[str]]
     save_voice: Callable[[str], Awaitable[None]]
-    write_history: Callable[[str, list[ChatLine], int], Awaitable[None]]
+    # call_id, lines, seconds, and the card's own fields (mode, voice, credits).
+    write_history: Callable[[str, list[ChatLine], int, dict[str, Any]], Awaitable[None]]
+    # The Bot speaks first when the call connects.
+    greeting: bool = False
+    # The call's model usage, summed over every answer, recorded once when it ends.
+    record_usage: Callable[[dict[str, int]], Awaitable[None]] | None = None
 
 
 @dataclass
@@ -102,6 +110,7 @@ class CallSession:
         self.resume = secrets.token_urlsafe(24)
         self.voice = setup.voice
         self.credits_per_minute: float | None = None
+        self.mode: Mode = "lynxce"
         self._registry = registry
         self._started = time.monotonic()
         self._client: CallClient | None = None
@@ -118,6 +127,7 @@ class CallSession:
         self._switching = False
         self._idle_closed = False
         self._drops: list[float] = []
+        self._usage: dict[str, int] = {}
 
     # -- lifecycle --------------------------------------------------------------------------
 
@@ -126,14 +136,16 @@ class CallSession:
         return int(time.monotonic() - self._started)
 
     async def start(self) -> None:
-        await self._connect(self.voice)
+        await self._connect(self.voice, greet=self.setup.greeting)
         self._spawn(self._time_limit())
 
-    async def _connect(self, voice: str) -> None:
-        bearer = await self.setup.bearer()
-        upstream = await Upstream.open(bearer, agent_id=self.setup.agent_id, call_id=self.call_id)
+    async def _connect(self, voice: str, *, greet: bool = False) -> None:
+        route = await self.setup.route()
+        upstream = await Upstream.open(route, agent_id=self.setup.agent_id, call_id=self.call_id)
         try:
             instructions = await self.setup.instructions(self._turns.chat_lines())
+            if greet:
+                instructions += "\n" + tr("voice_call.instructions.greeting", self.setup.locale)
             await upstream.send(
                 {
                     "type": "session.update",
@@ -149,14 +161,22 @@ class CallSession:
                         break
                     elif event.get("type") == "error":
                         logger.warning("voice call: session refused: %s", event.get("error"))
-                        raise CallError("VOICE_CALL_UNAVAILABLE")
+                        raise event_error(event.get("error"), route.mode)
                 else:
                     raise CallError("NETWORK_ERROR")
+            if greet:
+                # Answer now, with no user turn: the greeting line in the instructions says what.
+                await upstream.send({"type": "response.create"})
         except BaseException:
             await upstream.close()
             raise
         self._upstream = upstream
         self.voice = voice
+        self.mode = route.mode
+        if route.mode == "own_key":
+            self.credits_per_minute = None
+        elif self.credits_per_minute is None:
+            self.credits_per_minute = self._registry.credits_per_minute
         self._reader = asyncio.create_task(self._read(upstream, events))
 
     async def attach(self, client: CallClient, *, resumed: bool) -> None:
@@ -177,6 +197,7 @@ class CallSession:
                 "elapsed": self.elapsed,
                 "max_seconds": MAX_CALL_SECONDS,
                 "credits_per_minute": self.credits_per_minute,
+                "mode": self.mode,
             }
         )
         await self._send({"type": "state", "state": self._state})
@@ -212,6 +233,11 @@ class CallSession:
                     "message": tr(f"voice_call.errors.{error}", self.setup.locale),
                 }
             )
+        if self._usage and self.setup.record_usage is not None:
+            try:
+                await self.setup.record_usage(dict(self._usage))
+            except Exception:
+                logger.exception("voice call: usage record failed call=%s", self.call_id)
         lines = self._turns.chat_lines()
         if lines:
             # ``ended`` promises the transcript is in the thread; a chat turn holding the session
@@ -234,8 +260,14 @@ class CallSession:
                 await client.close()
 
     async def _write_history(self, lines: list[ChatLine], seconds: int) -> None:
+        rate = self.credits_per_minute
+        card = {
+            "mode": self.mode,
+            "voice": self.voice,
+            "credits": round(seconds / 60 * rate, 1) if rate is not None else None,
+        }
         try:
-            await self.setup.write_history(self.call_id, lines, seconds)
+            await self.setup.write_history(self.call_id, lines, seconds, card)
         except Exception:
             logger.exception("voice call: transcript write-back failed call=%s", self.call_id)
 
@@ -436,7 +468,17 @@ class CallSession:
         with contextlib.suppress(Exception):
             await client.send_bytes(pcm)
 
+    def _add_usage(self, usage: Any) -> None:
+        if not isinstance(usage, dict):
+            return
+        for key in ("input_tokens", "output_tokens", "total_tokens"):
+            value = usage.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                self._usage[key] = self._usage.get(key, 0) + value
+        self._usage["model_calls"] = self._usage.get("model_calls", 0) + 1
+
     async def _on_response_done(self, response: dict[str, Any]) -> None:
+        self._add_usage(response.get("usage"))
         response_id = str(response.get("id") or self._response or "")
         line = self._turns.by_id.get(response_id)
         if line is not None:

@@ -7,11 +7,14 @@ that model saying the same line.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Literal
 
 PREVIEW_DIR = Path(__file__).with_name("previews")
+AVATAR_DIR = Path(__file__).with_name("avatars")
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,7 @@ class Voice:
             "style": self.style_zh if zh else self.style_en,
             "gender": self.gender,
             "language": self.language,
+            "avatar": avatar_url(self.id),
         }
 
 
@@ -68,3 +72,23 @@ def preview_path(voice_id: str) -> Path | None:
     # Build the path from the catalog's own id, never from the request value.
     path = PREVIEW_DIR / f"{voice.id}.m4a"
     return path if path.is_file() else None
+
+
+def avatar_path(voice_id: str) -> Path | None:
+    voice = _BY_ID.get(voice_id)
+    if voice is None:
+        return None
+    # Build the path from the catalog's own id, never from the request value.
+    path = AVATAR_DIR / f"{voice.id}.webp"
+    return path if path.is_file() else None
+
+
+@cache
+def _avatar_version(voice_id: str) -> str:
+    path = avatar_path(voice_id)
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:10] if path else "0"
+
+
+def avatar_url(voice_id: str) -> str:
+    """The portrait's path, versioned by its content so clients never keep a replaced image."""
+    return f"/api/voice-call/avatars/{voice_id}.webp?v={_avatar_version(voice_id)}"

@@ -37,3 +37,16 @@ def set_bot_voice(settings: Any, agent_id: str, voice: str | None) -> None:
 
 def set_account_voice(settings: Any, user_id: int, voice: str) -> None:
     settings.set(_default_key(user_id), voice)
+
+
+def _greeting_key(user_id: int) -> str:
+    return f"voice_call:greeting:user:{user_id}"
+
+
+def greeting(settings: Any, user_id: int) -> bool:
+    """Whether the Bot speaks first when a call connects (on unless the user turned it off)."""
+    return bool(settings.get(_greeting_key(user_id)) != "0")
+
+
+def set_greeting(settings: Any, user_id: int, on: bool) -> None:
+    settings.set(_greeting_key(user_id), "1" if on else "0")
