@@ -4,6 +4,7 @@ import { enterpriseApi } from "../../../api/modules/botEnterprise";
 import {
   auditQuery,
   enterpriseAuditApi,
+  enterpriseSettingsApi,
   type AuditItem,
 } from "../../../api/modules/botEnterpriseAudit";
 import SettingsEnterpriseAudit, {
@@ -42,6 +43,9 @@ describe("SettingsEnterpriseAudit", () => {
     vi.restoreAllMocks();
     vi.spyOn(enterpriseApi, "departments").mockResolvedValue([]);
     vi.spyOn(enterpriseApi, "members").mockResolvedValue([]);
+    vi.spyOn(enterpriseSettingsApi, "get").mockResolvedValue({
+      action_recording: false,
+    });
   });
 
   it("builds the query and describes Bot actions", () => {
@@ -121,5 +125,23 @@ describe("SettingsEnterpriseAudit", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText("Old")).toBeNull();
     expect(screen.getByText("New")).toBeTruthy();
+  });
+
+  it("turns action recording on", async () => {
+    vi.spyOn(enterpriseAuditApi, "list").mockResolvedValue({
+      items: [],
+      next_before_id: null,
+    });
+    const update = vi
+      .spyOn(enterpriseSettingsApi, "update")
+      .mockResolvedValue({ action_recording: true });
+    render(<SettingsEnterpriseAudit />);
+    const toggle = await screen.findByRole("switch", {
+      name: "botSettings.enterprise.switches.action_recording.title",
+    });
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ action_recording: true }),
+    );
   });
 });

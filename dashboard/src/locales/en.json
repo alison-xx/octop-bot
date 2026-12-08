@@ -10849,6 +10849,13 @@
           "system": "System",
           "other": "Other"
         }
+      },
+      "switches": {
+        "saveFailed": "Could not save",
+        "action_recording": {
+          "title": "Record Bot actions",
+          "text": "Record which tools members' Bots call, on what (a file name, a site's domain or a command's name) and whether it worked, kept 90 days, under the Bot actions category. Arguments, output and conversations are not recorded, and keys in commands are masked."
+        }
       }
     }
   },

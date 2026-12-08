@@ -74,6 +74,29 @@ class AuditRepo:
                 ),
             )
 
+    def write_many(self, rows: list[dict[str, str | None]]) -> None:
+        """Append several rows in one transaction; each dict holds ``write``'s arguments."""
+        if not rows:
+            return
+        ts = now_ts()
+        with self._db.transaction() as conn:
+            for row in rows:
+                action = str(row["action"])
+                conn.execute(
+                    "INSERT INTO audit_log(ts, actor, action, target, payload, category, "
+                    f"department_id) VALUES (?, ?, ?, ?, ?, ?, ({_ACTOR_USER}))",
+                    (
+                        ts,
+                        row.get("actor"),
+                        action,
+                        row.get("target"),
+                        row.get("payload") or None,
+                        row.get("category") or category_for(action),
+                        row.get("actor"),
+                        row.get("actor"),
+                    ),
+                )
+
     def system_event(
         self,
         action: str,

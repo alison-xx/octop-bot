@@ -19,6 +19,7 @@ import { message } from "@/utils/antdMessage";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { formatServerDateTime } from "../../../utils/formatMessageTime";
 import settings from "../BotClientSettings.module.less";
+import SettingsEnterpriseDataSwitches from "./SettingsEnterpriseDataSwitches";
 import styles from "./SettingsEnterprise.module.less";
 
 const RANGES = ["7", "30", "90", "all"] as const;
@@ -138,6 +139,7 @@ export default function SettingsEnterpriseAudit() {
       <p className={settings.description}>
         {t("botSettings.enterprise.audit.description")}
       </p>
+      <SettingsEnterpriseDataSwitches />
       <div className={styles.filters}>
         <Select
           mode="multiple"
