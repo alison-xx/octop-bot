@@ -70,7 +70,8 @@ async def test_builtin_roles_invite_reads_role_at_redeem(env):
     assert renamed.status_code == 200, renamed.text
     kept = await c.get(f"/api/users/{uid}", headers=auth)
     assert kept.json()["role_name"] == "分析师"
-    assert kept.json()["permissions"] == ["browser"]
+    # Permissions follow the template by reference; the label and quota stay the user's.
+    assert kept.json()["permissions"] == ["desktop"]
     assert kept.json()["token_quota"] == 1000
 
     # Still assigned — delete must be refused.
@@ -558,3 +559,57 @@ async def test_allowed_backend_types_limit_expert_create(env):
     )
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["allowed_backend_types"] is None
+
+
+async def test_template_edit_reaches_holders_and_keeps_their_own_changes(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={"user_role_name": "运营", "permissions": ["browser", "terminal"]},
+    )
+    assert created.status_code == 201, created.text
+    role_id = created.json()["user_role_id"]
+    for username, perms in (
+        ("plain", ["browser", "terminal"]),
+        ("tuned", ["browser", "desktop"]),  # added desktop, removed terminal
+    ):
+        made = await c.post(
+            "/api/users",
+            headers=auth,
+            json={
+                "username": username,
+                "password": "TestPass12",
+                "role": role_id,
+                "permissions": perms,
+            },
+        )
+        assert made.status_code == 201, made.text
+
+    patched = await c.patch(
+        f"/api/users/roles/{role_id}",
+        headers=auth,
+        json={"permissions": ["browser", "terminal", "mobile"]},
+    )
+    assert patched.status_code == 200, patched.text
+
+    listed = await c.get("/api/users", headers=auth)
+    assert listed.status_code == 200, listed.text
+    perms = {row["username"]: set(row["permissions"]) for row in listed.json()}
+    assert perms["plain"] == {"browser", "terminal", "mobile"}
+    assert perms["tuned"] == {"browser", "desktop", "mobile"}
+
+
+async def test_org_permissions_are_listed_only_on_an_enterprise_instance(env, monkeypatch):
+    c, _srv, auth = env
+    monkeypatch.delenv("OCTOP_BOT_ENTERPRISE", raising=False)
+    plain = await c.get("/api/users/permissions", headers=auth)
+    assert plain.status_code == 200, plain.text
+    assert not [row for row in plain.json() if row["key"].startswith("org.")]
+
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    ent = await c.get("/api/users/permissions", headers={**auth, "Accept-Language": "zh"})
+    org = {row["key"]: row for row in ent.json() if row["key"].startswith("org.")}
+    assert len(org) == 13
+    assert org["org.members"]["label"] == "成员与部门"
+    assert org["org.members"]["page_label"] == "企业管理"

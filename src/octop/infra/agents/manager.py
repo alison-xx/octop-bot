@@ -4141,8 +4141,12 @@ class AgentManager:
     def _cloud_tenant(self, user_id: int | None) -> bool:
         """A non-admin account on a cloud-mode server (``OCTOP_BOT_CLOUD``)."""
         from octop.infra.desktop import bot_cloud_enabled  # noqa: PLC0415
+        from octop.infra.enterprise.edition import is_cloud_tenant_role  # noqa: PLC0415
 
-        return user_id is not None and bot_cloud_enabled() and not self._user_is_admin(user_id)
+        if user_id is None or not bot_cloud_enabled():
+            return False
+        user = self._repos.user_repo.get(user_id)
+        return is_cloud_tenant_role(user.role if user is not None else None)
 
     def _tenant_tools_disabled(self, user_id: int | None, disabled: set[str]) -> set[str]:
         """A cloud tenant's Bot never drives the server's own browser or screen."""

@@ -351,6 +351,19 @@ class _Client:
                 await self._ws.close(code=1000)
 
 
+# Close codes an App sends when it leaves on purpose (hang-up, error, page closed). Only a socket
+# that dropped (no close frame: 1006) keeps the call for a resume, so a call that failed on the
+# phone (no microphone, say) is not kept open, and billed, through the resume window.
+_DELIBERATE_CLOSE = frozenset({1000, 1001})
+
+
+async def _closed_on_purpose(call: Any, code: Any) -> bool:
+    if code not in _DELIBERATE_CLOSE:
+        return False
+    await call.end("hangup")
+    return True
+
+
 @router.websocket("/agents/{agent_id}/voice-call/ws")
 async def call_socket(
     websocket: WebSocket,
@@ -418,6 +431,7 @@ async def call_socket(
         while websocket.application_state == WebSocketState.CONNECTED:
             message = await websocket.receive()
             if message.get("type") == "websocket.disconnect":
+                ended = await _closed_on_purpose(call, message.get("code"))
                 break
             chunk = message.get("bytes")
             if chunk is not None:
@@ -436,8 +450,8 @@ async def call_socket(
                 if frame.get("type") == "hangup":
                     ended = True
                     break
-    except WebSocketDisconnect:
-        pass
+    except WebSocketDisconnect as exc:
+        ended = await _closed_on_purpose(call, exc.code)
     finally:
         if not ended:
             call.detach(client)

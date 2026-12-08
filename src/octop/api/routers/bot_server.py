@@ -12,7 +12,13 @@ from pydantic import BaseModel, Field
 from octop.api.deps import extract_raw_token, get_server, resolve_user_from_token
 from octop.infra.auth.lynxce_cloud import has_session
 from octop.infra.cloud.computers.manager import current_manager
-from octop.infra.desktop import bot_cloud_enabled, bot_desktop_enabled, bot_web_enabled
+from octop.infra.desktop import (
+    bot_cloud_enabled,
+    bot_desktop_enabled,
+    bot_enterprise_enabled,
+    bot_enterprise_offer_enabled,
+    bot_web_enabled,
+)
 from octop.infra.errors import OctopError
 from octop.infra.setup.self_update import get_local_version
 
@@ -55,6 +61,11 @@ class ServerCapabilities(BaseModel):
         description="Bots can generate images and videos. Cloud accounts pay with their own "
         "Lynxce credits.",
     )
+    enterprise_offer: bool = Field(
+        default=False,
+        description="Octop Bot cloud offers enterprise plans; clients read "
+        "/api/octop-bot/enterprise/discover for the account's own standing.",
+    )
     file_store: Literal["local", "object"] = Field(
         default="local",
         description="Where attachments and Bot outputs are kept: this server's disk, or an object "
@@ -69,6 +80,11 @@ class ServerInfo(BaseModel):
         description="desktop: the Octop Bot app's local service; web: the Bot web/NAS build; "
         "cloud: Octop Bot cloud, where every Lynxce account gets its own account; "
         "server: a plain Octop server."
+    )
+    enterprise: bool = Field(
+        default=False,
+        description="This instance belongs to one company (Octop Bot enterprise edition). "
+        "``edition`` still says where it runs: a Lynxce-hosted company instance is ``cloud``.",
     )
     setup_required: bool = Field(description="No account exists yet; the first sign-in sets it up.")
     sign_in: list[Literal["lynxce", "password"]] = Field(
@@ -112,6 +128,7 @@ async def server_info(
     return ServerInfo(
         version=await _cached_local_version(),
         edition=edition,
+        enterprise=bot_enterprise_enabled(),
         # A cloud server is set up by its operator; tenants never see the wizard.
         setup_required=users == 0 and edition != "cloud",
         sign_in=sign_in,
@@ -120,5 +137,6 @@ async def server_info(
             cloud_computer=cloud_computer,
             media_generation=True,
             file_store="object" if edition == "cloud" else "local",
+            enterprise_offer=bot_enterprise_offer_enabled(),
         ),
     )

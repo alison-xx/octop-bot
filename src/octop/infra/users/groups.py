@@ -9,6 +9,11 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
+from octop.infra.enterprise.assignments import (
+    assignment_visibility_sql,
+    viewer_for,
+    visible,
+)
 from octop.infra.errors import ErrorCode, OctopError
 
 RESOURCE_SKILL_PACKAGE = "skill_package"
@@ -70,34 +75,24 @@ def model_ref_allowed(
 
 
 def group_visibility_sql(resource_type: str, key_expr: str) -> str:
-    """SQL fragment: no grants, or the bound user belongs to a granted group.
+    """SQL fragment: the bound user may see the resource under ``org_assignments``.
 
     ``resource_type`` and ``key_expr`` are fixed by the caller, not request data.
     The user id placeholder is ``?``.
     """
     if resource_type not in RESOURCE_TYPES:
         raise ValueError(f"unknown resource type {resource_type!r}")
-    return (
-        "NOT EXISTS ("
-        " SELECT 1 FROM resource_group_grant g"
-        f" WHERE g.resource_type = '{resource_type}' AND g.resource_key = {key_expr}"
-        ") OR EXISTS ("
-        " SELECT 1 FROM resource_group_grant g"
-        " JOIN user_group_member m ON m.user_group_id = g.user_group_id"
-        " JOIN user_group ug ON ug.user_group_id = g.user_group_id AND ug.enabled = 1"
-        f" WHERE g.resource_type = '{resource_type}' AND g.resource_key = {key_expr}"
-        " AND m.user_id = ?"
-        ")"
-    )
+    return assignment_visibility_sql(resource_type, key_expr)
 
 
 class GroupAccess:
     """Read and write the group layer. Callers still apply ownership themselves."""
 
     def __init__(self, repos: Any) -> None:
+        self._repos = repos
         self._groups = repos.user_group_repo
-        self._members = repos.user_group_member_repo
         self._grants = repos.resource_group_grant_repo
+        self._assignments = repos.org_assignment_repo
 
     def allows(
         self,
@@ -110,13 +105,10 @@ class GroupAccess:
     ) -> bool:
         if is_admin or is_owner:
             return True
-        granted = self._grants.group_ids(resource_type, resource_key)
-        if not granted:
+        rows = self._assignments.for_resource(resource_type, resource_key)
+        if not rows:
             return True
-        active = granted & self._enabled_group_ids()
-        if not active:
-            return False
-        return bool(active & self._members.group_ids_for_user(user_id))
+        return visible(rows, viewer_for(self._repos, user_id))
 
     def assert_allowed(
         self,
@@ -149,27 +141,19 @@ class GroupAccess:
     ) -> list[T]:
         if is_admin:
             return list(rows)
-        granted_by_key = self._grants.group_ids_by_resource(resource_type)
-        if not granted_by_key:
+        assigned = self._assignments.by_resource(resource_type)
+        if not assigned:
             return list(rows)
-        enabled = self._enabled_group_ids()
-        member_groups = self._members.group_ids_for_user(user_id)
+        viewer = viewer_for(self._repos, user_id)
         kept: list[T] = []
         for row in rows:
             if is_owner(row):
                 kept.append(row)
                 continue
-            granted = granted_by_key.get(key_of(row))
-            if not granted:
-                kept.append(row)
-                continue
-            active = granted & enabled
-            if active and member_groups & active:
+            found = assigned.get(key_of(row))
+            if not found or visible(found, viewer):
                 kept.append(row)
         return kept
-
-    def _enabled_group_ids(self) -> set[str]:
-        return {row.user_group_id for row in self._groups.list_all() if row.enabled}
 
     def visibility(
         self, resource_type: str, resource_key: str, *, shared: bool | None
@@ -230,9 +214,7 @@ class GroupAccess:
         if resource_type not in RESOURCE_TYPES:
             raise OctopError(ErrorCode.FORBIDDEN, "unknown resource type", status=400)
         cleaned = self.validate_visibility(visibility, group_ids)
-        if visibility in {VISIBILITY_ALL, VISIBILITY_OWNER}:
-            self._grants.delete_resource(resource_type, resource_key)
-            return
+        # Only the group rows are this picker's; other assignments stay.
         self._grants.replace(resource_type, resource_key, cleaned)
 
     def clear(self, resource_type: str, resource_key: str) -> None:
