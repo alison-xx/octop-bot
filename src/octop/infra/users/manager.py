@@ -596,6 +596,29 @@ class UserManager:
             payload=",".join(keys),
         )
 
+    async def reapply_role_template(
+        self,
+        user_role_id: str,
+        old_permissions: builtins.list[str],
+        new_permissions: builtins.list[str],
+    ) -> builtins.list[str]:
+        """Recompute every holder of an edited role template. Returns changed usernames.
+
+        Administrators keep full access and are skipped; see ``role_templates``.
+        """
+        from octop.infra.users.role_templates import reapply_template  # noqa: PLC0415
+
+        changed: builtins.list[str] = []
+        for row in self._services.user_repo.list(include_disabled=True):
+            if str(row.role) != user_role_id or str(row.role) == Role.ADMIN:
+                continue
+            keys = reapply_template(old_permissions, new_permissions, row.permissions)
+            if sorted(keys) == sorted(row.permissions):
+                continue
+            await self.set_permissions(row.username, keys)
+            changed.append(row.username)
+        return changed
+
     async def set_resource_policy(
         self,
         username: str,

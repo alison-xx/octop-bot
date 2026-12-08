@@ -1,0 +1,544 @@
+# Octop Bot 企业版设计（定稿，2026-12-08）
+
+状态：**定稿**。§15 的 7 个问题用户 2026-12-08 回复「全按建议定」。代码基线是 origin/main `2c7f1100`（迁移到 035）。灵策侧依据是 `~/Desktop/lynxce/ai-employee-node` main。
+
+## 0. 结论先说
+
+1. **企业 = 一个专属 Octop 实例。** 灵策云上给每家企业开一个专属实例（`<企业>.ent.lynxce.cn`），私有化客户把同一套代码装在自己机房。两种形态只是部署位置不同，功能代码只有一份。现有的 bot.lynxce.cn 多租户云继续服务个人用户，不往里面塞企业。
+2. **成员、部门、席位、钱包、成员额度、发票全部复用灵策的企业组织**（`Organization` / `OrganizationMember` / `OrganizationDepartment` / `Wallet` / `periodQuotaUnits`）。Octop 不再造一套组织和计费，只做企业**资源**的集中配置：模型、专家与 Bot、知识库、技能与连接器、电脑与本机执行、策略、审计。
+3. **管理员下发资源有三档：可用 / 默认 / 必选。** 现在 Octop 的分组授权（`resource_group_grant`）只能「收窄」谁看得见，企业版加上「推送」：默认就装好，必选的员工删不掉。下发对象可以是全企业、部门（含子部门）、分组、角色或个人。
+4. **员工客户端零配置。** 员工在桌面、手机或网页上用灵策账号（或企业 SSO）登录，客户端自动发现所属企业实例并切过去：模型、Bot、知识库已经在那里，不用填 Key，不用选模型。
+5. **分五期。** E0 打地基，E1 做最小可用版「集中配置，员工直接用」（灵策云专属实例），E2 做策略与安全，E3 做私有化与目录同步，E4 做合规增强。E1 大约需要灵策侧 4 项改动，见 §11。
+
+## 1. 目标、非目标和角色
+
+### 1.1 目标
+- 企业管理员在一个后台里统一配置：员工能用哪些模型、默认用哪个；企业专家与 Bot（人设、技能、知识库、连接器配好）；知识库和谁能看、谁能改；连接器用企业凭据；员工能不能在本机执行、能不能用云电脑；每人每月额度。
+- 员工打开客户端就能用，看到的是企业配好的 Bot 和模型，不需要懂 Provider、API Key、MCP。
+- 用量、费用、审计能按成员、部门、Bot、模型拆开看。
+- 同一套代码同时支撑「灵策云专属实例」和「私有化部署」。
+
+### 1.2 非目标（本期不做）
+- 不在 bot.lynxce.cn 多租户云里做企业隔离（理由见 §4.2）。
+- 不自建成员和计费系统，也不在 Octop 里做发票、席位购买（灵策已有）。
+- 不做跨企业协作（A 公司的 Bot 拉进 B 公司的群）。
+- 不定价。价格、席位单价、套餐内容由老板定（`lynxce-release-rules`），本文只给结构。
+
+### 1.3 角色
+
+| 角色 | 是谁 | 能做什么 |
+|---|---|---|
+| 企业所有者 | 买企业版的人，灵策 `TenantRole=owner` | 一切，包括计费、转让所有者 |
+| 企业管理员 | IT 或行政，灵策 `admin` | 成员、部门、资源下发、策略、审计 |
+| 分管管理员 | 新增的委派角色 | 只管某一类资源：「模型管理员」「知识库管理员」「Bot 管理员」，可以限定到某个部门 |
+| 部门负责人 | 部门上的负责人 | 看本部门用量，给本部门下发「可用」级别的资源（策略可关） |
+| 成员 | 员工 | 用企业下发的东西；在策略允许的范围里自己建 Bot、建个人知识库 |
+
+## 2. 现状盘点
+
+### 2.1 Octop 已有（可直接复用）
+
+| 能力 | 位置 | 企业版怎么用 |
+|---|---|---|
+| 管理员 / 普通用户 + 角色模板 | `infra/users/identity.py`，`user_role`（018），`api/routers/users.py` | 映射灵策 owner/admin/member；分管管理员做成角色模板 |
+| ~60 个权限键 | `infra/users/permissions.py`，`require_permission()` | 新增 `org.*` 权限键（§10.3） |
+| 用户分组 + 8 类资源的分组可见性 | `user_group` / `resource_group_grant`（023），`infra/users/groups.py` | 下发模型从这里扩展（§6） |
+| 每人策略：Token 配额、Bot 上限、后端类型 | `user_policies`（014），`infra/users/resource_policy.py` | 并入企业策略引擎 |
+| SSO：飞书、企业微信、钉钉、OIDC、LDAP | `infra/auth/sso/providers/`，`infra/auth/ldap/` | 私有化登录；目录同步是缺口 |
+| 灵策登录、每人一把灵策 Key | `infra/cloud/bot_cloud/accounts.py`，`infra/agents/providers/lynxce.py` | 企业成员的模型调用天然记到企业钱包（§7.7） |
+| 实例级模型供应商 + 模型白名单 | `providers` 表，`/api/providers/resolved` 经 `GroupAccess` 过滤；每回合、故障切换都检查 | 实例 = 企业，所以这张表天然就是「企业模型目录」 |
+| 专家目录、已发布专家、Bot 市场 70 个模板 | `infra/agents/experts/`，`published_experts`，`infra/agents/bot_market/` | 企业专家库；缺「受众」和「版本升级」 |
+| 共享 Bot（一个真实 Agent，多人各自私聊） | `agents.is_shared` + `RESOURCE_EXPERT` 授权，`api/common/agent.py` | 企业共享 Bot（HR 助手、IT 助手） |
+| 知识库：属主、共享、分组、默认打开 | `knowledge_bases`，`infra/knowledge/service.py` | 缺「编辑者」和按部门授权 |
+| 连接器：多实例、共享、`off_for_agents`、只读 | `connectors`，`infra/connectors/service.py`、`tool_policy.py` | 企业凭据的连接器下发给员工 |
+| 审计日志、用量日志 | `audit_log`、`usage_log`（035 保留历史） | 加部门维度和企业视图 |
+| 个人 API Token | `api_tokens`（032） | 企业集成用服务 Token（E2） |
+| Bot 客户端设置中心 | `dashboard/src/pages/OctopBot/settings/` | 新增「企业管理」分区 |
+| 桌面「切换服务器」 | `desktop/src/main/windows/app-menu.ts` | 企业实例发现后自动切换 |
+
+### 2.2 灵策已有（可直接复用）
+
+| 能力 | 位置 | 企业版怎么用 |
+|---|---|---|
+| 企业组织、成员、角色 owner/admin/member | `Organization`、`OrganizationMember`（`schema.prisma`） | Octop 企业的身份来源 |
+| 部门树、岗位 | `OrganizationDepartment`、`OrganizationPosition`，`/api/user/enterprise/departments` | 下发对象「部门（含子部门）」 |
+| 17 项企业权限矩阵 | `RolePermission`，`role-permission.ts`，`checkCapability()` | 成员、计费类权限留在灵策；资源类在 Octop |
+| 邀请（手机号）、席位上限、换企业 | `EnterpriseInvite`，`moveUserToOrganization()` | 成员加入流程直接用 |
+| 企业钱包 + 成员月度额度（超额 402） | `Wallet`，`member-quota.ts`，`periodQuotaUnits` | 员工每人额度；Octop 云电脑预扣已计入 |
+| 用量账本按成员、群、产品 | `UsageLedger`（`product=octop_bot`），`member-usage`、`department-usage` | 企业用量报表的计费口径 |
+| 企业预算告警 75/90/100% | `settings.usageBudget` | 直接用（只告警不拦截） |
+| OIDC 中心，`scope=org` 带 `org_id/org_role` | `site-sso-oidc.ts`，`CenterApp`（带 `billingOrganizationId`、白名单） | **每个企业实例注册为一个 CenterApp** |
+| 企业集成 Key 策略：模型白名单、IP、限速、日/月额度 | `enterprise-api-gateway.ts` | 企业对外集成（E2） |
+| 企业微信第三方应用：装应用即建企业，首次登录即入企 | `wecom-suite*.ts` | 企业微信客户的开通入口（E3） |
+| 企业空间管理界面（成员、部门、席位、余额、分配积分、发票） | `apps/agent-web/src/pages/settings/` | E1 直接跳转过去，不重做 |
+
+### 2.3 两边都没有（要新做）
+
+1. Octop 没有「部门」，分组是平的，也不和目录同步。
+2. Octop 只能「收窄」资源可见性，不能「推送」（默认装好、必选）。
+3. 已发布专家没有受众控制（所有登录用户都看得到），也没有版本升级。
+4. 知识库没有编辑者角色，不能按部门授权。
+5. 没有统一的企业策略（本机执行上限、个人 Bot 是否允许、连接器白名单……）。
+6. 灵策 `ProductSubscription`（Octop 的会员）没有席位、没有企业受众，Octop 企业版在灵策里还买不了。
+7. 灵策一个用户只能在一个企业；加入企业后他名下**所有** API Key 都改记到企业钱包（`moveUserToOrganization` 会改 `ApiKey.organizationId`），包括他在 bot.lynxce.cn 个人云上的 Key（§7.7 处理）。
+8. 灵策没有目录同步（企业微信通讯录、飞书、钉钉、SCIM），也没有 SAML。
+
+## 3. 对标
+
+**Grok Bot 团队与企业版**（docs.grok.com/grok-bot/teams-and-enterprises，底层是 Cursor 的团队体系）：
+- 企业版由管理员开通，再按「全员 / 指定分组」授权；SAML SSO 可强制，SCIM 仅企业版。
+- 管理员设置的是**上限**：本机执行「总是允许 / 每次询问 / 永不允许」，成员只能更严不能更松。网络策略、团队密钥（只写不读，只注入脚本环境变量）、批量回收电脑。
+- 团队 Bot：某个成员拥有，共享给全员、个人或分组，每个人的对话互相私有，可以自动加到成员侧边栏；管理员能删任何 Bot，但打不开没共享的 Bot。
+- 审计日志、动作记录（只记元数据，90 天）、空闲 Bot / 电脑 / 旧消息的自动删除（30–365 天，默认关）。
+- 它**没有**按成员的花费上限和积分池；模型对管理员不可选。
+
+**我们要比它多做的三件事**：管理员能选模型和设默认模型；按成员、按部门的额度（灵策现成）；企业知识库和专家库集中下发。这三件正是用户点名要的。
+
+**灵策智算自己的企业空间**已经覆盖成员、部门、钱包、额度、知识库分享、AI 员工。Octop 企业版和它的关系是：**组织和钱在灵策，Bot 运行和 Bot 资源在 Octop**，两边用 OIDC 和服务接口串起来，管理界面能跳转就跳转。
+
+## 4. 核心架构
+
+### 4.1 三种形态，一套代码
+
+```
+                    ┌──────────────── 灵策智算（组织 · 成员 · 部门 · 钱包 · 额度 · 发票 · OIDC） ───────────────┐
+                    │                                                                                                  │
+   个人用户 ───► bot.lynxce.cn（多租户，现状不变）                                                                       │
+                                                                                                                         │
+   企业 A 员工 ──► a.ent.lynxce.cn ── 专属 Octop 实例（edition=enterprise，灵策云托管，独立 PG 库、独立 OSS 前缀） ◄──── OIDC scope=org
+   企业 B 员工 ──► b.ent.lynxce.cn ── 专属 Octop 实例                                                                     │ 计费到企业钱包
+                                                                                                                         │
+   私有化企业 C ──► octop.c-corp.com ── 客户机房的 Octop 实例（edition=enterprise，目录 = LDAP/企微/飞书/钉钉，可离线）  ──┘ （可选：连灵策模型）
+```
+
+| | 灵策云专属实例 | 私有化部署 |
+|---|---|---|
+| 谁运维 | 我们（octop-bot-production 编排） | 客户 IT（安装包 / Docker / 飞牛 NAS） |
+| 身份来源 | 灵策组织（OIDC），可叠加企业微信、飞书、钉钉 | LDAP / 企微 / 飞书 / 钉钉 / OIDC（Octop 已有） |
+| 部门来源 | 灵策部门树（同步） | 目录同步（E3 新做） |
+| 模型 | 灵策模型（扣企业钱包）+ 企业自带 Key | 企业自带 Key、内网模型；可选灵策 |
+| 计费 | 灵策企业钱包、席位、成员额度 | 授权（按席位的许可证），模型费用客户自付 |
+| 电脑 | 云电脑（CVM/AGS，按分钟扣企业钱包）+ 员工本机 | 员工本机 + 客户自己的服务器或沙箱 |
+
+### 4.2 为什么不在 bot.lynxce.cn 多租户云里做企业
+
+| | 方案 A：多租户云加 `org_id` | 方案 B：每家企业一个专属实例（推荐） |
+|---|---|---|
+| 改动面 | providers、user_group、角色、知识库、连接器、技能、专家、审计……每张表都要加企业维度，每个查询都要带企业过滤 | 上游 Octop 本来就是「一个实例 = 一个组织、多用户、有管理员」，大部分管理能力现成 |
+| 安全 | 漏一个过滤就是跨企业泄漏（安全岗 11-25 审计里租户隔离是 P0 类） | 进程、数据库、对象存储前缀天然隔离 |
+| 和私有化 | 两套代码路径 | 同一套，私有化只是换个部署位置 |
+| 成本 | 低，适合三五个人的小团队 | 每实例约 1–3 GB 内存；需要开通和升级的自动化 |
+| 灵策对接 | 要在一个 OIDC 客户端里区分企业 | 每个实例一个 `CenterApp`，`billingOrganizationId` 和白名单现成 |
+
+结论：企业版走 B。成本问题这样处理：实例按企业规模分档（小企业共享节点、低内存配置、空闲时缩容到零，首个请求冷启动），这是运维问题，不是架构问题。三五人的「团队」需求如果出现，先用 B 的最小规格；真的量大再评估 A。
+
+### 4.3 新版本形态 `edition=enterprise`
+
+现在 `GET /api/octop-bot/server-info` 返回 `cloud / desktop / web / server`。新增 `enterprise`：
+- 由环境变量 `OCTOP_BOT_ENTERPRISE=1` 打开，可与 `OCTOP_BOT_WEB=1` 同时开（企业实例同时服务网页客户端）。
+- 和 `cloud` 的关键区别：`cloud` 把非管理员当作**互不信任的租户**，一律禁用文件系统、自定义 MCP、终端等（`api/common/bot_cloud.py` 的 `no_cloud_tenant`）；`enterprise` 下成员是同一家企业的员工，这些能力**交给企业策略决定**（§7.6），默认值仍然保守。
+- 实现上把 `is_cloud_tenant()` 的三处副本（`api/common/bot_cloud.py`、`manager.py` `_cloud_tenant`、`infra/agents/bot_limits.py`）收成一个 `infra` 函数，再让它在 enterprise 下读策略，而不是写死。
+
+### 4.4 员工本机和企业实例的关系
+
+账号设计（`docs/octop-bot-accounts.md`）定的是「桌面 = 本机 Octop + 可选的灵策同步」。企业版沿用它的边界，但**企业 Bot 在企业实例上跑**：
+
+- 员工桌面登录企业后，桌面窗口连的是企业实例（和现在「切换服务器」一样的远程模式），模型 Key、知识库、企业连接器凭据都只在企业实例上，**从不下发到员工电脑**。
+- 员工电脑以「本机执行节点」身份连到企业实例：Bot 需要操作本机文件和应用时，经桌面转发到本机执行，受企业策略的「本机执行上限」约束。这复用 `docs/octop-bot-task-execution.md` 的本机连接设计。
+- 员工本机的 🔒 个人 Bot 是否允许、能不能用企业模型，由策略「个人空间」决定（§15 Q4）。
+
+## 5. 身份与组织
+
+### 5.1 目录提供方（Directory Provider）
+
+在 `infra/enterprise/directory/` 定义一个接口，提供：拉取部门树、拉取成员（含所属部门、角色、状态）、增量变更（webhook 或轮询）。实现：
+
+| 实现 | 用于 | 期 |
+|---|---|---|
+| `lynxce` | 灵策云专属实例：读灵策组织、成员、部门；灵策推送成员变更 webhook | E1 |
+| `manual` | 私有化不接目录时，在后台手工建部门、手工加人 | E1（私有化可用时） |
+| `wecom` / `feishu` / `dingtalk` | 通讯录同步：部门、成员、离职 | E3 |
+| `ldap` | 组 → 部门或分组映射（现在 LDAP 只映射 admin/user 两档） | E3 |
+| `scim` | 标准 SCIM 2.0 接收端 | E4 |
+
+一个实例只有一个**主目录**（成员和部门的真相来源），登录方式可以有多个。例如企业 A 的主目录是灵策，但员工也可以用企业微信扫码登录，只要企业微信身份绑定到同一个灵策成员。
+
+### 5.2 角色映射
+
+| 灵策 `TenantRole` | 灵策云专属实例上的 Octop 角色 | 私有化实例上的 Octop 角色 |
+|---|---|---|
+| owner | 内置角色模板「企业所有者」（`role` 不是 `admin`） | `admin` |
+| admin | 内置角色模板「企业管理员」（`role` 不是 `admin`） | `admin` |
+| member | `user`（或管理员指定的角色模板） | `user` |
+
+**灵策云上，企业管理员不能是 Octop 的 `admin`。** Octop 的 `admin` 会绕过所有检查，包括 `no_cloud_tenant` 挡住的宿主机文件、终端、浏览器和自定义 MCP。专属实例跑在我们的服务器上，这些能力只属于运维账号（开通实例时建的运营者账号）。所以灵策云上的企业所有者和管理员是普通用户加一组 `org.*` 权限键和原有的管理类权限键（`users`、`providers`、`knowledge_settings`……），企业管理页一律用 `require_permission`，不用 `require_admin`。私有化部署时客户自己管机器，企业管理员可以就是 `admin`。
+
+- 每次登录时从 OIDC `org_role` 声明刷新，灵策 webhook 推送时也刷新。灵策降级、移除立即生效（`session_version` 加 1，踢掉现有会话）。
+- **分管管理员**不在灵策里，只在 Octop：用现有角色模板（`user_role`）做三个内置模板「模型管理员」「知识库管理员」「Bot 管理员」，权限键见 §10.3。可以加一个可选的「管理范围 = 某些部门」。
+- 修一个现有问题：角色模板现在是**复制**到用户身上的，改模板不影响已分配的人（`users.py` `_resolve_role_template`）。企业版需要**引用**：用户记 `role_name`，生效权限 = 模板权限 ∪ 个人附加权限，改模板对所有人生效。
+
+### 5.3 部门
+
+- 新表 `org_departments`（树，`parent_id`），`users` 加 `department_id`（主部门）；兼职部门放 `org_department_members`。
+- 灵策云：部门从灵策同步，**在 Octop 里只读**，修改跳转到灵策企业空间。私有化：从目录同步或手工维护。
+- 下发对象「部门」默认包含子部门（和灵策 `collectDepartmentSubtreeIds` 一致）。
+- 现有「分组」保留，用于跨部门的虚拟团队（项目组、试点小组）。
+
+### 5.4 成员生命周期
+
+| 事件 | 灵策侧 | Octop 实例侧 |
+|---|---|---|
+| 邀请 | 手机号邀请（现有）；E2 起加邀请链接和「申请加入，管理员审批」（`member.approve` 已有权限键，服务端补实现） | 无 |
+| 首次登录 | 接受邀请，`primaryOrganizationId` 切到企业 | OIDC 登录即建号；按部门、分组、角色把「默认」「必选」资源装好（§6.3）；签发每人灵策 Key（记到企业钱包） |
+| 换部门 | 部门变更 | 重新计算下发结果：新部门的必选资源装上；旧部门独有的资源标为「已失去权限」，对话保留只读 |
+| 停用 / 离职 | 移除成员 | 立刻吊销会话和 API Token；员工的 Bot、对话、个人知识库**归企业**，进入「待交接」，管理员指定接收人或归档；本机执行节点断开 |
+| 恢复 | 重新加入 | 从归档恢复（保留期内） |
+
+离职交接是企业版的硬需求，现有 Octop 没有。实现：`agents`、`knowledge_bases`、`threads` 等资源的属主改写走一个 `infra/enterprise/handover.py`，写审计。
+
+## 6. 资源下发模型（企业版的核心）
+
+### 6.1 三档
+
+| 档位 | 员工看到什么 | 员工能做什么 | 例子 |
+|---|---|---|---|
+| **可用** | 在「企业库」里能找到 | 自己决定装不装、用不用 | 一批行业专家模板、可选的连接器 |
+| **默认** | 首次登录（或新下发时）已经装好、已经选上 | 可以移除、可以换 | 默认模型、「行政助手」Bot、公司制度知识库 |
+| **必选** | 已经装好，带「企业」标 | 不能移除、不能关；托管 Bot 的人设和技能不能改 | 合规审查技能、安全策略、「IT 服务台」共享 Bot |
+
+另有一档**禁用**，用于收窄：比如全员禁用某个连接器，或者禁止某部门使用某个高价模型。禁用优先级最高。
+
+### 6.2 统一的下发表
+
+新表 `org_assignments`，取代并兼容现在的 `resource_group_grant`：
+
+| 字段 | 说明 |
+|---|---|
+| `resource_type` | `model`、`expert`、`shared_bot`、`knowledge_base`、`skill_package`、`connector`、`plugin`、`policy_bundle` |
+| `resource_key` | 资源的公开 id（模型是 `provider/model`） |
+| `subject_type` | `org`（全企业）、`department`、`group`、`role`、`user` |
+| `subject_id` | 对应 id；`org` 为空 |
+| `mode` | `available`、`default`、`required`、`denied` |
+| `include_children` | 部门是否含子部门，默认是 |
+| `created_by`、`created_at` | 审计 |
+
+**解析规则**（一个成员对一个资源的最终档位）：
+1. 收集所有命中他的行（全企业、他所在的每个部门及其上级、他的分组、他的角色、他本人）。
+2. 有 `denied` → 禁用。
+3. 否则取最高档：`required` > `default` > `available`。
+4. 一条都没有 → 资源自身的可见性（属主、管理员能看；企业资源默认对成员不可见）。
+
+兼容：现有 `resource_group_grant` 的每一行迁移成 `subject_type=group, mode=available`，`GroupAccess` 的调用点改成走新的解析器 `infra/enterprise/assignments.py`，非企业实例上行为不变（没有 `org` 行时退化成现在的「分组收窄」）。
+
+### 6.3 「装好」到底做了什么
+
+| 资源 | 默认 / 必选时，系统替员工做的事 |
+|---|---|
+| 模型 | 进入员工的模型选择器；`default` 的那个成为他的默认模型 |
+| 专家模板 | 为员工创建一个**托管 Bot**（他自己的实例，有自己的记忆和工作区），出现在侧边栏 |
+| 共享 Bot | 出现在侧边栏，点开就是和它的私聊（现有 `is_shared` 机制） |
+| 知识库 | 员工的 Bot 默认打开它（现在 `default_open` 只对属主生效，要扩展到被下发的人） |
+| 技能包 | 装到员工所有 Bot（必选）或新建 Bot（默认） |
+| 连接器 | 企业凭据的连接器实例对员工可用；`required` 时注入员工所有 Bot |
+
+执行时机：首次登录、下发变更时（后台任务按受影响成员批量执行）、员工换部门时。全部幂等：用 `(assignment_id, user_id)` 记录「已为谁装过」，员工自己移除的「默认」资源不会被下次同步装回来（除非管理员点「重新推送」）。
+
+## 7. 各模块设计
+
+### 7.1 模型
+
+**目标**：管理员决定员工能用哪些模型、默认用哪个；员工什么都不用配。
+
+- **企业模型目录** = 实例的 `providers` 表（实例即企业，这张表本来就是管理员维护的全局表）。来源三种：
+  1. **灵策模型**：预置的「灵策智算」供应商。调用时用**员工本人的灵策 Key**（`accounts.py` `ensure_model_key` 签发），灵策按成员把费用记到企业钱包并检查成员额度。这条链路现在就通，只是 Octop 里还没把企业成员和这条路径连起来。
+  2. **企业自带 Key**：腾讯云、百炼、方舟、OpenAI 兼容端点，管理员配置，Key 只存实例。
+  3. **内网模型**（私有化）：vLLM、Ollama、LM Studio 等 OpenAI 兼容地址。
+- **白名单**：每个模型一条 `org_assignments`（`resource_type=model`），按部门、角色下发。现有的四个检查点（模型选择器、每回合模型检查、故障切换候选、斜杠命令）已经走 `GroupAccess`，换成新解析器即可。
+- **默认模型与兜底链**：企业设默认模型（可按部门覆盖），再设兜底链（主模型失败时按顺序换），复用现有故障切换。
+- **展示名**：管理员可以给模型起业务名，例如把 `deepseek-v4.1-flash` 显示成「快速」，把某个推理模型显示成「深度思考」，员工看到的是业务名和一句用途说明。
+- **成本保护**：模型上可设「仅限某些部门」「单次对话上限」；高价模型默认只给 `available`。
+- **约束**：灵策对 `X-Lynxce-App: octopbot` 的文本请求只路由到腾讯 TokenHub（`app-provider-scope.ts`）。企业可选的灵策模型只能在这个范围里，企业白名单是它的子集。
+- **个人 Key**（`own_keys.py`）：企业版里由策略决定是否允许，默认关闭，避免企业数据走到员工私人账号。
+
+### 7.2 专家与 Bot
+
+两种企业 Bot，用途不同，都要：
+
+| | 企业模板（托管 Bot） | 企业共享 Bot |
+|---|---|---|
+| 是什么 | 管理员定义的专家，每个员工各有一个实例 | 一个真实 Bot，全员（或部分人）共用 |
+| 记忆、工作区 | 每人独立 | 一份；每个人的对话互相私有 |
+| 适合 | 个人助理类：销售助理、写作助手、代码助手 | 服务台类：HR 问答、IT 服务台、制度查询 |
+| 现有基础 | `published_experts` + 从专家建 Agent | `agents.is_shared` + `RESOURCE_EXPERT` |
+| 缺口 | 受众控制、版本与升级、锁定字段 | 下发到侧边栏、管理员代管、按部门共享 |
+
+**企业专家库**：
+- 来源：Bot 市场 70 个模板（一键导入成企业专家，再改）、内置专家、管理员从自己的 Bot「发布到企业」、从灵策 AI 员工模板导入（E4）。
+- 专家的内容：人设与系统提示、形象、默认模型、技能包、知识库、连接器、例行任务（cron）、开场白和示例问题。
+- **版本**：每次发布生成一个版本号（`published_experts` 加 `version`、`changelog`；快照仍存 `control_files`）。托管 Bot 记住自己基于哪个版本。
+- **锁定字段**：管理员发布时勾选哪些字段锁定（默认锁人设、系统提示、技能、知识库，不锁头像昵称）。员工改不了锁定字段；未锁定字段员工改了以后，升级时保留员工的版本。
+- **升级**：新版本发布后，管理员选「立即推送」或「员工下次打开时提示」。推送只改托管 Bot 的锁定字段和新增资源，不动员工的记忆、对话和工作区文件。
+- **受众**：`published_experts` 的 `list_all()` 换成按 `org_assignments` 过滤（这也顺手修掉「已发布专家对所有登录用户可见」的现状）。
+
+**企业共享 Bot**：
+- 管理员（或有 `org.bots` 权限的人）创建，属主是「企业」而不是某个员工（离职不受影响）。实现：属主记在一个系统用户 `__org__` 名下，管理员都能代管。
+- 下发成 `default` 或 `required` 后自动出现在员工侧边栏。
+- 管理员能看它的配置和用量，**看不到员工和它的私聊内容**，除非开了审计留存策略（§7.8）并且员工被告知。
+
+**员工自建 Bot**：策略「允许自建 Bot」开时，员工照常建 Bot，模型、技能、知识库只能从企业下发给他的范围里选；Bot 数受 `max_agents` 限制。
+
+### 7.3 知识库
+
+现状：Octop 的知识库有属主、共享、分组过滤、默认打开，引擎是 pgvector；写权限只有属主和管理员。
+
+企业版补四件事：
+1. **三层归属**：个人知识库（员工自己的）、部门知识库、企业知识库。部门和企业知识库的属主是企业（同共享 Bot 的 `__org__`），管理员指定维护人。
+2. **授权表** `knowledge_base_acl(kb_id, subject_type, subject_id, permission)`，`permission` = `read`（能检索、能引用）/ `edit`（能上传、改目录）/ `manage`（能改授权）。`subject_type` 同 §6.2，部门含子部门。这和灵策 `KnowledgeBaseShare` 的模型一致，方便以后互通。
+3. **只能引用**：知识库上加 `member_file_access` = `download` / `cite_only`。`cite_only` 时员工和 Bot 只能拿到检索片段和出处，原文件不能下载、不能整篇读给员工（对应灵策同名字段）。
+4. **下发**：知识库可以作为 `default` / `required` 下发，含义是「员工的 Bot 默认打开它」。现在 `default_open` 只对属主生效，要扩展到被下发的人。
+
+其他：
+- 嵌入、OCR、重排序的设置已经是实例全局设置（`infra/knowledge/gate.py`），企业实例上就是企业设置，不用改。
+- 知识库更新通知：维护人更新文档后，可选「通知使用者」。
+- **灵策知识库互通**（E4，可选）：已经在灵策企业空间建了知识库的企业，可以把它挂成 Octop 的外部知识源（只读检索）。不做双向同步。
+
+### 7.4 技能、连接器、插件
+
+- **技能包**：企业技能库 = `skill_packages` 里属主为企业的包，按 `org_assignments` 下发。`required` 的技能（例如「合规检查」「公司文风」）注入员工所有 Bot，员工不能卸。
+- **连接器**：管理员用企业凭据建连接器实例（例如公司的飞书应用、企业邮箱、CRM、内部 API 的 MCP），下发给员工后员工的 Bot 可以调用，但**看不到凭据**；现有 `read_only`、`off_for_agents` 继续用。
+- **员工自己连的连接器**（个人 OAuth）：策略控制白名单（允许哪些连接器、是否允许自定义 MCP）。
+- **团队密钥**（E2）：企业级环境变量，只写不读，只注入技能脚本环境，不进模型上下文（对标 Grok Team Secrets；现有「secrets = 全局环境变量」需要加企业作用域和只写属性）。
+
+### 7.5 电脑与本机执行
+
+| 策略 | 取值 | 默认 |
+|---|---|---|
+| 本机执行上限 | 永不允许 / 每次询问 / 总是允许（员工只能更严） | 每次询问 |
+| 本机授权目录 | 允许员工授权的目录范围（例如只允许 `~/Documents/工作`） | 不限，员工自己授权 |
+| 本机应用控制 | 允许 / 禁止 Bot 操作本机应用 | 允许，每次询问 |
+| 云电脑 | 允许 / 禁止；规格上限；同时运行数；空闲自动暂停时间 | 允许标准规格，1 台 |
+| 云电脑网络 | 不限 / 黑名单 / 白名单 | 不限 |
+| 回收 | 管理员批量暂停、删除员工的云电脑 | — |
+
+云电脑费用按分钟记到企业钱包，计入成员额度（灵策已把 Octop 云电脑预扣计入成员额度，`member-quota.ts`）。
+
+### 7.6 策略引擎
+
+把散落的开关收成一个可继承的策略集：
+
+- 新表 `org_policies(scope_type, scope_id, key, value_json, locked)`，`scope_type` = `org` / `department` / `group` / `role` / `user`。
+- **解析**：从全企业往下覆盖（部门 → 分组 → 角色 → 个人）。对「上限」类策略（本机执行、额度、模型范围）只能往**更严**覆盖；`locked=true` 的值下级不能覆盖。
+- 现有 `user_policies`（Token 配额、Bot 上限、后端类型）作为 `scope_type=user` 的一部分迁进来，旧接口保留。
+
+第一批策略键：
+
+| 类别 | 键 |
+|---|---|
+| 账号 | `auth.methods`（允许的登录方式）、`auth.require_sso`、`auth.mfa_required`、`session.max_days` |
+| 个人空间 | `personal.bots_allowed`、`personal.own_keys_allowed`、`personal.local_bots_allowed`（桌面 🔒 Bot）、`personal.kb_allowed` |
+| Bot | `bots.self_create`、`bots.max`、`bots.share_scope`（不允许 / 本部门 / 全企业） |
+| 模型 | `models.default`、`models.fallback`、`models.max_tokens_per_turn` |
+| 连接器 | `connectors.allowlist`、`connectors.custom_mcp`、`connectors.personal_oauth` |
+| 执行 | `exec.local_ceiling`、`exec.local_dirs`、`exec.local_apps`、`computer.*` |
+| 数据 | `data.export_allowed`、`data.thread_share_external`（对外分享链接）、`data.retention.*`、`data.watermark` |
+| 额度 | `quota.monthly_credits`（写回灵策 `periodQuotaUnits`）、`quota.alert_at` |
+
+### 7.7 用量、额度和计费
+
+- **计费口径以灵策 `UsageLedger` 为准**。Octop 的 `usage_log` 做明细（哪个 Bot、哪个会话、哪个模型），给员工和管理员看分析；对账时按 `metadata.botId` 和 `userId` 关联（见 `lynxce-admin-usage-by-product` 的对账方法）。
+- **成员额度**：后台「额度」页直接读写灵策成员额度（`PATCH enterprise/members/:userId/quota`），可以按部门批量设。员工客户端显示「本月企业额度：已用 / 总额」，即灵策的 `effectiveCreditsRemaining`。超额时灵策返回 402，Octop 显示「本月企业额度已用完，请联系管理员」，而不是「去充值」。
+- **企业版的客户端里不出现充值、会员、加油包**；企业所有者和有 `billing.manage` 的人看到「企业账户」入口，跳到灵策企业空间的余额、席位、发票页面。
+- **企业自带 Key 的模型**：灵策不计费，Octop 的 `usage_log` 照常记 Token，后台按模型显示「估算成本」（管理员填单价，可选）。
+- **个人云账号冲突**（§2.3 第 7 条）：员工加入企业后，他在 bot.lynxce.cn 个人云上用灵策模型也会扣企业钱包。处理：灵策侧加「按产品范围改记」：`moveUserToOrganization` 只改 Octop 企业实例签发的 Key（`ApiKey.metadata.octopInstance`）和灵策本身的 Key，个人云的 Octop Key 停用，个人云提示「你已加入企业，请在企业空间使用」。这需要灵策改动（§11 L3）。
+
+### 7.8 审计与数据
+
+- **审计**：`audit_log` 加 `category`（`auth`、`admin`、`resource`、`bot_action`）和 `department_id`。后台审计页按人、部门、类别、时间筛选，可导出 CSV；E4 加 SIEM 推送（syslog / webhook）。
+- **动作记录**（E2，默认关）：Bot 的工具调用元数据（工具名、目标、结果状态，不含参数原文和输出原文；命令中的密钥脱敏），保留 90 天。对标 Grok Action Recording。
+- **对话内容**：默认管理员**看不到**员工对话。企业可开启「对话留存与审查」（合规场景），开启时员工客户端顶部常驻提示，这一项写入审计。
+- **数据保留**：空闲 Bot、空闲云电脑、旧消息的自动清理（30–365 天，默认关），不可恢复，开启要二次确认。
+- **水印**（E2）：网页和桌面的对话区加员工姓名水印（灵策已有 `watermarkEnabled` 开关但服务端未实现，两边一起做）。
+- **数据归属**：企业空间里产生的一切归企业；员工离职按 §5.4 交接。
+
+## 8. 员工客户端体验
+
+### 8.1 首次登录（灵策云专属实例）
+
+1. 员工收到邀请短信或管理员发的链接（`https://<企业>.ent.lynxce.cn/join?code=…`，E2）。
+2. 打开 Octop Bot 桌面或手机 App → 「登录」→ 灵策手机号验证码（现有流程）。
+3. 登录成功后客户端调 `GET /api/octop-bot/enterprise/discover`（bot.lynxce.cn 提供，读灵策 `my-enterprise` 和实例注册表），发现他属于企业 A，实例地址是 `a.ent.lynxce.cn`。
+4. 客户端显示「你已加入 A 公司，切换到企业空间」，一键切换（桌面复用「切换服务器」，手机复用自建服务器入口）。企业实例用 OIDC 静默登录（灵策会话已在），不用再输验证码。
+5. 进来就是企业配好的样子：侧边栏有「IT 服务台」「行政助手」「销售助理（我的）」，模型选择器只有企业允许的几个，默认选好。
+6. 首次引导换成企业版本：介绍企业下发的 Bot，告诉员工额度和隐私规则（管理员看得到什么、看不到什么）。
+
+### 8.2 私有化
+
+- 桌面安装包支持**预配置文件** `octop-enterprise.json`（IT 用 MDM 或安装参数下发）：实例地址、登录方式、是否锁定只能连这个实例、是否禁用个人模式。员工安装后打开就是企业登录页。
+- 也可以手动输入企业地址或**企业码**（短码换地址，E3）。
+- 登录走企业微信扫码、飞书、钉钉、LDAP 账号密码或 OIDC（现有）。
+
+### 8.3 企业标识和边界
+
+- 头像旁边、Bot 卡片上显示「企业」标；托管 Bot 的锁定字段旁显示「由管理员管理」。
+- 账户菜单显示「A 公司 · 企业空间」，以及「本月额度 3,200 / 10,000」。
+- 策略不允许的东西**不显示**，而不是显示了再报错；如果员工从别处触发（例如斜杠命令），提示「A 公司的管理员关闭了这个功能」。
+
+### 8.4 遵守「Octop 模式和 Bot 模式分开」
+
+- Bot 模式（Bot 桌面、Bot 网页、手机）：企业管理放在设置中心新分区「企业管理」，只对管理员和分管管理员显示。
+- Octop 模式（经典 Agent 模式和原版控制台）：企业相关页面放在原有 `/admin/*` 下，不出现任何 Bot 入口。
+- 两边调同一套 `/api/enterprise/*`。
+
+## 9. 管理后台信息架构
+
+设置中心 → **企业管理**（Bot 模式）：
+
+| 页面 | 内容 | 来源 |
+|---|---|---|
+| 概览 | 席位已用、本月消耗、活跃成员、Top Bot、待处理事项（待交接、待审批加入、额度告警） | Octop + 灵策 |
+| 成员与部门 | 部门树、成员列表、角色、分管管理员；灵策云上「邀请、移除、改部门」跳转到灵策企业空间（E1），E2 内嵌 | 灵策为主 |
+| 模型 | 企业模型目录、展示名、白名单（按部门/角色）、默认模型和兜底链、企业自带 Key | Octop |
+| 专家与 Bot | 企业专家库（从市场导入、发布、版本、锁定字段）、企业共享 Bot、下发规则 | Octop |
+| 知识库 | 企业 / 部门知识库、维护人、授权、只能引用、下发 | Octop |
+| 技能与连接器 | 企业技能、企业连接器（企业凭据）、员工连接器白名单、团队密钥 | Octop |
+| 电脑与执行 | 本机执行上限、授权目录、云电脑规格和数量、网络策略、批量回收 | Octop |
+| 策略 | 账号、个人空间、数据、保留期、水印；按部门覆盖 | Octop |
+| 用量与额度 | 按成员 / 部门 / Bot / 模型的用量；成员额度批量设置；预算告警 | 灵策计费 + Octop 明细 |
+| 审计 | 管理操作、登录、资源变更、Bot 动作记录；导出 | Octop |
+| 企业账户 | 余额、席位、发票、套餐 → 跳转灵策企业空间 | 灵策 |
+
+**下发规则**是每类资源详情页里的同一个组件：「谁能用」——选全企业 / 部门 / 分组 / 角色 / 个人，再选可用 / 默认 / 必选 / 禁用，底下实时显示「将影响 132 人」。复用并扩展现有 `dashboard/src/components/ResourceVisibilityFields/`。
+
+还要一个**「以员工身份预览」**：管理员选一个员工，看他的客户端会是什么样（哪些 Bot、哪些模型、哪些策略），解释每一项来自哪条规则。下发规则一多，没有这个功能管理员会很难排查。
+
+## 10. 数据模型与接口
+
+### 10.1 迁移 036（SQLite + PG 各一份）
+
+| 表 | 说明 |
+|---|---|
+| `org_settings` | 单行：企业名、灵策 `organization_id`、目录提供方、版本信息、许可证（私有化） |
+| `org_departments` | `department_id`（公开 id）、`parent_id`、`name`、`external_id`（灵策/企微/飞书 id）、`order`、`manager_user_id` |
+| `org_department_members` | 兼职部门 |
+| `users` 加列 | `department_id`、`employment_status`（active/suspended/left）、`external_id` |
+| `org_assignments` | §6.2 |
+| `org_assignment_applied` | `(assignment_id, user_id, applied_at, removed_by_user)`，保证幂等、不重复装回 |
+| `org_policies` | §7.6 |
+| `knowledge_base_acl` | §7.3 |
+| `knowledge_bases` 加列 | `scope`（personal/department/org）、`member_file_access` |
+| `published_experts` 加列 | `version`、`changelog`、`locked_fields`、`scope` |
+| `agents` 加列 | `managed_expert_id`、`managed_version`（托管 Bot） |
+| `org_handovers` | 离职交接记录 |
+| `audit_log` 加列 | `category`、`department_id` |
+| `usage_log` 加列 | `department_id`（写入时快照，换部门后历史不变） |
+
+按 AGENTS.md 规则：`org_departments` 是资源表，用整数 `id` + 字符串 `department_id`；`org_policies`、`org_assignments` 是配置表，不强求。`resource_group_grant` 迁移成 `org_assignments` 时保留原表一个版本，读新表，下个版本再删。
+
+### 10.2 代码位置
+
+| 路径 | 内容 |
+|---|---|
+| `infra/enterprise/`（新） | `directory/`（目录提供方）、`assignments.py`（下发解析与执行）、`policies.py`（策略解析）、`handover.py`、`managed_bots.py`（托管 Bot 版本升级）、`edition.py`（`is_enterprise()`，收拢 `is_cloud_tenant` 三处副本） |
+| `infra/db/repos/` | `org_departments.py`、`org_assignments.py`、`org_policies.py`、`knowledge_acl.py` |
+| `api/routers/enterprise/`（新） | `departments`、`assignments`、`policies`、`usage`、`audit`、`handover`、`preview`、`discover`（只在 bot.lynxce.cn 上开） |
+| `dashboard/src/pages/OctopBot/settings/enterprise/`（新） | §9 各页面 |
+| `octop-bot-production`（私有仓库） | 企业实例编排：开通、升级、缩容、删除 |
+
+不改 octop-harness 等四个运行时库。托管 Bot 的锁定字段、知识库 ACL、策略检查都在 Octop 这一层，harness 只拿到最终配置。唯一可能要上游配合的是「团队密钥只注入脚本环境」，如果 harness 现有的环境变量注入不够用，再单独提。
+
+### 10.3 新权限键
+
+`org.overview`、`org.members`、`org.models`、`org.bots`、`org.knowledge`、`org.skills`、`org.connectors`、`org.computers`、`org.policies`、`org.usage`、`org.quota`、`org.audit`、`org.handover`。加进 `infra/users/permissions.py` 的 admin 类，中英文文案进 i18n。
+
+### 10.4 主要接口
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/enterprise/me` | 员工视角：所在企业、部门、角色、额度、生效策略（客户端据此隐藏功能） |
+| `GET/PUT /api/enterprise/assignments?resource_type=&resource_key=` | 读写某资源的下发规则 |
+| `POST /api/enterprise/assignments/preview` | 规则会影响谁 |
+| `GET /api/enterprise/preview/{user_id}` | 以员工身份预览，带每项的来源规则 |
+| `GET/PUT /api/enterprise/policies?scope_type=&scope_id=` | 策略 |
+| `GET /api/enterprise/departments` | 部门树（灵策云只读） |
+| `POST /api/enterprise/directory/sync` | 手动触发同步；灵策 webhook 打 `POST /api/enterprise/directory/webhook` |
+| `GET /api/enterprise/usage?group_by=member|department|bot|model` | 用量 |
+| `PUT /api/enterprise/quota` | 批量设成员额度（转发灵策） |
+| `POST /api/enterprise/handovers` | 离职交接 |
+| `POST /api/enterprise/experts/{id}/publish` | 发布新版本，选择推送方式 |
+| `GET /api/octop-bot/enterprise/discover` | 仅 bot.lynxce.cn：根据灵策会话返回所属企业实例地址 |
+
+所有路由带 `summary`、Pydantic 模型、`enterprise` 标签，按 AGENTS.md 检查 `/api/docs`。
+
+## 11. 灵策侧改动
+
+灵策是另一个团队的仓库，改动要走 Codex 评审和发版列车（`lynxce-release-rules`）。按优先级：
+
+| 编号 | 改动 | 期 | 说明 |
+|---|---|---|---|
+| L1 | 企业实例注册为 `CenterApp` | E1 | 每个实例一个 OIDC 客户端，`billingOrganizationId` = 企业，`accessPolicy=allowlist` 只放企业成员。可能只需要后台操作和一个开通接口 |
+| L2 | 成员变更 webhook | E1 | 成员加入、移除、改角色、改部门时推给实例（签名 + 重试）。没有它就只能登录时刷新加定时轮询 |
+| L3 | Key 计费归属按产品范围 | E1 | §7.7：加入企业时不把个人云的 Octop Key 改记到企业 |
+| L4 | Octop 企业套餐 | E1 | 二选一（§15 Q2）：灵策企业订阅直接包含 Octop Bot；或者 `ProductSubscription` 加 `audience`、`seats`。价格老板定 |
+| L5 | 服务端实现 `member.approve`、`openInvite`、邀请链接 | E2 | 权限键已有，服务端未实现 |
+| L6 | 企业预算可选「到额拦截」 | E2 | 现在只告警 |
+| L7 | 水印、审计开关的服务端实现 | E2 | 字段已有 |
+| L8 | 企微 / 飞书 / 钉钉通讯录同步 | E3 | 灵策和 Octop 私有化都要，可以共用一套实现思路，但代码各写各的 |
+
+## 12. 安全
+
+- **实例隔离**：独立数据库（或独立 PG 库 + 独立角色）、独立 OSS 前缀、独立 AGS/CVM 标签、独立 JWT 密钥。编排脚本要有「实例间零共享」检查。
+- **凭据不下发**：企业 Key、连接器凭据、团队密钥只在实例上；员工桌面只拿会话。
+- **最小权限**：分管管理员只看自己那类资源；部门负责人只看本部门用量。管理员看不到员工对话（除非开启留存并公示）。
+- **策略在服务端生效**：客户端隐藏只是体验，所有策略在 API 和每回合检查（参考现在模型白名单的四个检查点）。
+- **下发执行的边界**：后台任务批量给员工装资源时，以「企业」身份写入、以员工为属主，写审计；不能借此把一个员工的私人资源推给别人（下发对象只能是属主为企业的资源）。
+- **离职**：吊销会话、API Token、本机执行节点；云电脑暂停；连接器的个人 OAuth 令牌删除。
+- **安全评审**：E1 合并前做一次自审（参照 #207 的做法），重点是下发解析、知识库 ACL、`cite_only`、托管 Bot 锁定字段。
+
+## 13. 分期
+
+| 期 | 内容 | 验收 |
+|---|---|---|
+| **E0 地基**（约 1 周） | `edition=enterprise`（`server-info` 只加 `enterprise` 字段，`edition` 仍是 `cloud`，避免前端几十处 `edition === "cloud"` 判断失效）；`is_cloud_tenant` 三处收拢；迁移 036 只建 E0 用得上的 `org_assignments`（其余表随各自功能进后续迁移）；`org_assignments` 解析器替换 `GroupAccess`（行为不变）；角色模板改为引用；内置「企业所有者」「企业管理员」角色模板和 `org.*` 权限键；企业管理分区空壳 | 现有测试全绿；非企业实例行为不变（加回归测试） |
+| **E1 最小可用：集中配置，员工直接用**（约 3–4 周） | 灵策目录提供方（登录刷新 + webhook）；部门；模型目录 + 白名单 + 默认模型；企业专家库（市场导入、发布、版本、锁定、托管 Bot、推送）；企业共享 Bot 下发到侧边栏；知识库 ACL + 下发 + 只能引用；用量按成员/部门/Bot；成员额度设置与显示；客户端企业发现与切换；以员工身份预览；一个企业实例的手工开通脚本 | 用一个测试企业（3 个部门、10 个成员）走完：管理员配置 → 员工手机和桌面登录即用 → 额度用完提示 → 换部门资源变化 → 离职交接 |
+| **E2 策略与安全**（约 3 周） | 策略引擎全量；本机执行上限；云电脑策略；连接器白名单、企业连接器、团队密钥；审计分类与导出；动作记录；邀请链接与审批加入；水印；企业实例自动开通、升级、缩容 | 每条策略有服务端测试；安全自审通过 |
+| **E3 私有化与目录同步**（约 3–4 周） | 私有化安装包和 Docker 版的企业模式；许可证（按席位）；企微 / 飞书 / 钉钉通讯录同步；LDAP 组映射到部门；企业码；桌面预配置文件与静默安装 | 在一台内网机器上无外网完成部署和使用（内网模型） |
+| **E4 合规增强** | SAML、SCIM、SIEM 推送、数据保留自动清理、对话留存与审查、灵策知识库互通、数据驻留说明 | 按客户需求排 |
+
+E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、发布专家、知识库、角色、分组都在），主要新增是下发引擎、托管 Bot 版本和客户端发现。
+
+## 14. 风险
+
+1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。
+2. **和上游同步冲突**：`users`、`published_experts`、`knowledge_bases` 都是上游表，加列容易和上游迁移撞号。缓解：企业新表尽量独立；加列集中在一个迁移里；同步上游时按 `octop-bot-upstream-sync` 的规则处理编号。
+3. **灵策单企业限制**：一个人只能在一家企业，顾问、外包、集团多子公司会碰到。E1 接受这个限制，在 §15 记录。
+4. **下发规则太复杂**：五种对象 × 四种档位，管理员会搞不清。缓解：后台默认只露「全企业 / 部门」两种对象，分组、角色、个人放在「高级」；每条规则显示影响人数；有「以员工身份预览」。
+5. **托管 Bot 升级伤到员工的改动**：锁定字段之外的员工改动要保留，升级要有预览和回滚（保留上一个版本快照）。
+6. **计费错位**：员工加入企业后个人云的费用改记企业（L3 没上线前），会引起投诉。L3 没上线时，E1 的客户端在员工加入企业后提示并停用个人云上的灵策模型。
+7. **企业版和个人会员的关系**：企业成员的个人会员（`ProductSubscription` 在个人组织上）在加入企业后组织切换，会员权益怎么算，需要灵策确认（§15 Q2 一起定）。
+
+## 15. 已定（2026-12-08 用户：全按建议定）
+
+下面每题的「建议」即为决定。
+
+**Q1 企业的组织和计费用灵策的，还是 Octop 自建？**
+已定：**用灵策的**。成员、部门、席位、钱包、成员额度、发票、OIDC 灵策都有，自建要重复几个月的工作，还会和灵策企业空间两套数据。私有化不连灵策时用 Octop 自带的手工目录或企业目录。
+
+**Q2 Octop 企业版怎么卖？**
+A. 灵策企业订阅直接包含 Octop Bot（一个席位两个产品都能用）；B. 单独的 Octop Bot 企业套餐（`ProductSubscription` 加席位）。
+已定：**A**，灵策企业版现在就按席位卖，加一项权益改动最小，也能拿灵策现有企业客户做第一批用户。价格你定。
+
+**Q3 企业版是每家企业一个专属实例，还是放进 bot.lynxce.cn 多租户？**
+已定：**专属实例**（§4.2），和私有化同一套代码，隔离最好。代价是运维，用自动化和缩容到零解决。
+
+**Q4 企业成员还能有「个人空间」吗？**
+A. 不能，登录企业后只有企业空间；B. 能，但只能用自己的 Key 或本地模型，不能用企业额度；C. 能，也用企业额度。
+已定：**默认 A，管理员可以打开 B**。C 会让企业为员工私事付费，而且企业看不到个人空间的内容，审计上说不清。
+
+**Q5 E1 先做灵策云专属实例，还是先做私有化？**
+已定：**先做灵策云专属实例**。灵策的组织和计费能直接用，开通快，能尽早拿到真实企业反馈；私有化放 E3，私有化要的目录同步、许可证、离线安装都比较重。
+
+**Q6 员工离职后，他在企业空间建的 Bot 和对话归谁？**
+已定：**归企业**，进入待交接，管理员指定接收人或归档，归档保留 90 天后删除。员工个人空间（如果 Q4 打开）的数据跟员工走。
+
+**Q7 管理员能不能看员工的对话？**
+已定：**默认不能**。企业可以开「对话留存与审查」，开了以后员工客户端常驻提示，开关本身写审计。这和 Grok Bot、灵策的做法一致，也是员工愿意用的前提。

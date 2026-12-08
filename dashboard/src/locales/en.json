@@ -10408,6 +10408,7 @@
       "tools": "Tools",
       "knowledge": "Knowledge",
       "usage": "Usage",
+      "enterprise": "Enterprise",
       "about": "About Octop Bot",
       "voice": "Voice calls"
     },
@@ -10681,6 +10682,37 @@
       "createdTitle": "Token created",
       "copyNow": "Copy it now. It won't be shown again; if you lose it, revoke it and create a new one.",
       "done": "I've saved it"
+    },
+    "enterprise": {
+      "manageTitle": "Organization",
+      "manageDescription": "Set up members, models, Bots, knowledge and policies for the whole company here, so employees can start right away in the client. These tools are on their way.",
+      "menu": "Get Enterprise",
+      "description": "Your company sets up models, expert Bots and knowledge bases once; everyone opens Octop Bot and starts working.",
+      "inactive": "{{organization}}'s enterprise plan is not active",
+      "inactiveManager": "Renew or reactivate the plan to give members their enterprise space.",
+      "inactiveMember": "Ask your company admin to renew or activate the enterprise plan.",
+      "active": "Enterprise plan active: {{organization}} · {{plan}}",
+      "activeHint": "The enterprise space is being prepared; you'll enter it from here.",
+      "benefits": {
+        "configure": {
+          "title": "Central setup",
+          "text": "Admins set up models, expert Bots and knowledge bases once, for everyone."
+        },
+        "permissions": {
+          "title": "Access by person",
+          "text": "Give Bots and knowledge bases to departments and roles; files reach only the right people."
+        },
+        "billing": {
+          "title": "One bill",
+          "text": "The company wallet pays for everyone, plus 3,000 Octop credits per seat each month."
+        },
+        "handover": {
+          "title": "Handover",
+          "text": "Bots and files in the enterprise space belong to the company and hand over when someone leaves."
+        }
+      },
+      "viewPlans": "See enterprise plans",
+      "footnote": "Pick a plan and book activation on the Octop Bot website."
     }
   },
   "botFriends": {
