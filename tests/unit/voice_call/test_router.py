@@ -197,3 +197,36 @@ def test_cloud_refuses_own_keys(client: TestClient, monkeypatch: pytest.MonkeyPa
     assert client.get("/api/voice-call/preferences").json()["own_key"]["allowed"] is False
     with pytest.raises(OctopError):
         client.put("/api/voice-call/own-key", json={"api_key": "sk-good"})
+
+
+class FakeCall:
+    def __init__(self) -> None:
+        self.events: list[str] = []
+
+    async def attach(self, client: Any, *, resumed: bool) -> None:
+        self.events.append("attach")
+
+    def detach(self, client: Any) -> None:
+        self.events.append("detach")
+
+    async def end(self, reason: str) -> None:
+        self.events.append(f"end:{reason}")
+
+
+@pytest.mark.parametrize(("code", "events"), [(1000, ["end:hangup"]), (1006, ["detach"])])
+def test_only_a_dropped_socket_keeps_the_call(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, code: int, events: list[str]
+) -> None:
+    # An App that leaves on purpose (an error on the phone, say) ends the call at once instead of
+    # leaving it open, and billed, through the resume window.
+    call = FakeCall()
+
+    async def start(**_: Any) -> FakeCall:
+        return call
+
+    monkeypatch.setattr(route, "stream_user", lambda *_, **__: SimpleNamespace(id=7))
+    monkeypatch.setattr(route, "require_own_bot", lambda *_: None)
+    monkeypatch.setattr(route, "start_call", start)
+    with client.websocket_connect("/api/agents/mine/voice-call/ws") as ws:
+        ws.close(code)
+    assert call.events == ["attach", *events]
