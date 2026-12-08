@@ -530,7 +530,7 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 
 ### 13.3 E1c 企业 Bot 库与托管 Bot（实现说明）
 
-- 迁移 039：`published_experts` 加 `version`（每次重新发布加一）和 `locked_fields`；新表 `org_installs` 记录「哪位成员的哪个 Bot 是从哪个模板、哪个版本装的」，成员删掉后保留一行（`removed`），用来区分「默认」和「必选」。
+- 迁移 040：`published_experts` 加 `version`（每次重新发布加一）和 `locked_fields`；新表 `org_installs` 记录「哪位成员的哪个 Bot 是从哪个模板、哪个版本装的」，成员删掉后保留一行（`removed`），用来区分「默认」和「必选」。
 - 企业实例上已发布的 Bot 就是企业模板，资源类型 `expert_template`，按 `published_expert_id` 写规则，归 `org.bots` 管。规则决定谁在 Bot 库里看得到（列表、详情、安装都按规则过滤，看不到的返回 404）；有 `org.bots` 的人看得到全部。
 - 「默认」和「必选」：成员登录后在后台自动装好；管理员点「立即推送」也会给缺的成员装。成员删掉「默认」Bot 后不再补发；「必选」会补回来，成员删除时返回 `ENTERPRISE_MANAGED_LOCKED`。
 - 锁定内容 E1c 只有两项：人设（`SOUL.md`、`IDENTITY.md`、`AGENTS.md`、`TOOLS.md`、`HEARTBEAT.md`、`PROACTIVE.md` 和 `agents/*.md`，以及系统提示词和 MBTI）、技能（`skills/`、`.octop/skills/`、技能包选择和技能接口）。锁住的部分成员改不了，工作区写入、改名、删除、上传都会被拒；`USER.md`、成员自己的文件和名字等仍可改。模型走 E1b 的模型规则，知识库放 E1d。
@@ -539,6 +539,18 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - `/api/agents` 每行多出 `managed_by`（`enterprise` 或 `null`）、`managed_template_id`、`locked_fields`、`enterprise_mode`。
 - 发布、重新发布、下架模板：运营者 admin 之外，企业实例上有 `org.bots` 的人也可以。下架后已装的 Bot 留给成员，变成普通 Bot，规则和安装记录一起清掉。
 - 设置 → 企业多一个「Bot」标签：每个模板一行，显示版本、规则摘要、多少成员已是最新版，可以改「分发给谁」、勾选锁定内容、立即推送。
+
+### 13.5 E2e 审计分类与导出（实现说明）
+
+- 不新建表。迁移给 `audit_log` 加两列：`category`、`department_id`。旧记录按动作名回填类别，并按操作者回填当时的部门。记录版本已越过这次迁移的数据库，启动时也会补上这两列。
+- 写入时，类别由 `infra/utils/audit_categories.py` 的 `category_for` 按动作名前缀推导，所以现有写入点都不用改。新动作取名时沿用「领域.动作」的写法即可，比如 `knowledge.upload`，会自动落进对应类别。迁移里的回填规则和 `category_for` 由测试保证一致。
+- 类别共 12 个：登录 `auth`、成员 `members`、权限 `permissions`、资源下发 `resource`、模型 `models`、Bot `bots`、知识库 `knowledge`、连接器 `connectors`、安全 `security`、Bot 动作 `bot_action`、系统 `system`、其他 `other`。
+- `department_id` 记录写入那一刻操作者的主部门。员工换部门后，历史记录仍留在原部门下。操作者可以是用户名，也可以是 API 令牌事件写的 `user:<id>`，两种都对应到同一个成员，按成员筛选时也一并列出。按部门筛选时包含其下所有子部门，判断方式是比对 `org_departments.path` 的前缀，LIKE 已转义。
+- 接口（都需要 `org.audit` 权限，只在企业实例上开放）：
+  - `GET /api/enterprise/audit`：可按类别（可多选）、成员、部门、时间筛选，按写入顺序（id）从新到旧排列，用 `before_id` 翻页，服务器时钟回拨也不会漏行。
+  - `GET /api/enterprise/audit/export?format=csv|json`：筛选条件与上一个接口相同，单次最多导出 50,000 行。CSV 带 BOM；以 `= + - @` 开头的单元格会加单引号，防止表格软件把内容当公式执行。
+  - 导出操作本身记一条 `audit.export`，类别为 `security`。
+- 设置 → 企业里新增「审计」标签。
 
 ## 14. 风险
 

@@ -10989,6 +10989,7 @@
         "members": "Members",
         "models": "Models",
         "bots": "Bots",
+        "audit": "Audit",
         "license": "License"
       },
       "models": {
@@ -11066,6 +11067,43 @@
         "cancel": "Cancel",
         "saved": "Saved",
         "saveFailed": "Could not save"
+      },
+      "audit": {
+        "title": "Audit",
+        "description": "Who did what, and when: sign-ins, member and permission changes, distribution, model and Bot settings, and, with action recording on, the tools Bots used. Conversations are not included. Filter by category, member, department and time, and export as CSV or JSON; exports are audited too.",
+        "category": "Category",
+        "allCategories": "All categories",
+        "member": "Member",
+        "allMembers": "All members",
+        "department": "Department",
+        "allDepartments": "All departments",
+        "range": "Time",
+        "ranges": {
+          "7": "Last 7 days",
+          "30": "Last 30 days",
+          "90": "Last 90 days",
+          "all": "All time"
+        },
+        "exportCsv": "Export CSV",
+        "exportJson": "Export JSON",
+        "exportFailed": "Export failed",
+        "loadFailed": "Could not load the audit log",
+        "empty": "No matching records",
+        "more": "Load more",
+        "categories": {
+          "auth": "Sign-in",
+          "members": "Members",
+          "permissions": "Permissions",
+          "resource": "Distribution",
+          "models": "Models",
+          "bots": "Bots",
+          "knowledge": "Knowledge",
+          "connectors": "Connectors",
+          "security": "Security",
+          "bot_action": "Bot actions",
+          "system": "System",
+          "other": "Other"
+        }
       }
     }
   },

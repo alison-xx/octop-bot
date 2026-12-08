@@ -3,12 +3,13 @@ import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCan } from "../../../utils/permissions";
 import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
+import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
 
-type Tab = "members" | "models" | "bots" | "license";
+type Tab = "members" | "models" | "bots" | "audit" | "license";
 
 const TABS = [
   {
@@ -25,6 +26,11 @@ const TABS = [
     key: "bots",
     labelKey: "botSettings.enterprise.tabs.bots",
     permission: "org.bots",
+  },
+  {
+    key: "audit",
+    labelKey: "botSettings.enterprise.tabs.audit",
+    permission: "org.audit",
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -62,7 +68,9 @@ export default function SettingsEnterprise({
       {tabs.length > 1 && (
         <TabBar tabs={tabs} activeKey={active} onChange={setPicked} plain />
       )}
-      {active === "models" ? (
+      {active === "audit" ? (
+        <SettingsEnterpriseAudit />
+      ) : active === "models" ? (
         <SettingsEnterpriseModels />
       ) : active === "bots" ? (
         <SettingsEnterpriseBots />

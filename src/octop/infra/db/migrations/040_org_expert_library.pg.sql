@@ -1,4 +1,4 @@
--- Schema v39: the enterprise expert library (docs/octop-bot-enterprise.md §7.2).
+-- Schema v40: the enterprise expert library (docs/octop-bot-enterprise.md §7.2).
 -- ``published_experts.version`` counts republishes; ``locked_fields`` (JSON list of persona,
 -- skills) are the parts a member cannot change on a Bot installed from it.
 -- ``org_installs`` records which member got which distributed resource, and the Bot it became,
@@ -21,4 +21,4 @@ CREATE INDEX IF NOT EXISTS idx_org_installs_agent ON org_installs(agent_id);
 ALTER TABLE published_experts ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE published_experts ADD COLUMN IF NOT EXISTS locked_fields TEXT NOT NULL DEFAULT '[]';
 
-UPDATE _schema_version SET version = 39;
+UPDATE _schema_version SET version = 40;

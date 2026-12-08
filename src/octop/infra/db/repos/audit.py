@@ -6,9 +6,16 @@ from dataclasses import dataclass
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
+from octop.infra.utils.audit_categories import category_for
 
 ACTOR_SYSTEM = "_system"
 ACTOR_ADMIN = "_admin"
+
+# The users row an actor names: its username, or ``user:<id>`` as API-token events write it.
+_ACTOR_USER = (
+    "SELECT u.department_id FROM users u "
+    "WHERE u.username = ? OR 'user:' || CAST(u.id AS TEXT) = ? LIMIT 1"
+)
 
 
 @dataclass(frozen=True)
@@ -19,6 +26,8 @@ class AuditRow:
     action: str
     target: str | None
     payload: str | None
+    category: str | None = None
+    department_id: str | None = None
 
     @classmethod
     def from_row(cls, r: DbRow) -> AuditRow:
@@ -29,6 +38,8 @@ class AuditRow:
             action=r["action"],
             target=r["target"],
             payload=r["payload"],
+            category=r["category"],
+            department_id=r["department_id"],
         )
 
 
@@ -43,11 +54,24 @@ class AuditRepo:
         action: str,
         target: str | None = None,
         payload: str | None = None,
+        category: str | None = None,
     ) -> None:
+        """Append a row. ``category`` defaults to :func:`category_for` of ``action``; the
+        actor's main department is recorded as it is now."""
         with self._db.transaction() as conn:
             conn.execute(
-                "INSERT INTO audit_log(ts, actor, action, target, payload) VALUES (?, ?, ?, ?, ?)",
-                (now_ts(), actor, action, target, payload or None),
+                "INSERT INTO audit_log(ts, actor, action, target, payload, category, department_id) "
+                f"VALUES (?, ?, ?, ?, ?, ?, ({_ACTOR_USER}))",
+                (
+                    now_ts(),
+                    actor,
+                    action,
+                    target,
+                    payload or None,
+                    category or category_for(action),
+                    actor,
+                    actor,
+                ),
             )
 
     def system_event(
@@ -82,25 +106,51 @@ class AuditRepo:
         self,
         *,
         since: int | None = None,
+        until: int | None = None,
         actor: str | None = None,
         action: str | None = None,
+        categories: list[str] | None = None,
+        department_path: str | None = None,
+        before_id: int | None = None,
         limit: int = 100,
     ) -> list[AuditRow]:
+        """Newest first, in write order (``id``), so ``before_id`` pages without gaps even when
+        clocks disagree. ``department_path`` is an ``org_departments.path`` ("/a/b/"): rows of
+        that department and every department under it."""
         conditions: list[str] = []
         params: list[object] = []
         if since is not None:
-            conditions.append("ts >= ?")
+            conditions.append("a.ts >= ?")
             params.append(since)
+        if until is not None:
+            conditions.append("a.ts < ?")
+            params.append(until)
         if actor is not None:
-            conditions.append("actor = ?")
-            params.append(actor)
+            # A member's rows: by username, and the ``user:<id>`` API-token events write.
+            conditions.append(
+                "(a.actor = ? OR a.actor IN (SELECT 'user:' || CAST(u.id AS TEXT) "
+                "FROM users u WHERE u.username = ?))"
+            )
+            params.extend([actor, actor])
         if action is not None:
-            conditions.append("action = ?")
+            conditions.append("a.action = ?")
             params.append(action)
-        sql = "SELECT * FROM audit_log"
+        if categories:
+            conditions.append(f"a.category IN ({', '.join('?' for _ in categories)})")
+            params.extend(categories)
+        if department_path is not None:
+            conditions.append(
+                "a.department_id IN (SELECT d.department_id FROM org_departments d "
+                "WHERE d.path LIKE ? ESCAPE '!')"
+            )
+            params.append(_like_prefix(department_path))
+        if before_id is not None:
+            conditions.append("a.id < ?")
+            params.append(before_id)
+        sql = "SELECT a.* FROM audit_log a"
         if conditions:
             sql += " WHERE " + " AND ".join(conditions)
-        sql += " ORDER BY ts DESC LIMIT ?"
+        sql += " ORDER BY a.id DESC LIMIT ?"
         params.append(limit)
         with self._db.connect() as conn:
             rows = conn.execute(sql, params).fetchall()
@@ -117,8 +167,21 @@ class AuditRepo:
             ).rowcount
         return int(changed or 0)
 
+    def delete_category_before(self, category: str, cutoff_ts: int) -> int:
+        """Delete rows of one category older than ``cutoff_ts``. Returns deleted count."""
+        with self._db.transaction() as conn:
+            cursor = conn.execute(
+                "DELETE FROM audit_log WHERE category = ? AND ts < ?", (category, cutoff_ts)
+            )
+        return int(cursor.rowcount or 0)
+
     def delete_before(self, cutoff_ts: int) -> int:
         """Delete audit rows older than ``cutoff_ts``. Returns deleted count."""
         with self._db.transaction() as conn:
             cursor = conn.execute("DELETE FROM audit_log WHERE ts < ?", (cutoff_ts,))
         return int(cursor.rowcount or 0)
+
+
+def _like_prefix(prefix: str) -> str:
+    escaped = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return escaped + "%"
