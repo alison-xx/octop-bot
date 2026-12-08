@@ -122,6 +122,7 @@ import { createMainWindow, installDashboardGuards } from "./windows/main-window"
 import type { EarlyWindow } from "./windows/early-window";
 import { isWindowOnScreen, presentWindows, shouldKeepWindowOnClose } from "./windows/present";
 import { BotOrb } from "./windows/bot-orb";
+import { CallFloat } from "./windows/call-float";
 import { createRemoteWindow } from "./windows/remote-window";
 import { ServerPicker } from "./windows/server-window";
 import { openWechatLogin } from "./windows/wechat-login";
@@ -204,6 +205,7 @@ let trayIcon: NativeImage | null = null;
 // Set once the Dashboard has opened, so a later Dock click can open it again.
 let dashboardOrigin: string | null = null;
 let botOrb: BotOrb | null = null;
+let callFloat: CallFloat | null = null;
 // Octop Bot can run on a self-hosted server instead of its own local service.
 let serverChoice: ServerChoiceStore | null = null;
 let serverPicker: ServerPicker | null = null;
@@ -555,7 +557,7 @@ function chineseUi(): boolean {
 }
 
 function appWindow(): BrowserWindow | null {
-  return BrowserWindow.getAllWindows().find(w => w !== botOrb?.window && !updateWindow?.owns(w) && !w.isDestroyed()) ?? null;
+  return BrowserWindow.getAllWindows().find(w => w !== botOrb?.window && w !== callFloat?.window && !updateWindow?.owns(w) && !w.isDestroyed()) ?? null;
 }
 
 /** True when the installed version is older than the manifest's `min_supported`. */
@@ -640,7 +642,7 @@ function botUpdateStatus(): BotUpdateStatus {
 function broadcastBotUpdateStatus(): void {
   const status = botUpdateStatus();
   for (const win of BrowserWindow.getAllWindows()) {
-    if (win === botOrb?.window || win.isDestroyed()) continue;
+    if (win === botOrb?.window || win === callFloat?.window || win.isDestroyed()) continue;
     win.webContents.send(IPC_CHANNELS.botUpdateChanged, status);
   }
 }
@@ -1101,7 +1103,7 @@ function openDeepLink(url: string): void {
 /** Dock click, tray click, and a second launch. Show what is already open, or open it. */
 function revealAppWindow(): void {
   if (quitting) return;
-  const windows = BrowserWindow.getAllWindows().filter(win => win !== botOrb?.window && !updateWindow?.owns(win));
+  const windows = BrowserWindow.getAllWindows().filter(win => win !== botOrb?.window && win !== callFloat?.window && !updateWindow?.owns(win));
   if (presentWindows(windows) > 0) {
     // The click is the user asking for this app. Steal so a hidden window
     // comes forward even when another app was active.
@@ -1777,6 +1779,7 @@ async function boot(): Promise<void> {
   // flash the user sees when "正在准备本地服务" finishes.
   const appOrigin = dashboardDev ? windowOrigin : PACKAGED_APP_ORIGIN;
   if (botOnly) botOrb = new BotOrb(runBotShortcut);
+  if (botOnly) callFloat = new CallFloat();
   startBotUpdater();
   continueInEarlyWindow(early, appOrigin);
 }

@@ -1,12 +1,14 @@
 package io.github.alisonxx.octopbot.call
 
 import io.github.alisonxx.octopbot.model.BotMotion
+import io.github.alisonxx.octopbot.model.VoiceCallRecord
 import io.github.alisonxx.octopbot.net.Http
 import io.github.alisonxx.octopbot.net.arr
 import io.github.alisonxx.octopbot.net.asObject
 import io.github.alisonxx.octopbot.net.bool
 import io.github.alisonxx.octopbot.net.double
 import io.github.alisonxx.octopbot.net.long
+import io.github.alisonxx.octopbot.net.obj
 import io.github.alisonxx.octopbot.net.objects
 import io.github.alisonxx.octopbot.net.str
 import kotlinx.serialization.json.JsonElement
@@ -42,7 +44,19 @@ sealed interface CallFrame {
     data class Error(val code: String, val message: String?) : CallFrame
     data class Ended(val reason: String, val seconds: Long?, val threadId: String?) : CallFrame
     data class Pong(val sentAt: Long) : CallFrame
+    /** The Bot task the call started; the full state each time. */
+    data class Task(val task: CallTask) : CallFrame
 }
+
+enum class CallTaskStatus {
+    Running, Confirm, Done, Failed, Cancelled;
+
+    /** Done, failed or cancelled: the chip folds away shortly. */
+    val finished: Boolean get() = this == Done || this == Failed || this == Cancelled
+}
+
+/** Real work the Bot does for the call, run as a chat turn (mobile/PROTOCOL.md §V **Tasks**). */
+data class CallTask(val id: String, val status: CallTaskStatus, val title: String, val step: String, val summary: String)
 
 /** A caption line on the call screen. */
 data class CaptionLine(val id: String, val fromUser: Boolean, val text: String, val final: Boolean)
@@ -76,6 +90,18 @@ object CallProtocol {
     const val VOICE_CALL_BUSY = "VOICE_CALL_BUSY"
     const val AGENT_NOT_FOUND = "AGENT_NOT_FOUND"
     const val NETWORK_ERROR = "NETWORK_ERROR"
+    /** Local mode without the user's own 千问 key (call settings and call errors). */
+    const val VOICE_CALL_KEY_REQUIRED = "VOICE_CALL_KEY_REQUIRED"
+    /** DashScope rejected the user's key. */
+    const val VOICE_CALL_KEY_INVALID = "VOICE_CALL_KEY_INVALID"
+    /** The Alibaba Cloud account behind the key is in arrears. */
+    const val VOICE_CALL_KEY_NO_BALANCE = "VOICE_CALL_KEY_NO_BALANCE"
+
+    const val MODE_LYNXCE = "lynxce"
+    const val MODE_OWN_KEY = "own_key"
+
+    /** The three errors that are the user's own key's problem: offer the voice-call settings. */
+    fun isKeyError(code: String?): Boolean = code == VOICE_CALL_KEY_REQUIRED || code == VOICE_CALL_KEY_INVALID || code == VOICE_CALL_KEY_NO_BALANCE
 
     fun parse(text: String): CallFrame? = (Http.parse(text) as? JsonObject)?.let(::frame)
 
@@ -103,6 +129,24 @@ object CallProtocol {
         "error" -> CallFrame.Error(obj.str("code") ?: NETWORK_ERROR, obj.str("message")?.takeIf { it.isNotBlank() })
         "ended" -> CallFrame.Ended(obj.str("reason") ?: "hangup", obj.double("seconds")?.toLong(), obj.str("thread_id"))
         "pong" -> obj.long("t")?.let { CallFrame.Pong(it) }
+        "task" -> CallFrame.Task(
+            CallTask(
+                id = obj.str("task_id") ?: return null,
+                status = taskStatus(obj.str("status")) ?: return null,
+                title = obj.str("title").orEmpty(),
+                step = obj.str("step").orEmpty(),
+                summary = obj.str("summary").orEmpty(),
+            ),
+        )
+        else -> null
+    }
+
+    private fun taskStatus(value: String?): CallTaskStatus? = when (value) {
+        "running" -> CallTaskStatus.Running
+        "confirm" -> CallTaskStatus.Confirm
+        "done" -> CallTaskStatus.Done
+        "failed" -> CallTaskStatus.Failed
+        "cancelled" -> CallTaskStatus.Cancelled
         else -> null
     }
 
@@ -133,6 +177,8 @@ object CallProtocol {
     val interrupt: String = buildJsonObject { put("type", "interrupt") }.toString()
     val hangup: String = buildJsonObject { put("type", "hangup") }.toString()
     fun voice(id: String): String = buildJsonObject { put("type", "voice"); put("voice", id) }.toString()
+    val taskCancel: String = buildJsonObject { put("type", "task.cancel") }.toString()
+    fun taskConfirm(approve: Boolean): String = buildJsonObject { put("type", "task.confirm"); put("approve", approve) }.toString()
 
     /** Query for the call socket; [callId] and [resume] rejoin a dropped call. */
     fun socketQuery(token: String, threadId: String?, voice: String?, callId: String?, resume: String?): Map<String, String> = buildMap {
@@ -152,9 +198,72 @@ object CallProtocol {
         val available: Boolean,
         val unavailableCode: String?,
         val creditsPerMinute: Double?,
+        /** `lynxce`, `own_key` or `none`; null from older servers. */
+        val mode: String? = null,
+        /** Spendable Lynxce credits; null when the server could not tell (dial anyway). */
+        val creditsLeft: Double? = null,
+        /** The Bot speaks first once the call connects. */
+        val greeting: Boolean = true,
     )
 
-    data class Voice(val id: String, val name: String, val style: String?, val female: Boolean, val language: String?)
+    /** [avatar] is a public server path used exactly as given (`/api/voice-call/avatars/{id}.webp?v=…`); the `v` makes a replaced image a new URL, so caches key on the full URL. */
+    data class Voice(
+        val id: String,
+        val name: String,
+        val style: String?,
+        val female: Boolean,
+        val language: String?,
+        val avatar: String? = null,
+    )
+
+    /** `GET /api/voice-call/preferences`. */
+    data class Preferences(
+        val voice: String?,
+        val greeting: Boolean,
+        /** `lynxce`, `own_key` or `none`. */
+        val mode: String,
+        val ownKey: OwnKey,
+        val keyHelpUrl: String?,
+    )
+
+    /** The user's own 千问 key on the server; the key itself never comes back, only [keyHint]. */
+    data class OwnKey(val allowed: Boolean, val configured: Boolean, val keyHint: String?)
+
+    /** `POST /api/voice-call/own-key/test`. */
+    data class KeyTest(val ok: Boolean, val code: String?, val message: String?)
+
+    /** What tapping the call button does, from the Bot's call settings (mobile/PROTOCOL.md §V "Before dialing"). */
+    sealed interface DialCheck {
+        data object Dial : DialCheck
+        /** Lynxce mode with less than a minute of credits: top up instead of dialing. */
+        data class TopUp(val need: Double, val balance: Double) : DialCheck
+        /** Local mode without the user's own 千问 key. */
+        data object KeyRequired : DialCheck
+        data class Unavailable(val code: String?) : DialCheck
+    }
+
+    fun dialCheck(settings: Settings): DialCheck {
+        if (!settings.available) {
+            return if (settings.unavailableCode == VOICE_CALL_KEY_REQUIRED) DialCheck.KeyRequired else DialCheck.Unavailable(settings.unavailableCode)
+        }
+        val rate = settings.creditsPerMinute
+        val left = settings.creditsLeft
+        if (settings.mode != MODE_OWN_KEY && rate != null && left != null && left < rate) return DialCheck.TopUp(rate, left)
+        return DialCheck.Dial
+    }
+
+    /** How the line sounds, from the ping round trip (mobile/PROTOCOL.md §V `ping`). */
+    enum class Network { Good, Fair, Poor }
+
+    /** RTT under 300 ms is good, under [SLOW_RTT_MS] fair; slower, or a pong overdue, is poor. */
+    fun network(rttMs: Long?, pongOverdue: Boolean): Network = when {
+        pongOverdue -> Network.Poor
+        rttMs == null || rttMs < 300 -> Network.Good
+        rttMs <= SLOW_RTT_MS -> Network.Fair
+        else -> Network.Poor
+    }
+
+    private fun rate(obj: JsonObject): Double? = obj.double("credits_per_minute")?.takeIf { it.isFinite() && it > 0 }
 
     /** `GET /api/voice-call/voices`. */
     data class Voices(val default: String?, val voices: List<Voice>)
@@ -166,15 +275,77 @@ object CallProtocol {
             voiceIsDefault = obj.bool("voice_is_default") == true,
             available = obj.bool("available") == true,
             unavailableCode = obj.str("unavailable_code"),
-            creditsPerMinute = obj.double("credits_per_minute")?.takeIf { it.isFinite() && it > 0 },
+            creditsPerMinute = rate(obj),
+            mode = obj.str("mode"),
+            creditsLeft = obj.double("credits_left")?.takeIf { it.isFinite() },
+            greeting = obj.bool("greeting") != false,
         )
     }
+
+    fun preferences(json: JsonElement): Preferences? {
+        val obj = json.asObject() ?: return null
+        val key = obj.obj("own_key")
+        return Preferences(
+            voice = obj.str("voice"),
+            greeting = obj.bool("greeting") != false,
+            mode = obj.str("mode") ?: "none",
+            ownKey = OwnKey(
+                allowed = key?.bool("allowed") == true,
+                configured = key?.bool("configured") == true,
+                keyHint = key?.str("key_hint")?.takeIf { it.isNotBlank() },
+            ),
+            keyHelpUrl = obj.str("key_help_url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
+        )
+    }
+
+    fun keyTest(json: JsonElement): KeyTest? {
+        val obj = json.asObject() ?: return null
+        return KeyTest(obj.bool("ok") == true, obj.str("code"), obj.str("message")?.takeIf { it.isNotBlank() })
+    }
+
+    fun greetingBody(greeting: Boolean): JsonObject = buildJsonObject { put("greeting", greeting) }
+    fun ownKeyBody(apiKey: String): JsonObject = buildJsonObject { put("api_key", apiKey.trim()) }
+    fun keyTestBody(apiKey: String?): JsonObject = buildJsonObject { apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { put("api_key", it) } }
+
+    /**
+     * The call card on a chat's "📞" history entry: top-level `octop_voice_call` (mobile/PROTOCOL.md §V); the
+     * same object under `additional_kwargs` (raw LangChain messages) is read too.
+     */
+    fun record(row: JsonObject): VoiceCallRecord? {
+        val card = row.obj(CARD_KEY) ?: row.obj("additional_kwargs")?.obj(CARD_KEY) ?: return null
+        val id = card.str("call_id")?.takeIf { it.isNotBlank() } ?: return null
+        val lines = card.arr("lines")?.objects().orEmpty().mapNotNull { line ->
+            val text = line.str("text")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            VoiceCallRecord.Line(line.str("role") == "user", text)
+        }
+        return VoiceCallRecord(
+            callId = id,
+            seconds = card.double("seconds")?.toLong()?.coerceAtLeast(0) ?: 0,
+            mode = card.str("mode"),
+            voice = card.str("voice"),
+            lines = lines,
+        )
+    }
+
+    /** The call a transcript entry belongs to (top-level `octop_voice_call_turn`). */
+    fun turnOf(row: JsonObject): String? =
+        (row.str(TURN_KEY) ?: row.obj("additional_kwargs")?.str(TURN_KEY))?.takeIf { it.isNotBlank() }
+
+    private const val CARD_KEY = "octop_voice_call"
+    private const val TURN_KEY = "octop_voice_call_turn"
 
     fun voices(json: JsonElement): Voices? {
         val obj = json.asObject() ?: return null
         val list = obj.arr("voices")?.objects().orEmpty().mapNotNull { voice ->
             val id = voice.str("id") ?: return@mapNotNull null
-            Voice(id, voice.str("name") ?: id, voice.str("style"), voice.str("gender") == "female", voice.str("language"))
+            Voice(
+                id,
+                voice.str("name") ?: id,
+                voice.str("style"),
+                voice.str("gender") == "female",
+                voice.str("language"),
+                voice.str("avatar")?.takeIf { it.startsWith("/") || it.startsWith("http") },
+            )
         }
         return Voices(obj.str("default"), list)
     }

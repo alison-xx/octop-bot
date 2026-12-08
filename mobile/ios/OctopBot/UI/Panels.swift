@@ -389,8 +389,8 @@ struct SettingsView: View {
                     } label: { row("settings.speed", "gauge.with.dots.needle.33percent", .mint) }
                     if let server = model.server {
                         NavigationLink {
-                            CallVoicePicker(server: server)
-                        } label: { row("call.voice", "phone", .green) }
+                            VoiceCallSettingsView(server: server)
+                        } label: { row("call.settings", "phone", .green) }
                         .accessibilityIdentifier("callVoice")
                     }
                 } header: {

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:"
+    />
+    <title>Octop Bot</title>
+  </head>
+  <body>
+    <main id="call" data-state="connecting">
+      <span class="working" hidden></span>
+      <div class="stage" aria-hidden="true">
+        <span class="ring" data-ring="2"></span>
+        <span class="ring" data-ring="1"></span>
+        <span class="arc"></span>
+        <span class="portrait"><img alt="" draggable="false" hidden /><b></b></span>
+      </div>
+      <p class="name"></p>
+      <p class="meta" aria-live="polite"><span class="clock"></span><span class="status"></span></p>
+      <div class="controls">
+        <button type="button" class="mute"></button>
+        <button type="button" class="hangup"></button>
+      </div>
+    </main>
+    <script type="module" src="./src/call.ts"></script>
+  </body>
+</html>

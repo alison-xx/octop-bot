@@ -1,0 +1,1132 @@
+// Voice calls: the live call panel, the chat card and the voice picker.
+
+@call-green: #22c55e;
+@hangup-red: #ef4444;
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.spin {
+  animation: vcSpin 0.9s linear infinite;
+}
+
+@keyframes vcSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// ── Voice portrait ──────────────────────────────────────────────────────
+.voiceAvatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--fn-bg-secondary);
+  color: var(--fn-text-secondary);
+  font-weight: 600;
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+// ── Live call ───────────────────────────────────────────────────────────
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 18, 0.45);
+  backdrop-filter: blur(6px);
+  animation: vcFade 0.18s ease-out;
+}
+
+@keyframes vcFade {
+  from {
+    opacity: 0;
+  }
+}
+
+.panel {
+  --call-accent: #3b7bff;
+  --call-speak: #f59e0b;
+  --call-text: #1d2433;
+  --call-muted: rgba(29, 36, 51, 0.62);
+  --call-surface: rgba(255, 255, 255, 0.72);
+  --call-line: rgba(29, 36, 51, 0.1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(460px, calc(100vw - 32px));
+  height: min(780px, calc(100vh - 48px));
+  height: min(780px, calc(100dvh - 48px));
+  overflow: hidden;
+  border-radius: 28px;
+  color: var(--call-text);
+  background: radial-gradient(
+      120% 70% at 50% 0%,
+      #e8eeff 0%,
+      rgba(232, 238, 255, 0) 70%
+    ),
+    linear-gradient(180deg, #f8f9fc 0%, #eef1f7 100%);
+  box-shadow: 0 30px 80px rgba(10, 14, 30, 0.35);
+  outline: none;
+  animation: vcRise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+:global(html[data-theme="dark"]) .panel {
+  --call-accent: #6b9bff;
+  --call-text: #eef1f8;
+  --call-muted: rgba(238, 241, 248, 0.62);
+  --call-surface: rgba(255, 255, 255, 0.06);
+  --call-line: rgba(255, 255, 255, 0.1);
+  background: radial-gradient(
+      120% 70% at 50% 0%,
+      #26304f 0%,
+      rgba(38, 48, 79, 0) 70%
+    ),
+    linear-gradient(180deg, #151923 0%, #0d0f15 100%);
+}
+
+@keyframes vcRise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+@media (max-width: 640px) {
+  .backdrop {
+    background: none;
+    backdrop-filter: none;
+  }
+  .panel {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: none;
+  }
+}
+
+.top {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px;
+  align-items: start;
+  width: 100%;
+  padding: 18px 16px 0;
+}
+
+.heading {
+  min-width: 0;
+  text-align: center;
+  h2 {
+    margin: 0;
+    overflow: hidden;
+    color: inherit;
+    font-size: 18px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.meta {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0 0;
+  color: var(--call-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer {
+  color: var(--call-text);
+  font-weight: 500;
+}
+
+.topEnd {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--call-text);
+  background: var(--call-surface);
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--call-accent);
+    outline-offset: 2px;
+  }
+}
+
+.network {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--call-muted);
+  font-size: 12px;
+  &[data-quality="fair"] {
+    color: #d97706;
+  }
+  &[data-quality="poor"] {
+    color: @hangup-red;
+  }
+}
+
+.networkLabel {
+  white-space: nowrap;
+}
+
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  i {
+    width: 3px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  i:nth-child(1) {
+    height: 5px;
+  }
+  i:nth-child(2) {
+    height: 8px;
+  }
+  i:nth-child(3) {
+    height: 12px;
+  }
+}
+
+.network[data-quality="fair"] .bars i:nth-child(3),
+.network[data-quality="poor"] .bars i:nth-child(n + 2) {
+  opacity: 0.25;
+}
+
+.notice {
+  margin: 10px 16px 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: var(--call-text);
+  background: var(--call-surface);
+  font-size: 13px;
+  text-align: center;
+}
+
+// The portrait and its rings.
+.stage {
+  --level: 0;
+  --ring-color: var(--call-accent);
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 220px;
+  &[data-state="bot_speaking"] {
+    --ring-color: var(--call-speak);
+  }
+  &[data-state="failed"] {
+    --ring-color: @hangup-red;
+  }
+}
+
+.ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 184px;
+  height: 184px;
+  margin: -92px 0 0 -92px;
+  border-radius: 50%;
+  background: var(--ring-color);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.08s linear,
+    opacity 0.3s;
+}
+
+// Listening: rings breathe slowly and swell with your voice.
+.stage[data-state="listening"],
+.stage[data-state="user_speaking"] {
+  .ring[data-ring="1"] {
+    opacity: 0.16;
+    transform: scale(calc(1.08 + var(--level) * 0.28));
+  }
+  .ring[data-ring="2"] {
+    opacity: 0.09;
+    transform: scale(calc(1.2 + var(--level) * 0.5));
+  }
+  .ring[data-ring="3"] {
+    opacity: 0.05;
+    animation: vcBreathe 3.2s ease-in-out infinite;
+  }
+}
+
+.stage[data-state="user_speaking"] .ring[data-ring="1"] {
+  opacity: 0.24;
+}
+
+// Bot speaking: warm ripples that follow the Bot's voice.
+.stage[data-state="bot_speaking"] {
+  .ring[data-ring="1"] {
+    opacity: 0.22;
+    transform: scale(calc(1.06 + var(--level) * 0.35));
+  }
+  .ring[data-ring="2"],
+  .ring[data-ring="3"] {
+    animation: vcRipple 1.6s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+  }
+  .ring[data-ring="3"] {
+    animation-delay: 0.8s;
+  }
+}
+
+// Thinking: a slow spinning arc, rings at rest.
+.arc {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 196px;
+  height: 196px;
+  margin: -98px 0 0 -98px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--call-accent) 90deg,
+    transparent 180deg
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 4px),
+    #000 calc(100% - 3px)
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 4px),
+    #000 calc(100% - 3px)
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.stage[data-state="thinking"] {
+  .arc {
+    opacity: 0.9;
+    animation: vcSpin 1.4s linear infinite;
+  }
+  .ring[data-ring="1"] {
+    opacity: 0.1;
+    transform: scale(1.06);
+  }
+}
+
+// Connecting: the rings pulse outwards like a ringing phone.
+.stage[data-state="connecting"],
+.stage[data-state="preparing"],
+.stage[data-state="reconnecting"] {
+  .ring[data-ring="2"],
+  .ring[data-ring="3"] {
+    animation: vcRipple 2s ease-out infinite;
+  }
+  .ring[data-ring="3"] {
+    animation-delay: 1s;
+  }
+}
+
+.stage[data-state="reconnecting"] .portrait {
+  filter: grayscale(0.6);
+  opacity: 0.75;
+}
+
+.stage[data-flash] .ring[data-ring="1"] {
+  animation: vcFlash 0.6s ease-out;
+}
+
+@keyframes vcBreathe {
+  0%,
+  100% {
+    transform: scale(1.25);
+  }
+  50% {
+    transform: scale(1.4);
+  }
+}
+
+@keyframes vcRipple {
+  from {
+    opacity: 0.22;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+@keyframes vcFlash {
+  from {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+.portrait {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.15s;
+  &:disabled {
+    cursor: default;
+  }
+  &:not(:disabled):active {
+    transform: scale(0.96);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--call-accent);
+    outline-offset: 6px;
+  }
+}
+
+.bigAvatar {
+  box-shadow:
+    0 0 0 4px var(--call-surface),
+    0 14px 40px rgba(0, 0, 0, 0.18);
+  font-size: 56px;
+}
+
+.badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #fff;
+}
+
+:global(html[data-theme="dark"]) .badge {
+  border-color: #1a1e29;
+  background: #1a1e29;
+}
+
+.flashLabel {
+  position: absolute;
+  bottom: 14px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 12px;
+  animation: vcFade 0.15s ease-out;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 22px;
+  margin: 0 20px;
+  color: var(--call-muted);
+  font-size: 14px;
+  text-align: center;
+  &[data-phase="failed"] {
+    color: @hangup-red;
+  }
+  &[data-phase="reconnecting"] {
+    color: var(--call-speak);
+  }
+}
+
+.hint {
+  margin: 10px 28px 0;
+  color: var(--call-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.problem {
+  margin: 14px 24px 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--call-surface);
+  p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+}
+
+.problemActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--call-line);
+  border-radius: 999px;
+  color: var(--call-text);
+  background: transparent;
+  font-size: 14px;
+  cursor: pointer;
+  &[data-primary] {
+    border-color: transparent;
+    color: #fff;
+    background: var(--call-accent);
+  }
+  &:disabled {
+    opacity: 0.6;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--call-accent);
+    outline-offset: 2px;
+  }
+}
+
+.captions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: calc(100% - 32px);
+  height: 72px;
+  margin: 12px 16px 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--call-surface);
+  transition: height 0.25s;
+  &[data-open="true"] {
+    height: min(40%, 320px);
+  }
+}
+
+.captionScroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// Collapsed: the latest two lines, pinned to the bottom.
+.captions:not([data-open="true"]) .captionScroll {
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.caption {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 1.55;
+  b {
+    flex: none;
+    color: var(--call-muted);
+    font-weight: 500;
+  }
+  &[data-role="bot"] b {
+    color: var(--call-accent);
+  }
+  &[data-final="false"] span {
+    opacity: 0.7;
+  }
+}
+
+.captions:not([data-open="true"]) .caption span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.captionEmpty {
+  margin: 0;
+  color: var(--call-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+// The Bot task the call handed over (one at a time).
+.task {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 32px);
+  margin: 10px 16px 0;
+  padding: 10px 10px 10px 14px;
+  border-radius: 18px;
+  background: var(--call-surface);
+  box-shadow: inset 0 0 0 1px var(--call-line);
+  animation: vcTaskIn 0.24s ease-out;
+  &[data-status="done"] .taskIcon {
+    color: @call-green;
+  }
+  &[data-status="failed"] .taskIcon {
+    color: @hangup-red;
+  }
+  &[data-status="cancelled"] .taskIcon {
+    color: var(--call-muted);
+  }
+  &[data-status="confirm"] .taskLine,
+  &[data-status="done"] .taskLine,
+  &[data-status="failed"] .taskLine {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
+@keyframes vcTaskIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.taskIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--call-accent);
+}
+
+.taskBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.taskTitle,
+.taskLine {
+  margin: 0;
+  overflow: hidden;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taskTitle {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.taskLine {
+  margin-top: 2px;
+  color: var(--call-muted);
+  font-size: 13px;
+}
+
+.taskActions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.taskButton {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--call-accent);
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    background: var(--call-line);
+  }
+  &[data-primary] {
+    color: #fff;
+    background: var(--call-accent);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--call-accent);
+    outline-offset: 2px;
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  width: 100%;
+  min-height: 112px;
+  padding: 18px 16px 26px;
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  color: var(--call-text);
+  background: none;
+  font-size: 12px;
+  cursor: pointer;
+  svg {
+    box-sizing: content-box;
+    padding: 15px;
+    border-radius: 50%;
+    background: var(--call-surface);
+    box-shadow: inset 0 0 0 1px var(--call-line);
+  }
+  &[data-active] svg {
+    color: #1d2433;
+    background: #fff;
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  &:focus-visible svg {
+    outline: 2px solid var(--call-accent);
+    outline-offset: 2px;
+  }
+}
+
+.hangup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: @hangup-red;
+  box-shadow: 0 10px 24px rgba(239, 68, 68, 0.35);
+  cursor: pointer;
+  transition: transform 0.12s;
+  &:active {
+    transform: scale(0.95);
+  }
+  &:focus-visible {
+    outline: 3px solid fade(@hangup-red, 45%);
+    outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring,
+  .arc,
+  .panel,
+  .backdrop,
+  .task {
+    animation: none !important;
+  }
+}
+
+// ── Floating window (Document Picture-in-Picture) ──────────────────────
+.mini {
+  --call-accent: #3b7bff;
+  --call-speak: #f59e0b;
+  --call-text: #1d2433;
+  --call-muted: rgba(29, 36, 51, 0.62);
+  --call-surface: rgba(255, 255, 255, 0.72);
+  --call-line: rgba(29, 36, 51, 0.1);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px;
+  overflow: hidden;
+  color: var(--call-text);
+  background: radial-gradient(
+      120% 70% at 50% 0%,
+      #e8eeff 0%,
+      rgba(232, 238, 255, 0) 70%
+    ),
+    linear-gradient(180deg, #f8f9fc 0%, #eef1f7 100%);
+  font-family: inherit;
+  user-select: none;
+}
+
+:global(html[data-theme="dark"]) .mini {
+  --call-accent: #6b9bff;
+  --call-text: #eef1f8;
+  --call-muted: rgba(238, 241, 248, 0.62);
+  --call-surface: rgba(255, 255, 255, 0.06);
+  --call-line: rgba(255, 255, 255, 0.1);
+  background: radial-gradient(
+      120% 70% at 50% 0%,
+      #26304f 0%,
+      rgba(38, 48, 79, 0) 70%
+    ),
+    linear-gradient(180deg, #151923 0%, #0d0f15 100%);
+}
+
+.miniStage {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: 180px;
+  .ring {
+    width: 96px;
+    height: 96px;
+    margin: -48px 0 0 -48px;
+  }
+  .arc {
+    width: 104px;
+    height: 104px;
+    margin: -52px 0 0 -52px;
+  }
+  .bigAvatar {
+    font-size: 30px;
+  }
+}
+
+.miniWorking {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--call-accent);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.miniName {
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.miniMeta {
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--call-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.miniControls {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.miniButton,
+.miniHangup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--call-accent);
+    outline-offset: 2px;
+  }
+}
+
+.miniButton {
+  color: var(--call-text);
+  background: var(--call-surface);
+  box-shadow: inset 0 0 0 1px var(--call-line);
+  &[data-active] {
+    color: #1d2433;
+    background: #fff;
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.miniHangup {
+  color: #fff;
+  background: @hangup-red;
+}
+
+// ── Composer button ────────────────────────────────────────────────────
+.callActive {
+  color: #fff !important;
+  background: @call-green !important;
+}
+
+.callDimmed {
+  opacity: 0.4;
+}
+
+// ── Chat card ───────────────────────────────────────────────────────────
+.card {
+  max-width: 420px;
+  margin: 4px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 16px;
+  background: var(--fn-bg-container);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cardIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  background: @call-green;
+}
+
+.cardTitle {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  strong {
+    color: var(--fn-text-primary);
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+.cardMeta {
+  display: flex;
+  gap: 8px;
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardVoice {
+  flex: none;
+}
+
+.cardBody {
+  display: -webkit-box;
+  margin-top: 10px;
+  overflow: hidden;
+  color: var(--fn-text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  p {
+    display: inline;
+    margin: 0;
+    &::after {
+      content: " ";
+    }
+  }
+  b {
+    color: var(--fn-text-secondary);
+    font-weight: 500;
+  }
+  &[data-expanded="true"] {
+    display: block;
+    -webkit-line-clamp: unset;
+    p {
+      display: block;
+      margin-bottom: 4px;
+    }
+  }
+}
+
+.cardEmpty {
+  margin: 8px 0 0;
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+}
+
+.cardToggle {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  color: var(--fn-color-brand);
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 2px;
+  }
+}
+
+// ── Voice picker ────────────────────────────────────────────────────────
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.pickerItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 14px;
+  background: var(--fn-bg-container);
+  transition: border-color 0.15s;
+  &[data-selected="true"] {
+    border-color: var(--fn-color-brand);
+    box-shadow: 0 0 0 1px var(--fn-color-brand);
+  }
+}
+
+.pickerMain {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 6px 10px 12px;
+  border: 0;
+  color: inherit;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+  &:focus-visible {
+    border-radius: 14px;
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: -2px;
+  }
+}
+
+.pickerLeadIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-secondary);
+}
+
+.pickerText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--fn-text-primary);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  small {
+    overflow: hidden;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.pickerCheck {
+  color: var(--fn-color-brand);
+}
+
+.pickerPlay {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-right: 10px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 50%;
+  color: var(--fn-text-primary);
+  background: var(--fn-bg-container);
+  cursor: pointer;
+  &[aria-pressed="true"] {
+    color: #fff;
+    border-color: transparent;
+    background: var(--fn-color-brand);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 2px;
+  }
+}

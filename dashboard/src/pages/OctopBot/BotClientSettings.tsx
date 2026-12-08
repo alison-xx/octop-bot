@@ -42,6 +42,7 @@ import SettingsPalette from "./settings/SettingsPalette";
 import SettingsTabs from "./settings/SettingsTabs";
 import SettingsUsage from "./settings/SettingsUsage";
 import SettingsAppearance from "./settings/SettingsAppearance";
+import SettingsVoiceCall from "./settings/SettingsVoiceCall";
 import SettingsEnterprise from "./settings/SettingsEnterprise";
 import {
   enterpriseSectionMode,
@@ -392,6 +393,8 @@ export default function BotClientSettings() {
                 <SettingsAppearance />
               ) : section === "usage" ? (
                 <SettingsUsage />
+              ) : section === "voice" ? (
+                <SettingsVoiceCall />
               ) : section === "enterprise" ? (
                 <SettingsEnterprise
                   mode={enterpriseSectionMode(scope) ?? "offer"}

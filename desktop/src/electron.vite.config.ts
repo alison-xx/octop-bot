@@ -49,6 +49,7 @@ export default defineConfig({
           update: resolve(__dirname, "preload/update.ts"),
           early: resolve(__dirname, "preload/early.ts"),
           orb: resolve(__dirname, "preload/orb.ts"),
+          call: resolve(__dirname, "preload/call.ts"),
           server: resolve(__dirname, "preload/server.ts"),
         },
       },

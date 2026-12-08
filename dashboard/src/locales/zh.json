@@ -10410,7 +10410,8 @@
       "knowledge": "知识",
       "usage": "用量",
       "enterprise": "企业版",
-      "about": "关于 Octop Bot"
+      "about": "关于 Octop Bot",
+      "voice": "语音通话"
     },
     "tabs": {
       "members": "成员",
@@ -10446,7 +10447,8 @@
       "bot": "Bot",
       "group": "群聊",
       "useLight": "切换到浅色",
-      "useDark": "切换到深色"
+      "useDark": "切换到深色",
+      "voiceCall": "语音通话声音"
     },
     "overview": {
       "noModel": "还没有可用的聊天模型，Bot 暂时回不了消息",
@@ -10554,7 +10556,8 @@
         "side_chat": "顺手问",
         "ask_agent": "Bot 互相咨询",
         "portal": "门户",
-        "other": "其他"
+        "other": "其他",
+        "voice_call": "语音通话"
       },
       "other": "其他",
       "ranges": {
@@ -10820,5 +10823,183 @@
     "emoji": "表情",
     "inputPlaceholder": "发消息给 {{name}}",
     "send": "发送"
+  },
+  "voiceCall": {
+    "start": "语音通话",
+    "inProgress": "通话中",
+    "unavailableTitle": "暂时不能通话",
+    "title": "语音通话",
+    "dialogLabel": "与 {{name}} 语音通话",
+    "status": {
+      "preparing": "正在请求麦克风权限…",
+      "connecting": "正在接通…",
+      "live": "通话中",
+      "reconnecting": "网络中断，正在重连…",
+      "ended": "通话已结束",
+      "failed": "通话失败"
+    },
+    "state": {
+      "listening": "在听…",
+      "user_speaking": "正在听你说",
+      "thinking": "正在想…",
+      "bot_speaking": "正在说 · 直接说话或点头像可打断"
+    },
+    "interrupted": "已打断",
+    "network": {
+      "good": "网络良好",
+      "fair": "网络一般",
+      "poor": "网络不佳"
+    },
+    "mute": "静音",
+    "unmute": "取消静音",
+    "muted": "已静音",
+    "hangup": "挂断",
+    "captions": "字幕",
+    "captionsExpand": "展开字幕",
+    "captionsCollapse": "收起字幕",
+    "captionsEmpty": "说点什么吧，字幕会显示在这里",
+    "you": "你",
+    "interrupt": "打断 {{name}}",
+    "voiceAvatar": "{{name}} 的声音形象",
+    "notice": {
+      "low_balance": "积分快用完了，大约还能通话 {{minutes}} 分钟",
+      "time_limit": "通话将在 {{seconds}} 秒后达到时长上限",
+      "reconnecting": "正在切换线路…",
+      "reconnected": "线路已恢复"
+    },
+    "ended": {
+      "title": "通话已结束",
+      "reason": {
+        "balance": "积分用完了，通话已结束",
+        "time_limit": "已达到单次通话时长上限",
+        "timeout": "长时间没有连接，通话已结束",
+        "error": "通话被新的通话或错误结束"
+      }
+    },
+    "errors": {
+      "LYNXCE_ACCOUNT_REQUIRED": "打电话需要先登录灵策智算账号。",
+      "INSUFFICIENT_CREDITS": "积分不足，充值后就能继续通话。",
+      "VOICE_CALL_UNAVAILABLE": "通话服务暂时不可用，请稍后再试。",
+      "VOICE_CALL_BUSY": "线路繁忙，请稍后再拨。",
+      "AGENT_NOT_FOUND": "找不到这个 Bot。",
+      "AGENT_NOT_RUNNING": "这个 Bot 还没准备好，稍后再拨。",
+      "NETWORK_ERROR": "网络中断，通话已结束。",
+      "VOICE_CALL_KEY_REQUIRED": "本地模式需要配置千问 API Key。",
+      "VOICE_CALL_KEY_INVALID": "你的千问 API Key 无效或已停用（阿里云百炼拒绝了它），请在语音通话设置里更换。",
+      "VOICE_CALL_KEY_NO_BALANCE": "你的千问 API Key 所属的阿里云账号已欠费，请到阿里云充值后再拨。",
+      "AUTH_FAILED": "登录已过期或没有权限，请刷新页面后再试。"
+    },
+    "actions": {
+      "topUp": "去充值",
+      "settings": "打开通话设置",
+      "retry": "重拨",
+      "close": "关闭"
+    },
+    "mic": {
+      "preparingHint": "请在浏览器弹出的提示里允许使用麦克风。",
+      "title": {
+        "insecure": "当前页面不能使用麦克风",
+        "unsupported": "这个浏览器不支持实时通话",
+        "denied": "麦克风权限被拒绝",
+        "no_device": "没有找到麦克风",
+        "busy": "麦克风正被占用",
+        "unknown": "打不开麦克风"
+      },
+      "body": {
+        "insecure": "浏览器只允许 HTTPS 页面（或本机 localhost）使用麦克风。请用 https:// 地址打开 Octop Bot 后再拨。",
+        "unsupported": "请换用最新版的 Chrome、Edge、Safari 或 Firefox。",
+        "denied": "点地址栏左侧的锁形（或调节）图标 → 网站设置 → 麦克风 → 允许，然后点“重试”。如果在系统设置里禁止了浏览器使用麦克风，也需要在那里打开。",
+        "no_device": "请连接耳机或麦克风后重试。",
+        "busy": "可能有其他应用或标签页正在使用麦克风，关掉它后重试。",
+        "unknown": "请检查麦克风设置后重试。"
+      },
+      "retry": "重试"
+    },
+    "keyRequired": {
+      "title": "本地模式需要配置千问 API Key",
+      "body": "这台服务器没有可用的通话线路。在语音通话设置里填入你自己的阿里云百炼（千问）API Key 即可通话，费用由这个 Key 的阿里云账号结算。",
+      "settings": "去配置",
+      "help": "打开阿里云百炼控制台"
+    },
+    "credits": {
+      "title": "积分不足，暂时不能通话",
+      "body": "语音通话每分钟约 {{rate}} 积分，当前可用 {{left}} 积分。充值后再拨。",
+      "recharge": "充值"
+    },
+    "card": {
+      "title": "语音通话",
+      "expand": "展开全文",
+      "collapse": "收起",
+      "noTranscript": "这次通话没有留下文字",
+      "speaker": "{{name}}："
+    },
+    "settings": {
+      "description": "和 Bot 实时打电话。这里设置默认声音、接通后的开场和接通方式。",
+      "voice": "默认声音",
+      "voiceHint": "没有单独设置声音的 Bot 都用这个声音。",
+      "preview": "试听 {{name}}",
+      "stop": "停止试听",
+      "selected": "当前声音",
+      "greeting": "接通后 Bot 先打招呼",
+      "greetingHint": "关闭后接通即静候，由你先开口。",
+      "mode": "接通方式",
+      "modes": {
+        "lynxce": "灵策智算线路，按通话时长扣积分",
+        "own_key": "你自己的千问 API Key，费用由阿里云账号结算",
+        "none": "未配置：需要千问 API Key 或登录灵策智算账号"
+      },
+      "saved": "已保存",
+      "loadFailed": "语音通话设置加载失败",
+      "saveFailed": "保存失败",
+      "ownKey": {
+        "title": "语音通话 · 千问 API Key",
+        "note": "本地模式下，通话直接用这个 Key 连接阿里云百炼，费用由这个 Key 的阿里云账号结算，不扣灵策积分。Key 加密保存在服务器上，不会留在浏览器里。",
+        "label": "千问 API Key",
+        "placeholder": "sk-…",
+        "save": "保存",
+        "configured": "已配置：{{hint}}",
+        "empty": "未配置",
+        "test": "测试连通",
+        "testOk": "连接正常，可以通话",
+        "remove": "移除",
+        "removeConfirm": "移除后本机通话会改用灵策积分（如已登录）。确定移除？",
+        "removed": "已移除",
+        "help": "去阿里云百炼控制台获取 Key"
+      },
+      "floating": "通话小窗",
+      "floatingHint": "切到其他标签页或窗口时，用置顶小窗显示通话，可静音和挂断。只对这台设备生效。"
+    },
+    "botVoice": {
+      "title": "通话声音",
+      "followDefault": "跟随账号默认",
+      "dialogTitle": "{{name}} 的通话声音",
+      "useDefault": "使用账号默认声音"
+    },
+    "playFailed": "试听失败",
+    "pip": {
+      "open": "小窗",
+      "restore": "回到通话",
+      "working": "执行中",
+      "docTitle": "● 通话中 {{time}} · {{name}}",
+      "state": {
+        "listening": "在听…",
+        "user_speaking": "在听…",
+        "thinking": "在想…",
+        "bot_speaking": "在说…"
+      }
+    },
+    "task": {
+      "label": "Bot 任务",
+      "working": "正在处理…",
+      "stop": "取消",
+      "needsOk": "需要你同意：{{summary}}",
+      "needsOkShort": "需要你同意",
+      "refuse": "拒绝",
+      "approve": "同意",
+      "done": "已完成",
+      "failed": "没办成",
+      "failedWithSummary": "没办成 · {{summary}}",
+      "cancelled": "已停止"
+    }
   }
 }

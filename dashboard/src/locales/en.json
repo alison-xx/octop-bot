@@ -10410,7 +10410,8 @@
       "knowledge": "Knowledge",
       "usage": "Usage",
       "enterprise": "Enterprise",
-      "about": "About Octop Bot"
+      "about": "About Octop Bot",
+      "voice": "Voice calls"
     },
     "tabs": {
       "members": "Members",
@@ -10446,7 +10447,8 @@
       "bot": "Bot",
       "group": "Group",
       "useLight": "Switch to light",
-      "useDark": "Switch to dark"
+      "useDark": "Switch to dark",
+      "voiceCall": "Voice call voice"
     },
     "overview": {
       "noModel": "No chat model is set up, so Bots can't reply yet",
@@ -10554,7 +10556,8 @@
         "side_chat": "Quick questions",
         "ask_agent": "Bots asking Bots",
         "portal": "Portal",
-        "other": "Other"
+        "other": "Other",
+        "voice_call": "Voice calls"
       },
       "other": "Other",
       "ranges": {
@@ -10820,5 +10823,183 @@
     "emoji": "Emoji",
     "inputPlaceholder": "Message {{name}}",
     "send": "Send"
+  },
+  "voiceCall": {
+    "start": "Voice call",
+    "inProgress": "On a call",
+    "unavailableTitle": "Calls are unavailable",
+    "title": "Voice call",
+    "dialogLabel": "Voice call with {{name}}",
+    "status": {
+      "preparing": "Asking for the microphone…",
+      "connecting": "Connecting…",
+      "live": "On call",
+      "reconnecting": "Connection lost, reconnecting…",
+      "ended": "Call ended",
+      "failed": "Call failed"
+    },
+    "state": {
+      "listening": "Listening…",
+      "user_speaking": "Listening to you",
+      "thinking": "Thinking…",
+      "bot_speaking": "Speaking · talk or click the portrait to interrupt"
+    },
+    "interrupted": "Interrupted",
+    "network": {
+      "good": "Good connection",
+      "fair": "Fair connection",
+      "poor": "Poor connection"
+    },
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "muted": "Muted",
+    "hangup": "Hang up",
+    "captions": "Captions",
+    "captionsExpand": "Expand captions",
+    "captionsCollapse": "Collapse captions",
+    "captionsEmpty": "Say something; captions appear here",
+    "you": "You",
+    "interrupt": "Interrupt {{name}}",
+    "voiceAvatar": "Portrait of the voice {{name}}",
+    "notice": {
+      "low_balance": "Credits are running low, about {{minutes}} min left",
+      "time_limit": "The call reaches its time limit in {{seconds}} s",
+      "reconnecting": "Switching lines…",
+      "reconnected": "Line restored"
+    },
+    "ended": {
+      "title": "Call ended",
+      "reason": {
+        "balance": "Out of credits, the call ended",
+        "time_limit": "The call reached its time limit",
+        "timeout": "The connection was gone too long, the call ended",
+        "error": "Ended by a new call or an error"
+      }
+    },
+    "errors": {
+      "LYNXCE_ACCOUNT_REQUIRED": "Sign in with a Lynxce account to make calls.",
+      "INSUFFICIENT_CREDITS": "Not enough credits. Top up to keep calling.",
+      "VOICE_CALL_UNAVAILABLE": "Calls are unavailable right now. Try again later.",
+      "VOICE_CALL_BUSY": "The line is busy. Try again shortly.",
+      "AGENT_NOT_FOUND": "This Bot could not be found.",
+      "AGENT_NOT_RUNNING": "This Bot is not ready yet. Try again shortly.",
+      "NETWORK_ERROR": "The connection dropped and the call ended.",
+      "VOICE_CALL_KEY_REQUIRED": "Local mode needs a Qwen API key.",
+      "VOICE_CALL_KEY_INVALID": "Your Qwen API key is invalid or disabled (Alibaba Cloud Model Studio rejected it). Replace it in voice-call settings.",
+      "VOICE_CALL_KEY_NO_BALANCE": "The Alibaba Cloud account behind your Qwen API key is in arrears. Top it up with Alibaba Cloud, then call again.",
+      "AUTH_FAILED": "Your session expired or you lack access. Reload the page and try again."
+    },
+    "actions": {
+      "topUp": "Top up",
+      "settings": "Open call settings",
+      "retry": "Call again",
+      "close": "Close"
+    },
+    "mic": {
+      "preparingHint": "Allow the microphone in the browser prompt.",
+      "title": {
+        "insecure": "This page cannot use the microphone",
+        "unsupported": "This browser cannot make calls",
+        "denied": "Microphone access was blocked",
+        "no_device": "No microphone found",
+        "busy": "The microphone is in use",
+        "unknown": "Could not open the microphone"
+      },
+      "body": {
+        "insecure": "Browsers only allow the microphone on HTTPS pages (or localhost). Open Octop Bot at an https:// address and call again.",
+        "unsupported": "Use a recent Chrome, Edge, Safari or Firefox.",
+        "denied": "Click the lock (or tune) icon left of the address bar → Site settings → Microphone → Allow, then press Retry. If your system settings block the browser from the microphone, allow it there too.",
+        "no_device": "Connect a headset or microphone and try again.",
+        "busy": "Another app or tab may be using the microphone. Close it and try again.",
+        "unknown": "Check your microphone settings and try again."
+      },
+      "retry": "Retry"
+    },
+    "keyRequired": {
+      "title": "Local mode needs a Qwen API key",
+      "body": "This server has no call line. Add your own Alibaba Cloud Model Studio (Qwen) API key in voice-call settings to call; that key's Alibaba Cloud account is billed.",
+      "settings": "Set it up",
+      "help": "Open the Model Studio console"
+    },
+    "credits": {
+      "title": "Not enough credits to call",
+      "body": "Calls cost about {{rate}} credits a minute and you have {{left}}. Top up, then call again.",
+      "recharge": "Top up"
+    },
+    "card": {
+      "title": "Voice call",
+      "expand": "Show all",
+      "collapse": "Show less",
+      "noTranscript": "Nothing was said on this call",
+      "speaker": "{{name}}: "
+    },
+    "settings": {
+      "description": "Talk with your Bots in real time. Choose the default voice, the opening, and how calls connect.",
+      "voice": "Default voice",
+      "voiceHint": "Bots without their own voice use this one.",
+      "preview": "Play {{name}}",
+      "stop": "Stop",
+      "selected": "Current voice",
+      "greeting": "Bot says hello when the call connects",
+      "greetingHint": "When off, the Bot waits for you to speak first.",
+      "mode": "Connection",
+      "modes": {
+        "lynxce": "Lynxce line, credits by the minute",
+        "own_key": "Your own Qwen API key, billed by Alibaba Cloud",
+        "none": "Not set up: needs a Qwen API key or a Lynxce sign-in"
+      },
+      "saved": "Saved",
+      "loadFailed": "Could not load voice-call settings",
+      "saveFailed": "Could not save",
+      "ownKey": {
+        "title": "Voice calls · Qwen API key",
+        "note": "In local mode calls use this key with Alibaba Cloud Model Studio directly; that key's Alibaba Cloud account is billed, not Lynxce credits. The key is stored encrypted on the server and never kept in the browser.",
+        "label": "Qwen API key",
+        "placeholder": "sk-…",
+        "save": "Save",
+        "configured": "Saved: {{hint}}",
+        "empty": "Not set",
+        "test": "Test",
+        "testOk": "Connected, ready to call",
+        "remove": "Remove",
+        "removeConfirm": "Calls will use Lynxce credits instead (if signed in). Remove the key?",
+        "removed": "Removed",
+        "help": "Get a key in the Model Studio console"
+      },
+      "floating": "Floating call window",
+      "floatingHint": "When you switch to another tab or window, keep the call in a small always-on-top window with mute and hang-up. Applies to this device only."
+    },
+    "botVoice": {
+      "title": "Call voice",
+      "followDefault": "Account default",
+      "dialogTitle": "{{name}}'s call voice",
+      "useDefault": "Use the account default"
+    },
+    "playFailed": "Could not play the sample",
+    "pip": {
+      "open": "Mini window",
+      "restore": "Back to the call",
+      "working": "Working",
+      "docTitle": "● On call {{time}} · {{name}}",
+      "state": {
+        "listening": "Listening…",
+        "user_speaking": "Listening…",
+        "thinking": "Thinking…",
+        "bot_speaking": "Speaking…"
+      }
+    },
+    "task": {
+      "label": "Bot task",
+      "working": "Working on it…",
+      "stop": "Stop",
+      "needsOk": "Needs your OK: {{summary}}",
+      "needsOkShort": "Needs your OK",
+      "refuse": "Refuse",
+      "approve": "Approve",
+      "done": "Done",
+      "failed": "Couldn't finish",
+      "failedWithSummary": "Couldn't finish · {{summary}}",
+      "cancelled": "Stopped"
+    }
   }
 }

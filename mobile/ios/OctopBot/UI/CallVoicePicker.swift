@@ -19,13 +19,15 @@ struct CallVoicePicker: View {
             if let list {
                 if agent != nil {
                     Section {
-                        row(title: L("call.voice.followDefault"), detail: list.voices.first { $0.id == list.defaultVoice }.map(Self.detail),
-                            selected: selected == nil, voice: nil)
+                        let fallback = list.voices.first { $0.id == list.defaultVoice }
+                        row(title: L("call.voice.followDefault"),
+                            detail: fallback.map { $0.name + " · " + Self.detail($0) },
+                            selected: selected == nil, voice: nil, portrait: fallback)
                     }
                 }
                 Section {
                     ForEach(list.voices) { voice in
-                        row(title: voice.name, detail: Self.detail(voice), selected: selected == voice.id, voice: voice)
+                        row(title: voice.name, detail: Self.detail(voice), selected: selected == voice.id, voice: voice, portrait: voice)
                     }
                 } footer: {
                     Text("call.voice.footer")
@@ -48,10 +50,15 @@ struct CallVoicePicker: View {
         return [voice.style, gender].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func row(title: String, detail: String?, selected: Bool, voice: CallVoice?) -> some View {
+    private func row(title: String, detail: String?, selected: Bool, voice: CallVoice?, portrait: CallVoice?) -> some View {
         HStack(spacing: 12) {
             Button { pick(voice?.id) } label: {
                 HStack(spacing: 12) {
+                    VoiceAvatarView(voice: portrait, url: portrait.flatMap(server.callAvatarURL), size: 52) {
+                        Circle().fill(Palette.surface)
+                            .overlay(Image(systemName: voice == nil ? "arrow.uturn.backward" : "person.wave.2").foregroundStyle(Palette.secondary))
+                    }
+                    .overlay(Circle().stroke(selected ? Color.green : .clear, lineWidth: 2.5).padding(-3))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: title).foregroundStyle(Palette.text)
                         if let detail, !detail.isEmpty {
@@ -67,19 +74,34 @@ struct CallVoicePicker: View {
             }
             .buttonStyle(.plain)
             .disabled(saving)
+            .accessibilityElement(children: .combine)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint(Text("call.voice.pickHint"))
             if let voice {
+                let playing = player.playing == voice.id
                 Button {
                     Haptics.tap()
                     player.toggle(voice.id) { try await server.callVoicePreview(voice.id) }
                 } label: {
-                    Image(systemName: player.playing == voice.id ? "stop.circle.fill" : "play.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.green)
-                        .contentTransition(.symbolEffect(.replace))
+                    ZStack {
+                        Circle().fill(playing ? Color.green : Palette.surface)
+                        if playing && player.loading {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: playing ? "stop.fill" : "play.fill")
+                                .font(.callout.weight(.bold))
+                                .foregroundStyle(playing ? Color.white : Color.green)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                    }
+                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(player.playing == voice.id ? "call.voice.stop" : "call.voice.play"))
+                .accessibilityLabel(Text(playing ? "call.voice.stop" : "call.voice.play"))
+                .accessibilityValue(Text(verbatim: voice.name))
+                .accessibilityIdentifier("voicePreview-\(voice.id)")
             }
         }
         .padding(.vertical, 2)
@@ -95,6 +117,7 @@ struct CallVoicePicker: View {
                 selected = voices.defaultVoice
             }
             list = voices
+            CallVoiceCatalog.shared.update(voices, from: server)
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -129,6 +152,8 @@ struct CallVoicePicker: View {
 @Observable
 final class VoicePreviewPlayer {
     private(set) var playing: String?
+    /// The sample is still downloading.
+    private(set) var loading = false
     private var player: AVAudioPlayer?
     private var job: Task<Void, Never>?
 
@@ -137,10 +162,12 @@ final class VoicePreviewPlayer {
         stop()
         guard !wasPlaying else { return }
         playing = id
+        loading = true
         job = Task {
             defer { if !Task.isCancelled { playing = nil } }
-            guard let url = try? await file(), !Task.isCancelled,
-                  let player = try? AVAudioPlayer(contentsOf: url) else { return }
+            let url = try? await file()
+            loading = false
+            guard let url, !Task.isCancelled, let player = try? AVAudioPlayer(contentsOf: url) else { return }
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try? AVAudioSession.sharedInstance().setActive(true)
             self.player = player
@@ -155,5 +182,6 @@ final class VoicePreviewPlayer {
         player?.stop()
         player = nil
         playing = nil
+        loading = false
     }
 }

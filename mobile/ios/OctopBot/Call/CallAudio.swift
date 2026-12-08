@@ -12,6 +12,8 @@ nonisolated final class CallAudio: @unchecked Sendable {
         var botLevel: @Sendable (Float) -> Void
         /// True while another app (a phone call, Siri) holds the audio.
         var interrupted: @Sendable (Bool) -> Void
+        /// The output changed (speaker, earpiece, a headset); nil when the route has no output.
+        var route: @Sendable (CallRoute?) -> Void = { _ in }
     }
 
     enum Failure: Error { case microphone }
@@ -31,10 +33,15 @@ nonisolated final class CallAudio: @unchecked Sendable {
     private let injected: [Int16]?
     private var injectTimer: DispatchSourceTimer?
     private var injectSent = 0
+    /// Zeros go up while another app holds the audio, so the server keeps the call.
+    private var silenceTimer: DispatchSourceTimer?
+    /// Our own cue is sounding: send silence so the Bot doesn't hear it as the user.
+    private var quietUntil = DispatchTime(uptimeNanoseconds: 0)
 
-    init(handlers: Handlers, injected: [Int16]? = nil) {
+    init(handlers: Handlers, injected: [Int16]? = nil, speaker: Bool = true) {
         self.handlers = handlers
         self.injected = injected
+        self.speaker = speaker
     }
 
     var usesMicrophone: Bool { injected == nil }
@@ -56,6 +63,7 @@ nonisolated final class CallAudio: @unchecked Sendable {
             try startEngine()
             running = true
             if !usesMicrophone { startInjection() }
+            handlers.route(CallRoute.current())
         }
         observe()
     }
@@ -67,6 +75,8 @@ nonisolated final class CallAudio: @unchecked Sendable {
             running = false
             injectTimer?.cancel()
             injectTimer = nil
+            silenceTimer?.cancel()
+            silenceTimer = nil
             player.stop()
             if usesMicrophone { engine.inputNode.removeTap(onBus: 0) }
             player.removeTap(onBus: 0)
@@ -81,11 +91,37 @@ nonisolated final class CallAudio: @unchecked Sendable {
         lock.withLock { muted = value }
     }
 
-    /// Speaker or earpiece. Headphones and Bluetooth win either way.
+    /// Send silence for `seconds` (a cue is playing through the speaker).
+    func holdMicrophone(for seconds: TimeInterval) {
+        guard seconds > 0 else { return }
+        let until = DispatchTime.now() + seconds
+        lock.withLock { if until > quietUntil { quietUntil = until } }
+    }
+
+    /// Speaker or earpiece. Headphones and Bluetooth win either way. The voice fades out and back in
+    /// around the switch, so it neither pops nor cuts off.
     func setSpeaker(_ on: Bool) {
         queue.async { [self] in
+            guard speaker != on else { return }
             speaker = on
+            guard running else { return }
+            fade(to: 0, over: 0.06)
             try? configureSession()
+            fade(to: 1, over: 0.12)
+            handlers.route(CallRoute.current())
+        }
+    }
+
+    /// The route as it is now (for the first draw).
+    func reportRoute() {
+        queue.async { [self] in handlers.route(CallRoute.current()) }
+    }
+
+    /// Back from the background after an interruption ended while we could not take the audio back.
+    func resumeIfNeeded() {
+        queue.async { [self] in
+            guard running, !engine.isRunning || silenceTimer != nil else { return }
+            restartOnQueue()
         }
     }
 
@@ -99,13 +135,30 @@ nonisolated final class CallAudio: @unchecked Sendable {
         }
     }
 
-    /// Drop everything queued (the user cut in).
+    /// Drop everything queued (the user cut in), with a 30 ms fade instead of a click.
     func flush() {
         queue.async { [self] in
             guard running else { return }
+            if player.isPlaying { fade(to: 0, over: 0.03) }
             player.stop()
             if engine.isRunning { player.play() }
+            engine.mainMixerNode.outputVolume = 1
             handlers.botLevel(0)
+        }
+    }
+
+    /// Ramp the output volume. Called on `queue`; the steps are short enough to block it.
+    private func fade(to target: Float, over seconds: TimeInterval) {
+        guard engine.isRunning else {
+            engine.mainMixerNode.outputVolume = target
+            return
+        }
+        let mixer = engine.mainMixerNode
+        let start = mixer.outputVolume
+        let steps = 6
+        for step in 1...steps {
+            mixer.outputVolume = start + (target - start) * Float(step) / Float(steps)
+            usleep(useconds_t(seconds / Double(steps) * 1_000_000))
         }
     }
 
@@ -115,11 +168,15 @@ nonisolated final class CallAudio: @unchecked Sendable {
         let session = AVAudioSession.sharedInstance()
         var options: AVAudioSession.CategoryOptions = [.mixWithOthers, .allowBluetoothHFP]
         if speaker { options.insert(.defaultToSpeaker) }
+        // `voiceChat` keeps voice processing (echo cancellation) on in both speaker and earpiece.
         try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
         try? session.setPreferredSampleRate(48_000)
         try? session.setPreferredIOBufferDuration(0.02)
+        // Cue sounds and haptics are muted while recording unless allowed.
+        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true)
-        try? session.overrideOutputAudioPort(speaker ? .speaker : .none)
+        // A headset that is plugged in wins over the speaker.
+        try? session.overrideOutputAudioPort(speaker && !CallRoute.hasExternalOutput(session) ? .speaker : .none)
     }
 
     /// (Re)build the graph for the current route and start. Called on `queue`.
@@ -150,7 +207,7 @@ nonisolated final class CallAudio: @unchecked Sendable {
     private func captured(_ buffer: AVAudioPCMBuffer) {
         guard let resampler else { return }
         let samples = resampler.convert(buffer)
-        let (frames, silent) = lock.withLock { (framer.push(samples), muted) }
+        let (frames, silent) = lock.withLock { (framer.push(samples), muted || DispatchTime.now() < quietUntil) }
         for frame in frames { send(frame, silent: silent) }
     }
 
@@ -167,15 +224,43 @@ nonisolated final class CallAudio: @unchecked Sendable {
     private func restart() {
         queue.async { [self] in
             guard running else { return }
-            engine.stop()
-            do {
-                try configureSession()
-                try startEngine()
-                handlers.interrupted(false)
-            } catch {
-                handlers.interrupted(true)
-            }
+            restartOnQueue()
         }
+    }
+
+    private func restartOnQueue() {
+        engine.stop()
+        do {
+            try configureSession()
+            engine.mainMixerNode.outputVolume = 0
+            try startEngine()
+            fade(to: 1, over: 0.12)
+            stopSilence()
+            handlers.interrupted(false)
+        } catch {
+            startSilence()
+            handlers.interrupted(true)
+        }
+        handlers.route(CallRoute.current())
+    }
+
+    /// While the microphone is gone (a phone call, an alarm), keep the uplink's steady stream of zeros.
+    private func startSilence() {
+        guard silenceTimer == nil, usesMicrophone else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        let frame = Data(count: CallPCM.frameSamples * 2)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(40), leeway: .milliseconds(5))
+        timer.setEventHandler { [handlers] in
+            handlers.micLevel(0)
+            handlers.frame(frame)
+        }
+        silenceTimer = timer
+        timer.resume()
+    }
+
+    private func stopSilence() {
+        silenceTimer?.cancel()
+        silenceTimer = nil
     }
 
     private func observe() {
@@ -184,6 +269,12 @@ nonisolated final class CallAudio: @unchecked Sendable {
             guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             if type == .began {
+                queue.async {
+                    guard self.running else { return }
+                    self.player.stop()
+                    self.startSilence()
+                }
+                handlers.botLevel(0)
                 handlers.interrupted(true)
             } else {
                 // Resume even without `.shouldResume`: the call is still live on the server.
@@ -197,10 +288,19 @@ nonisolated final class CallAudio: @unchecked Sendable {
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
             self?.restart()
         })
-        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] _ in
-            self?.queue.async {
-                guard let self, self.running else { return }
-                if !self.engine.isRunning { self.restart() }
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] note in
+            guard let self else { return }
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            queue.async { [self] in
+                guard self.running else { return }
+                // Headphones unplugged: back to the user's choice (speaker or earpiece), not whatever iOS picks.
+                if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable {
+                    try? AVAudioSession.sharedInstance().overrideOutputAudioPort(
+                        self.speaker && !CallRoute.hasExternalOutput() ? .speaker : .none
+                    )
+                }
+                if !self.engine.isRunning { self.restartOnQueue() }
+                self.handlers.route(CallRoute.current())
             }
         })
     }
@@ -219,7 +319,7 @@ nonisolated final class CallAudio: @unchecked Sendable {
             guard let self else { return }
             let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e9
             let due = Int(elapsed * CallPCM.inputRate) / frame
-            let silent = lock.withLock { muted }
+            let silent = lock.withLock { muted || DispatchTime.now() < quietUntil }
             while injectSent < due {
                 let start = injectSent * frame
                 let chunk: [Int16] = start < injected.count

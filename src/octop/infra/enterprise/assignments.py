@@ -116,30 +116,32 @@ def assignment_visibility_sql(resource_type: str, key_expr: str) -> str:
     A department row matches the account's main department, and also every department below
     it when ``include_children`` is set: the main department's ``path`` holds the row's id.
     Department ids are ULIDs; the row must also name a real department, so an id carrying a
-    ``LIKE`` wildcard can never widen the match.
+    ``LIKE`` wildcard can never widen the match. Inner aliases carry an ``oa_`` prefix so they
+    never shadow the caller's own (``a.agent_id`` names the agents table, not ``org_assignments``).
     """
     match = (
-        "(a.subject_type = 'org'"
-        " OR (a.subject_type = 'user' AND a.subject_id = CAST(u.id AS TEXT))"
-        " OR (a.subject_type = 'role' AND a.subject_id = u.role)"
-        " OR (a.subject_type = 'group' AND a.subject_id IN ("
-        "SELECT m.user_group_id FROM user_group_member m"
-        " JOIN user_group ug ON ug.user_group_id = m.user_group_id AND ug.enabled = 1"
-        " WHERE m.user_id = u.id))"
-        " OR (a.subject_type = 'department' AND u.department_id IS NOT NULL AND ("
-        "a.subject_id = u.department_id"
-        " OR (a.include_children = 1 AND EXISTS (SELECT 1 FROM org_departments d"
-        " WHERE d.department_id = u.department_id"
-        " AND d.path LIKE '%/' || a.subject_id || '/%'"
-        " AND EXISTS (SELECT 1 FROM org_departments x WHERE x.department_id = a.subject_id))))))"
+        "(oa_a.subject_type = 'org'"
+        " OR (oa_a.subject_type = 'user' AND oa_a.subject_id = CAST(oa_u.id AS TEXT))"
+        " OR (oa_a.subject_type = 'role' AND oa_a.subject_id = oa_u.role)"
+        " OR (oa_a.subject_type = 'group' AND oa_a.subject_id IN ("
+        "SELECT oa_m.user_group_id FROM user_group_member oa_m"
+        " JOIN user_group oa_g ON oa_g.user_group_id = oa_m.user_group_id AND oa_g.enabled = 1"
+        " WHERE oa_m.user_id = oa_u.id))"
+        " OR (oa_a.subject_type = 'department' AND oa_u.department_id IS NOT NULL AND ("
+        "oa_a.subject_id = oa_u.department_id"
+        " OR (oa_a.include_children = 1 AND EXISTS (SELECT 1 FROM org_departments oa_d"
+        " WHERE oa_d.department_id = oa_u.department_id"
+        " AND oa_d.path LIKE '%/' || oa_a.subject_id || '/%'"
+        " AND EXISTS (SELECT 1 FROM org_departments oa_x"
+        " WHERE oa_x.department_id = oa_a.subject_id))))))"
     )
-    resource = f"a.resource_type = '{resource_type}' AND a.resource_key = {key_expr}"
+    resource = f"oa_a.resource_type = '{resource_type}' AND oa_a.resource_key = {key_expr}"
     return (
-        "EXISTS (SELECT 1 FROM users u WHERE u.id = ?"
-        " AND NOT EXISTS (SELECT 1 FROM org_assignments a"
-        f" WHERE {resource} AND a.mode = 'denied' AND {match})"
-        " AND (NOT EXISTS (SELECT 1 FROM org_assignments a"
-        f" WHERE {resource} AND a.mode <> 'denied')"
-        " OR EXISTS (SELECT 1 FROM org_assignments a"
-        f" WHERE {resource} AND a.mode <> 'denied' AND {match})))"
+        "EXISTS (SELECT 1 FROM users oa_u WHERE oa_u.id = ?"
+        " AND NOT EXISTS (SELECT 1 FROM org_assignments oa_a"
+        f" WHERE {resource} AND oa_a.mode = 'denied' AND {match})"
+        " AND (NOT EXISTS (SELECT 1 FROM org_assignments oa_a"
+        f" WHERE {resource} AND oa_a.mode <> 'denied')"
+        " OR EXISTS (SELECT 1 FROM org_assignments oa_a"
+        f" WHERE {resource} AND oa_a.mode <> 'denied' AND {match})))"
     )

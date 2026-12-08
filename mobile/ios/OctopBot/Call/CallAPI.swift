@@ -54,6 +54,34 @@ extension ServerBackend {
         _ = try await callJSON(.put, "/api/voice-call/default", json: ["voice": voice])
     }
 
+    /// The voice's portrait, from the `avatar` path the voice list gave.
+    func callAvatarURL(_ voice: CallVoice) -> URL? {
+        voice.avatarURL(base: callBaseURL)
+    }
+
+    func callPreferences() async throws -> CallPreferences {
+        CallPreferences(try await callJSON(.get, "/api/voice-call/preferences"))
+    }
+
+    /// "接通后 Bot 先打招呼".
+    func setCallGreeting(_ greeting: Bool) async throws -> CallPreferences {
+        CallPreferences(try await callJSON(.put, "/api/voice-call/preferences", json: ["greeting": greeting]))
+    }
+
+    /// The user's own 千问 key goes to the server only (stored encrypted there); the phone keeps nothing.
+    func saveCallKey(_ key: String) async throws -> CallPreferences {
+        CallPreferences(try await callJSON(.put, "/api/voice-call/own-key", json: ["api_key": key]))
+    }
+
+    func removeCallKey() async throws -> CallPreferences {
+        CallPreferences(try await callJSON(.delete, "/api/voice-call/own-key"))
+    }
+
+    /// Tests `key`, or the saved key when nil.
+    func testCallKey(_ key: String? = nil) async throws -> CallKeyTest {
+        CallKeyTest(try await callJSON(.post, "/api/voice-call/own-key/test", json: key.map { ["api_key": $0] } ?? [:]))
+    }
+
     /// The voice's ~5 s sample, downloaded once into Caches.
     func callVoicePreview(_ voice: String) async throws -> URL {
         let folder = URL.cachesDirectory.appending(path: "voice-previews", directoryHint: .isDirectory)

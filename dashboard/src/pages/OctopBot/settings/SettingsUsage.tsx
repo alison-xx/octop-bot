@@ -50,7 +50,14 @@ const OTHER_COLOR = "var(--settings-other, #c7c7cb)";
 const RANK_PREVIEW = 6;
 
 /** Purposes the ledger records; anything else shows as "other". */
-const KNOWN_SOURCES = ["chat", "cron", "side_chat", "ask_agent", "portal"];
+const KNOWN_SOURCES = [
+  "chat",
+  "cron",
+  "side_chat",
+  "ask_agent",
+  "portal",
+  "voice_call",
+];
 
 function customBucket(days: number): UsageBucket {
   if (days <= 2) return "hour";
