@@ -297,6 +297,8 @@ function ThemedApp() {
                 element={botEdition ? <BotClientSetupRoute /> : <SetupPage />}
               />
               {!botEdition && <Route path="/invite" element={<InvitePage />} />}
+              {/* Enterprise invite links (private deployments), in either edition. */}
+              <Route path="/join" element={<InvitePage />} />
               <Route path="/share/:shareId" element={<SharePage />} />
               <Route
                 path="/*"

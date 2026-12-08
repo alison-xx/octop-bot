@@ -6386,18 +6386,17 @@
       "dirty": "待刷新",
       "atomFailed": "记忆加载失败。",
       "branchEmpty": "此主题暂无记忆。",
-      "openTopic": "在记忆树中查看此主题"
+      "openTopic": "在记忆库中查看此主题"
     },
     "workspace": {
       "care": "情绪与关心",
       "account": "当前账号",
-      "library": "记忆树",
+      "library": "记忆库",
       "all": "全部记忆",
       "pending": "待确认",
-      "categoryLabel": "设置栏目",
+      "scopeLabel": "设置范围",
       "expert": "当前专家",
       "global": "全局默认",
-      "globalScope": "提取模型与记忆规则",
       "sharing": "共享与接入",
       "saveExpert": "保存专家设置",
       "saveGlobal": "保存全局默认"
@@ -7331,36 +7330,6 @@
       "compaction": "上下文压缩",
       "manual": "手动录入",
       "total": "{{n}} 条"
-    },
-    "care": {
-      "when": "在关心时段内，等对话闲下来再联系你。",
-      "window": "关心时段",
-      "intensity": "强度 {{count}}"
-    },
-    "topicBrowser": {
-      "open": "查看完整记忆树",
-      "top": "按记忆数量展示前 {{n}} 个主题，共 {{total}} 个",
-      "loaded": "已载入 {{n}} 条记忆",
-      "loadFailed": "主题加载失败。",
-      "empty": "还没有记忆主题。产生长期记忆后，主题会显示在这里。",
-      "alias": "也叫 {{names}}",
-      "dirty": "待刷新",
-      "atomFailed": "记忆加载失败。",
-      "branchEmpty": "此主题暂无记忆。",
-      "openTopic": "在记忆库中查看此主题"
-    },
-    "workspace": {
-      "care": "情绪与关心",
-      "account": "当前账号",
-      "library": "记忆库",
-      "all": "全部记忆",
-      "pending": "待确认",
-      "scopeLabel": "设置范围",
-      "expert": "当前专家",
-      "global": "全局默认",
-      "sharing": "共享与接入",
-      "saveExpert": "保存专家设置",
-      "saveGlobal": "保存全局默认"
     }
   },
   "personalization": {
@@ -8397,7 +8366,9 @@
     "validateFailed": "邀请码无效",
     "createFailed": "创建账号失败",
     "successTitle": "注册成功",
-    "successHint": "正在为你登录…"
+    "successHint": "正在为你登录…",
+    "pendingTitle": "申请已提交",
+    "pendingHint": "管理员通过后，用刚才的用户名和密码登录。"
   },
   "resourceVisibility": {
     "label": "谁可以使用",
@@ -10988,7 +10959,8 @@
         "members": "成员与部门",
         "models": "模型",
         "audit": "审计",
-        "license": "许可证"
+        "license": "许可证",
+        "invites": "邀请与审批"
       },
       "models": {
         "title": "企业模型",
@@ -11080,6 +11052,38 @@
           "bot_action": "Bot 动作",
           "system": "系统",
           "other": "其他"
+        }
+      },
+      "invites": {
+        "title": "邀请与审批",
+        "description": "生成邀请链接发给同事。需要审批的链接注册后先等待管理员通过，通过后才能登录。",
+        "external": "这个企业实例的成员由灵策组织管理，请在灵策的企业后台邀请和审批成员。",
+        "waiting": "等待审批",
+        "noneWaiting": "目前没有等待审批的申请。",
+        "approve": "通过",
+        "reject": "拒绝",
+        "approved": "已通过，对方现在可以登录",
+        "rejected": "已拒绝，该账号已删除",
+        "decideFailed": "操作失败",
+        "links": "邀请链接",
+        "requireApproval": "需要审批",
+        "department": "加入部门",
+        "noDepartment": "不指定部门",
+        "expires": "有效期",
+        "days": "天",
+        "create": "生成链接",
+        "createFailed": "生成邀请链接失败",
+        "copied": "链接已复制",
+        "copy": "复制链接",
+        "stop": "停用",
+        "noLinks": "还没有邀请链接。",
+        "needsApproval": "需审批",
+        "open": "直接加入",
+        "used": "已使用 {{count}} 次",
+        "status": {
+          "active": "有效",
+          "expired": "已过期",
+          "disabled": "已停用"
         }
       }
     }

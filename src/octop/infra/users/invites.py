@@ -8,12 +8,14 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
 from octop.infra.db.repos._base import now_ts
 from octop.infra.db.repos.invites import InviteRepo, InviteRow, invite_status_payload
 from octop.infra.db.services import SharedServices
+from octop.infra.desktop import bot_enterprise_org_id
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import Role, User
 from octop.infra.users.password import hash_password, validate_password_policy
@@ -85,6 +87,8 @@ class InviteService:
         max_uses: int = DEFAULT_MAX_USES,
         role_name: str | None = None,
         role: str | None = None,
+        require_approval: bool = False,
+        department_id: str | None = None,
     ) -> InviteRow:
         days = int(expires_in_days)
         if days < MIN_EXPIRES_DAYS or days > MAX_EXPIRES_DAYS:
@@ -109,6 +113,8 @@ class InviteService:
                     max_uses=max_uses,
                     role_name=role_name,
                     role=role,
+                    require_approval=require_approval,
+                    department_id=department_id,
                 )
                 self._services.audit_repo.write(
                     actor=actor_username,
@@ -173,7 +179,11 @@ class InviteService:
             raise OctopError(ErrorCode.INVITE_INVALID, "invite code required", status=400)
         row = self._usable_invite(cleaned)
         _role_defaults_for_invite(self._services.db, row)
-        return {"ok": True, "expires_at": row.expires_at}
+        return {
+            "ok": True,
+            "expires_at": row.expires_at,
+            "require_approval": row.require_approval,
+        }
 
     def redeem(
         self,
@@ -210,12 +220,17 @@ class InviteService:
         normalized_email = parse_optional_email(email)
         from octop.infra.enterprise.license import seat_taken  # noqa: PLC0415
 
+        usable = self._usable_invite(cleaned_code)
+        if usable.require_approval and bot_enterprise_org_id():
+            # On a Lynxce-hosted instance Lynxce admits members; no local waiting accounts.
+            raise OctopError(ErrorCode.INVITE_DISABLED, "invite disabled")
         account_role, perm_list, policy_pairs, role_name = _role_defaults_for_invite(
-            self._services.db,
-            self._usable_invite(cleaned_code),
+            self._services.db, usable
         )
         try:
-            with seat_taken(self._services):
+            # A waiting account is disabled and takes no seat until it is approved
+            # (``UserManager.enable`` checks the seat then).
+            with nullcontext() if usable.require_approval else seat_taken(self._services):
                 user_id, _invite = self._repo.redeem_creating_user(
                     code=cleaned_code,
                     username=cleaned_username,
@@ -256,11 +271,14 @@ class InviteService:
             locale=loc,
             permissions=perm_list,
         )
-        register_user(user)
+        if not _invite.require_approval:
+            # A waiting account stays out of the signed-in cache until it is approved.
+            register_user(user)
         self._services.audit_repo.write(
             actor=cleaned_username,
             action="invite.redeem",
             target=cleaned_code,
+            payload='{"pending": true}' if _invite.require_approval else None,
         )
         return user
 

@@ -3,17 +3,24 @@ import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCan } from "../../../utils/permissions";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
+import SettingsEnterpriseInvites from "./SettingsEnterpriseInvites";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
 
-type Tab = "members" | "models" | "audit" | "license";
+type Tab = "members" | "invites" | "models" | "audit" | "license";
 
 const TABS = [
   {
     key: "members",
     labelKey: "botSettings.enterprise.tabs.members",
+    permission: "org.members",
+  },
+  {
+    // Private deployments: invite links and accounts waiting for approval.
+    key: "invites",
+    labelKey: "botSettings.enterprise.tabs.invites",
     permission: "org.members",
   },
   {
@@ -43,13 +50,15 @@ export default function SettingsEnterprise({
   license = false,
 }: {
   mode: "manage" | "offer";
-  /** A private deployment: offer the seat license tab. */
+  /** A private deployment: offer the seat license and invite tabs. */
   license?: boolean;
 }) {
   const user = useCurrentUser();
   const tabs = TABS.filter(
     (tab) =>
-      (tab.key !== "license" || license) &&
+      // License and invite links belong to a private deployment; Lynxce admits members
+      // of a hosted company.
+      ((tab.key !== "license" && tab.key !== "invites") || license) &&
       (!user || userCan(user, tab.permission)),
   );
   const [picked, setPicked] = useState<Tab>("members");
@@ -64,6 +73,8 @@ export default function SettingsEnterprise({
       )}
       {active === "audit" ? (
         <SettingsEnterpriseAudit />
+      ) : active === "invites" ? (
+        <SettingsEnterpriseInvites />
       ) : active === "models" ? (
         <SettingsEnterpriseModels />
       ) : active === "license" ? (

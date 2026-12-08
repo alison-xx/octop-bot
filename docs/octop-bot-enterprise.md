@@ -537,6 +537,17 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
   - 导出操作本身记一条 `audit.export`，类别为 `security`。
 - 设置 → 企业里新增「审计」标签。
 
+### 13.8 E2h 邀请链接与审批加入（实现说明）
+
+- 只在私有化部署（本地目录、没有 `OCTOP_BOT_ENTERPRISE_ORG_ID`）上开放。灵策托管的企业由灵策管理成员，这些接口在托管实例上返回 404，设置页也不显示「邀请与审批」标签。灵策 L5（邀请码、加入申请、审批）上线后，托管实例改为用当事人自己的灵策会话转发，接口约定已和灵策侧对齐。
+- 迁移 040 给 `user_invites` 加两列：`require_approval` 和 `department_id`。记录版本已越过这次迁移的数据库，启动时也会补上这两列。
+- 管理员（`org.members`）在「企业 → 邀请与审批」生成链接 `<站点>/join?code=…`，可以选择是否需要审批、新成员加入哪个部门、有效期。链接指定的角色必须是创建者有权授予的（`may_manage_account`，非系统管理员不能给出系统管理员角色，也不能给出比自己更多的权限）。
+- 用需要审批的链接注册，账号会先停用，状态记为 `employment_status = 'pending'`。注册接口返回 `{"status": "pending"}`，不给登录令牌，也不创建 Bot。待审批的账号不占席位。
+- 管理员批准时，走 `UserManager.enable` 启用账号（席位已满会被拒绝，账号继续等待），把状态改为 active，然后创建第一个 Bot。拒绝时删除这个账号，用户名可以重新使用。两种操作分别记为 `user.join_approve` 和 `user.join_reject`，归入「成员」类别。
+- 灵策目录同步只处理灵策 SSO 账号，不会启用本地正在等待审批的账号（有测试覆盖）。
+- 接口：`GET/POST /api/enterprise/invites`、`POST /api/enterprise/invites/{id}/disable`、`GET /api/enterprise/join-requests`、`POST /api/enterprise/join-requests/{user_id}/approve|reject`。
+- 网页版和桌面版都新增 `/join` 页，沿用原有的邀请注册页；遇到需要审批的链接，页面显示「申请已提交」，管理员通过后再登录。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

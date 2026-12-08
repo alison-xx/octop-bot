@@ -237,6 +237,9 @@ async def redeem_invite(
 ) -> dict[str, Any]:
     """Create a user from an enabled invite and return a login token.
 
+    An enterprise invite that needs approval returns ``{"status": "pending"}`` instead: the
+    account waits, disabled, until an administrator approves it.
+
     Also bootstraps the same default ``general-assistant`` expert as the setup
     wizard (auto-allocated agent id; setup pins ``main`` for the first admin).
     """
@@ -251,7 +254,12 @@ async def redeem_invite(
         locale=locale,
     )
     from octop.infra.agents.experts.default_agent import try_bootstrap_default_agent
+    from octop.infra.db.repos.invites import PENDING
 
+    created = server.services.user_repo.get(user.id)
+    if created is not None and created.employment_status == PENDING:
+        # The company approves this account first; the Bot is created on approval.
+        return {"status": PENDING}
     await try_bootstrap_default_agent(server, user_id=user.id, locale=user.locale)
     server.services.user_repo.touch_last_login(user.id)
     from octop.infra.auth.tokens import PURPOSE_ACCESS

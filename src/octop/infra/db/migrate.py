@@ -151,6 +151,15 @@ def _ensure_audit_categories_schema(db: DatabasePool) -> None:
         conn.executescript(body)
 
 
+def _ensure_invite_approval_schema(db: DatabasePool) -> None:
+    """Migration 040, idempotent on either dialect: invites that need approval to join, and
+    the department new members join. Also run when a recorded version skipped the file."""
+    if not _table_exists(db, "user_invites"):
+        return
+    _ensure_column(db, "user_invites", "require_approval", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "user_invites", "department_id", "TEXT")
+
+
 def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
     """v30: group delegation records and hop limits. Idempotent, also after a v27 repair."""
     if not _table_exists(db, "bot_groups"):
@@ -2640,6 +2649,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_invite_redemptions_schema(db)
             if max_version >= 39:
                 _ensure_audit_categories_schema(db)
+            if max_version >= 40:
+                _ensure_invite_approval_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2695,6 +2706,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_invite_redemptions_schema(db)
     if max_version >= 39:
         _ensure_audit_categories_schema(db)
+    if max_version >= 40:
+        _ensure_invite_approval_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -2744,6 +2757,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 37:
         _ensure_org_departments_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 40:
+        _ensure_invite_approval_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
