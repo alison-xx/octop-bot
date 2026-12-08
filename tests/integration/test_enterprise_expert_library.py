@@ -13,7 +13,7 @@ from octop.infra.enterprise import expert_library
 from octop.infra.enterprise.license import state as license_state
 from octop.infra.enterprise.roles import ORG_ADMIN_PERMISSIONS, seed_enterprise_roles
 from octop.infra.errors import OctopError
-from tests.support.auth import create_user, resolve_user_id
+from tests.support.auth import auth_header, create_user, resolve_user_id
 
 posix_only = pytest.mark.skipif(
     os.name != "posix", reason="local_shell backend workspace file ops unsupported on Windows"
@@ -277,3 +277,26 @@ async def test_a_library_install_is_managed_and_a_push_keeps_to_its_template(com
     assert r.status_code == 201, r.text
     row = await _running(c, sales, r.json()["agent_id"])
     assert (row["managed_by"], row["managed_template_id"]) == ("enterprise", other_id)
+
+
+async def test_a_password_sign_in_brings_the_bot_even_when_its_name_is_taken(company):
+    c, srv, ops, sales, _dev, ids, expert_id, _ = company
+    mine = await c.post(
+        "/api/agents/from-expert/default", headers=sales, json={"name": "Front desk"}
+    )
+    assert mine.status_code == 201, mine.text
+    await _rules(
+        c,
+        ops,
+        expert_id,
+        [{"subject_type": "user", "subject_id": str(ids["sales"]), "mode": "required"}],
+    )
+    sales = await auth_header(c, username="sales")
+    async with asyncio.timeout(30):
+        while True:
+            rows = (await c.get("/api/agents", headers=sales)).json()
+            managed = [row for row in rows if row.get("managed_by") == "enterprise"]
+            if managed:
+                break
+            await asyncio.sleep(0.05)
+    assert managed[0]["name"] == "Front desk 2"

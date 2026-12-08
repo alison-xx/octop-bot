@@ -39,6 +39,7 @@ PERSONA_FILES = frozenset(
     {"soul.md", "identity.md", "agents.md", "tools.md", "heartbeat.md", "proactive.md"}
 )
 SKILL_ROOTS = ("skills", ".octop/skills")
+SUBAGENT_ROOTS = ("agents", ".octop/agents")
 # Skill settings a Bot's config holds; a locked Bot keeps its own values.
 SKILL_CONFIG_KEYS = ("skills_disabled", "skills_enabled")
 
@@ -52,19 +53,29 @@ def part_of_path(path: str) -> str | None:
     Spellings of the same file (``./``, ``//``, ``a/../``, letter case on a case-insensitive
     disk) count as that file.
     """
-    rel = posixpath.normpath("/" + path.strip().replace("\\", "/")).lstrip("/").casefold()
-    if (
-        rel in PERSONA_FILES
-        or rel == "agents"
-        or (rel.startswith("agents/") and rel.endswith(".md"))
-    ):
+    rel = _normalized(path)
+    if rel in PERSONA_FILES:
         return PART_PERSONA
-    if rel == ".octop":  # holds .octop/skills
-        return PART_SKILLS
+    for root in SUBAGENT_ROOTS:
+        if rel == root or (rel.startswith(root + "/") and rel.endswith(".md")):
+            return PART_PERSONA
     for root in SKILL_ROOTS:
         if rel == root or rel.startswith(root + "/"):
             return PART_SKILLS
     return None
+
+
+def _normalized(path: str) -> str:
+    return posixpath.normpath("/" + path.strip().replace("\\", "/")).lstrip("/").casefold()
+
+
+def parts_of_path(path: str) -> frozenset[str]:
+    """Every lockable part a change to *path* touches: ``.octop`` holds sub-agents and
+    skills alike, so changing it as a whole touches both."""
+    if _normalized(path) == ".octop":
+        return frozenset({PART_PERSONA, PART_SKILLS})
+    part = part_of_path(path)
+    return frozenset({part}) if part else frozenset()
 
 
 def can_manage_templates(user: Any) -> bool:
@@ -126,7 +137,7 @@ def assert_paths_unlocked(services: Any, agent_id: str, paths: list[str]) -> Non
     if not locked:
         return
     for path in paths:
-        if part_of_path(path) in locked:
+        if parts_of_path(path) & locked:
             raise OctopError.localized(ErrorCode.ENTERPRISE_MANAGED_LOCKED, status=403)
 
 
@@ -242,7 +253,9 @@ async def install_assigned(
                     registry=registry,
                     user=user,
                     expert_id=key,
-                    options=PublishedExpertInstallOptions(name=row.name),
+                    options=PublishedExpertInstallOptions(
+                        name=_free_name(services, int(user.id), row.name)
+                    ),
                 )
             except Exception:
                 logger.warning("company Bot %s not installed for user %s", key, user.id)
@@ -254,6 +267,21 @@ async def install_assigned(
             )
             created.append(agent_id)
     return created
+
+
+def _free_name(services: Any, user_id: int, name: str) -> str:
+    """*name*, or *name* with the first free number after it, among the member's Bots.
+
+    A Bot the member already named like the template must not keep the company's Bot from
+    arriving; what installed it is the install record, not the name.
+    """
+    taken = {row.name for row in services.agent_repo.list_by_user(user_id)}
+    if name not in taken:
+        return name
+    n = 2
+    while f"{name} {n}" in taken:
+        n += 1
+    return f"{name} {n}"
 
 
 async def install_for_members(
@@ -354,6 +382,7 @@ __all__ = [
     "managed_fields",
     "managed_template",
     "part_of_path",
+    "parts_of_path",
     "push_template",
     "record_install",
     "template_visible",

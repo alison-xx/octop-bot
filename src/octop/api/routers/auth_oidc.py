@@ -18,7 +18,7 @@ from octop.api.common.sso_cookie import (
     set_sso_state_cookie,
 )
 from octop.api.deps import get_server, require_permission, sign_token
-from octop.api.routers.auth import _user_json
+from octop.api.routers.auth import _user_json, install_company_bots
 from octop.infra.auth.sso.service import SsoService
 from octop.infra.auth.tokens import PURPOSE_ACCESS
 from octop.infra.errors import ErrorCode, OctopError
@@ -72,6 +72,7 @@ async def exchange_login_code_response(code: str, server: Any) -> dict[str, Any]
     row = server.services.user_repo.get(user.id)
     mfa_version = int(row.mfa_version) if row is not None else 0
     password_version = int(row.password_version) if row is not None else 0
+    install_company_bots(server, user)
     return {
         "access_token": sign_token(
             secret,
