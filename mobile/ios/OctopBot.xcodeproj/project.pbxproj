@@ -46,6 +46,7 @@
 		48A64B85EA6630E6B2726D3A /* CallSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00AF41E91684A22E6917138 /* CallSession.swift */; };
 		490AFBA8AFF905E354E54003 /* ModelSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1756C8C39D74C44CAA49DC /* ModelSourcesView.swift */; };
 		4BACAF514D63D9CBB1311E3D /* CreditStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFCE63FDD2FE3C02C5B5158 /* CreditStore.swift */; };
+		4E2883E4F267DF9DCFD69B2C /* EnterpriseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CB708523CD17C0A98E6ACB7 /* EnterpriseView.swift */; };
 		50D8356BA21790C2FFF46F1D /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2022CECD87289127591F30D /* AppUpdater.swift */; };
 		51951180E53B0EE7B70B33F5 /* call-tone-dialing.wav in Resources */ = {isa = PBXBuildFile; fileRef = D76239CD466FD20BCB87C9EC /* call-tone-dialing.wav */; };
 		550BCB88A8424F0EE6A4681D /* Connectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5127FE8693B198B4CB46ADA5 /* Connectors.swift */; };
@@ -133,6 +134,7 @@
 		EA297B61F0C561F42B6FF1E8 /* CallPCM.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CEA1B02A8652DBF943B0D07 /* CallPCM.swift */; };
 		EB7BE5549AECE1B3D2128E41 /* Friends.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E76F3BD1ABBE253A4AAAE7C /* Friends.swift */; };
 		EBB997185C9A07C3037A7A97 /* connector-dingtalk-cli.png in Resources */ = {isa = PBXBuildFile; fileRef = 839D87CABD2E223EEE1B01AD /* connector-dingtalk-cli.png */; };
+		EBF4DC6ECF935449CA760D25 /* Enterprise.swift in Sources */ = {isa = PBXBuildFile; fileRef = A485FD71B67E5DD8267935FC /* Enterprise.swift */; };
 		F2ED60F819DD51A46615A4E4 /* CloudComputerFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 226FEDB7E21C711880C1281F /* CloudComputerFloat.swift */; };
 		F3D876FD3A35D7BA841D4A60 /* CallPolishTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3518DCE8AD0A1B00BC69451A /* CallPolishTests.swift */; };
 		F3F52925138F82147211FBC8 /* DeviceBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD0386C1154594D3587BBE1 /* DeviceBackend.swift */; };
@@ -254,6 +256,7 @@
 		8440211F944824A3D10B8571 /* call-tone-reconnecting.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-reconnecting.wav"; sourceTree = "<group>"; };
 		853AB250E633AC85F64B4B8E /* ServerBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerBackend.swift; sourceTree = "<group>"; };
 		8B0D044DCA559D07FCE3738E /* CreditPacks.storekit */ = {isa = PBXFileReference; path = CreditPacks.storekit; sourceTree = "<group>"; };
+		8CB708523CD17C0A98E6ACB7 /* EnterpriseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnterpriseView.swift; sourceTree = "<group>"; };
 		8E847F28183B939192CC1135 /* CallActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallActivityWidget.swift; sourceTree = "<group>"; };
 		8EB071C92ED5A261D01C5D93 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8FD0386C1154594D3587BBE1 /* DeviceBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBackend.swift; sourceTree = "<group>"; };
@@ -268,6 +271,7 @@
 		9D571B602D444EEE48A8962B /* soft-characters.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "soft-characters.json"; sourceTree = "<group>"; };
 		9DC7155037CC6E57FDAE87D8 /* CallPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPolicy.swift; sourceTree = "<group>"; };
 		A23779857A893677A841A4DC /* call-tone-ended.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "call-tone-ended.wav"; sourceTree = "<group>"; };
+		A485FD71B67E5DD8267935FC /* Enterprise.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Enterprise.swift; sourceTree = "<group>"; };
 		A4E82E7227484F22CB6A5433 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A58EF3F0541F5BFE3F7F8B17 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A5A93DDE92B3340BEADC3E44 /* connector-ctrip-wendao.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-ctrip-wendao.png"; sourceTree = "<group>"; };
@@ -350,6 +354,7 @@
 				5127FE8693B198B4CB46ADA5 /* Connectors.swift */,
 				5466325A942736154E927DB0 /* CreditAccount.swift */,
 				8FD0386C1154594D3587BBE1 /* DeviceBackend.swift */,
+				A485FD71B67E5DD8267935FC /* Enterprise.swift */,
 				E35158BD983E0060775BA507 /* FileOpener.swift */,
 				1E76F3BD1ABBE253A4AAAE7C /* Friends.swift */,
 				654F1EA9228A98F1B0138F76 /* GroupPeople.swift */,
@@ -563,6 +568,7 @@
 				907AB42893D627DBB3D18BB9 /* ConnectorsView.swift */,
 				60FE975D80457770F2B56FE7 /* CreditsView.swift */,
 				343AF3E3336B6CFB100D14E9 /* DeviceConnectorsSection.swift */,
+				8CB708523CD17C0A98E6ACB7 /* EnterpriseView.swift */,
 				F4D71AB2552598E90ADFEE35 /* FriendsViews.swift */,
 				912168532D30A262BD84F569 /* GroupPeopleViews.swift */,
 				3673E4497A330EC42D8B0AE4 /* GroupRoomView.swift */,
@@ -859,6 +865,8 @@
 				37F1A56BA2414A8FA7B4E481 /* DeviceConnectors.swift in Sources */,
 				856A4C7A9C1B74456161BF67 /* DeviceConnectorsSection.swift in Sources */,
 				044362808CB115B60ADFA0EF /* DeviceFormat.swift in Sources */,
+				EBF4DC6ECF935449CA760D25 /* Enterprise.swift in Sources */,
+				4E2883E4F267DF9DCFD69B2C /* EnterpriseView.swift in Sources */,
 				61864BBBDBAF326EBC51EAD0 /* FileAttachment.swift in Sources */,
 				60F09A2E479DE5872452964A /* FileOpener.swift in Sources */,
 				EB7BE5549AECE1B3D2128E41 /* Friends.swift in Sources */,
