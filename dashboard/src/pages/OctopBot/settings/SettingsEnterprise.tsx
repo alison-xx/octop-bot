@@ -1,7 +1,7 @@
 import { useState } from "react";
 import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { userCan } from "../../../utils/permissions";
+import { userCanKey } from "../../../utils/permissions";
 import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
@@ -28,9 +28,10 @@ const TABS = [
     permission: "org.bots",
   },
   {
+    // The log needs org.audit; the data switches on the same page need only org.policies.
     key: "audit",
     labelKey: "botSettings.enterprise.tabs.audit",
-    permission: "org.audit",
+    permission: ["org.audit", "org.policies"],
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -56,7 +57,7 @@ export default function SettingsEnterprise({
   const tabs = TABS.filter(
     (tab) =>
       (tab.key !== "license" || license) &&
-      (!user || userCan(user, tab.permission)),
+      (!user || userCanKey(user, tab.permission)),
   );
   const [picked, setPicked] = useState<Tab>("members");
   if (mode === "offer") return <SettingsEnterpriseOffer />;

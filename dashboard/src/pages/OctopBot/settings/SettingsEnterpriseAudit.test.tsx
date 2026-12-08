@@ -4,6 +4,7 @@ import { enterpriseApi } from "../../../api/modules/botEnterprise";
 import {
   auditQuery,
   enterpriseAuditApi,
+  enterpriseSettingsApi,
   type AuditItem,
 } from "../../../api/modules/botEnterpriseAudit";
 import SettingsEnterpriseAudit, {
@@ -17,6 +18,13 @@ vi.mock("react-i18next", () => {
 
 vi.mock("../../../hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
+}));
+
+const currentUser = vi.hoisted(() => ({
+  value: null as null | { role: string; permissions: string[] },
+}));
+vi.mock("../../../hooks/useCurrentUser", () => ({
+  useCurrentUser: () => currentUser.value,
 }));
 
 const TOOL: AuditItem = {
@@ -40,8 +48,12 @@ const TOOL: AuditItem = {
 describe("SettingsEnterpriseAudit", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    currentUser.value = null;
     vi.spyOn(enterpriseApi, "departments").mockResolvedValue([]);
     vi.spyOn(enterpriseApi, "members").mockResolvedValue([]);
+    vi.spyOn(enterpriseSettingsApi, "get").mockResolvedValue({
+      action_recording: false,
+    });
   });
 
   it("builds the query and describes Bot actions", () => {
@@ -121,5 +133,41 @@ describe("SettingsEnterpriseAudit", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText("Old")).toBeNull();
     expect(screen.getByText("New")).toBeTruthy();
+  });
+
+  it("turns action recording on", async () => {
+    vi.spyOn(enterpriseAuditApi, "list").mockResolvedValue({
+      items: [],
+      next_before_id: null,
+    });
+    const update = vi
+      .spyOn(enterpriseSettingsApi, "update")
+      .mockResolvedValue({ action_recording: true });
+    render(<SettingsEnterpriseAudit />);
+    const toggle = await screen.findByRole("switch", {
+      name: "botSettings.enterprise.switches.action_recording.title",
+    });
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ action_recording: true }),
+    );
+  });
+
+  it("shows a policies-only member the switches but not the log", async () => {
+    currentUser.value = { role: "org_admin", permissions: ["org.policies"] };
+    const list = vi.spyOn(enterpriseAuditApi, "list");
+    vi.spyOn(enterpriseSettingsApi, "get").mockResolvedValue({
+      action_recording: false,
+    });
+    render(<SettingsEnterpriseAudit />);
+    expect(
+      await screen.findByRole("switch", {
+        name: "botSettings.enterprise.switches.action_recording.title",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("botSettings.enterprise.audit.exportCsv"),
+    ).toBeNull();
+    expect(list).not.toHaveBeenCalled();
   });
 });

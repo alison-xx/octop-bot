@@ -75,3 +75,18 @@ export const enterpriseAuditApi = {
   export: (filters: AuditFilters, format: "csv" | "json") =>
     requestBlob(`/enterprise/audit/export${auditQuery(filters, { format })}`),
 };
+
+/** Company-wide data switches (enterprise instance). */
+export interface EnterpriseSettings {
+  /** Record which tools members' Bots call, kept 90 days. */
+  action_recording: boolean;
+}
+
+export const enterpriseSettingsApi = {
+  get: () => request<EnterpriseSettings>("/enterprise/settings"),
+  update: (patch: Partial<EnterpriseSettings>) =>
+    request<EnterpriseSettings>("/enterprise/settings", {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+};
