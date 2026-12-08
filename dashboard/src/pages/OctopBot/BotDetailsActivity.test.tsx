@@ -73,6 +73,7 @@ vi.mock("./useBotServerInfo", () => ({
 }));
 vi.mock("../../api/request", () => ({ request: vi.fn() }));
 vi.mock("./BotActivityLibrary", () => ({ default: () => null }));
+vi.mock("./BotVoiceSetting", () => ({ default: () => null }));
 vi.mock("./BotCharacter", () => ({ BotCharacter: () => null }));
 vi.mock("./CloudComputerCard", () => ({ default: () => null }));
 vi.mock("./GroupPeople", () => ({ BotGuestToggle: () => null }));

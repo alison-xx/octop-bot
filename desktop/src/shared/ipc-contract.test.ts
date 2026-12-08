@@ -33,3 +33,11 @@ test("EARLY_IPC does not collide with IPC_CHANNELS and matches preload/index.ts"
     "preload/index.ts restart channel must stay in sync with EARLY_IPC.restart",
   );
 });
+
+test("preload/call.ts keeps the floating call window channels in sync with IPC_CHANNELS", () => {
+  // That preload must stay one bundle, so it cannot import this module.
+  const source = readFileSync(new URL("../preload/call.ts", import.meta.url), "utf8");
+  assert.ok(source.includes(`"${IPC_CHANNELS.callFloatState}"`));
+  assert.ok(source.includes(`"${IPC_CHANNELS.callFloatAction}"`));
+  assert.doesNotMatch(source, /^import \{[^}]*\} from "\.\.\/shared\/ipc-contract"/m);
+});

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from octop.infra.voice_call import prefs
@@ -128,10 +129,25 @@ def test_call_messages_merge_each_speakers_turn() -> None:
         ChatLine("user", "李白先出什么？"),
         ChatLine("assistant", "打野刀。"),
     ]
-    messages = call_messages("c1", lines, 95, "zh")
-    assert messages[0] == AIMessage(content="📞 语音通话 · 1:35", id="call:c1:0")
-    assert messages[1] == HumanMessage(content="我在玩王者\n李白先出什么？", id="call:c1:1")
-    assert messages[2] == AIMessage(content="打野刀。", id="call:c1:2")
+    card = {"mode": "lynxce", "voice": "libai_v3.1", "credits": 15.8}
+    messages = call_messages("c1", lines, 95, "zh", card)
+    assert messages[0].content == "📞 语音通话 · 1:35" and messages[0].id == "call:c1:0"
+    assert messages[0].additional_kwargs["octop_voice_call"] == {
+        **card,
+        "call_id": "c1",
+        "seconds": 95,
+        "lines": [
+            {"role": "user", "text": "我在玩王者\n李白先出什么？"},
+            {"role": "bot", "text": "打野刀。"},
+        ],
+    }
+    assert messages[1] == HumanMessage(
+        content="我在玩王者\n李白先出什么？",
+        id="call:c1:1",
+        additional_kwargs={"octop_voice_call_turn": "c1"},
+    )
+    assert isinstance(messages[2], AIMessage) and messages[2].content == "打野刀。"
+    assert messages[2].additional_kwargs == {"octop_voice_call_turn": "c1"}
 
 
 async def test_write_back_runs_inside_the_session_lock() -> None:
@@ -176,3 +192,41 @@ async def test_write_back_runs_inside_the_session_lock() -> None:
     )
     assert events == ["lock:dash:1", "append:thr:3", "touch", "title:你好"]
     assert repo.appended and repo.appended[0][0] == "thr"
+
+
+class Secrets:
+    def __init__(self) -> None:
+        self.data: dict[str, bytes] = {}
+
+    def get_or_create(self, purpose: str, factory: Any) -> bytes:
+        return self.data.setdefault(purpose, factory())
+
+
+async def test_own_key_is_stored_sealed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.infra.voice_call import own_key
+
+    monkeypatch.setattr(own_key, "bot_cloud_enabled", lambda: False)
+    services = SimpleNamespace(settings_repo=Settings(), secret_repo=Secrets())
+    assert await own_key.load(services, 7) is None  # type: ignore[arg-type]
+    await own_key.save(services, 7, "sk-abcdef1234567890")  # type: ignore[arg-type]
+    stored = services.settings_repo.data["voice_call:own_key:7"]
+    assert "sk-abcdef" not in stored
+    assert await own_key.load(services, 7) == "sk-abcdef1234567890"  # type: ignore[arg-type]
+    assert await own_key.load(services, 8) is None  # type: ignore[arg-type]
+    assert own_key.key_hint("sk-abcdef1234567890") == "****7890"
+    assert own_key.clean("  sk-1\n") == "sk-1" and own_key.clean("sk 1") is None
+    # Cloud always calls through Lynxce: a key left behind is never used there.
+    monkeypatch.setattr(own_key, "bot_cloud_enabled", lambda: True)
+    assert await own_key.load(services, 7) is None  # type: ignore[arg-type]
+    await own_key.remove(services, 7)  # type: ignore[arg-type]
+    assert "voice_call:own_key:7" not in services.settings_repo.data
+
+
+def test_key_errors_map_to_call_codes() -> None:
+    from octop.infra.voice_call.upstream import _status_error, event_error
+
+    assert _status_error(401, "own_key").code == "VOICE_CALL_KEY_INVALID"
+    assert _status_error(401).code == "LYNXCE_ACCOUNT_REQUIRED"
+    assert event_error({"code": "InvalidApiKey"}, "own_key").code == "VOICE_CALL_KEY_INVALID"
+    assert event_error({"code": "Arrearage"}, "own_key").code == "VOICE_CALL_KEY_NO_BALANCE"
+    assert event_error({"code": "Arrearage"}, "lynxce").code == "VOICE_CALL_UNAVAILABLE"

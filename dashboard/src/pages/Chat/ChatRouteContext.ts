@@ -14,6 +14,8 @@ export const ChatRouteContext = createContext<{
   ) => React.ReactNode;
   /** Shown right above the composer (Octop Bot onboarding). */
   composerTop?: React.ReactNode;
+  /** Octop Bot: the composer's phone button (absent when the server has no calls). */
+  call?: { available: boolean; active: boolean; onClick: () => void };
 } | null>(null);
 
 export const useEmbeddedChat = () => useContext(ChatRouteContext);

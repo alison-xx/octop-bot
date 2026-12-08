@@ -8,6 +8,7 @@ import {
   Info,
   LayoutGrid,
   Palette,
+  Phone,
   Settings2,
   Unplug,
   Users,
@@ -37,6 +38,7 @@ export const SECTION_ICONS: Record<BotSettingsSection, LucideIcon> = {
   connect: Unplug,
   tools: Blocks,
   knowledge: BookOpen,
+  voice: Phone,
   usage: Gauge,
   enterprise: Building2,
   about: Info,
@@ -53,6 +55,7 @@ export const NAV_SECTIONS: readonly BotSettingsSection[] = [
   "connect",
   "tools",
   "knowledge",
+  "voice",
   "usage",
   "enterprise",
 ];
@@ -217,6 +220,13 @@ export const SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     keywords: "api key 自带 密钥 key openai deepseek",
   },
   {
+    id: "voice-call",
+    labelKey: "botSettings.search.voiceCall",
+    section: "voice",
+    keywords:
+      "voice call 打电话 语音通话 声音 千问 qwen api key 打招呼 greeting",
+  },
+  {
     id: "local-models",
     labelKey: "botModels.local.title",
     section: "models",
@@ -235,6 +245,7 @@ export const SECTION_KEYWORDS: Record<BotSettingsSection, string> = {
   connect: "connect connections 连接",
   tools: "tools 工具 能力",
   knowledge: "knowledge 知识",
+  voice: "voice call 语音通话 打电话 声音 千问",
   usage: "usage tokens credits 用量 积分 消耗",
   enterprise:
     "enterprise organization company team plan admin 企业 企业版 公司 套餐 管理 组织 成员 部门",

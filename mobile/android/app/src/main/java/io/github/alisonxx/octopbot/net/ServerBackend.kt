@@ -842,6 +842,29 @@ class ServerBackend(
     suspend fun callVoicePreview(voice: String): ByteArray =
         raw("GET", "/api/voice-call/voices/" + segment(voice) + "/preview", base = callBase)
 
+    /** A voice's `avatar` path from [callVoices] as a full URL (public, no auth). */
+    fun callAssetUrl(path: String): String = if (path.startsWith("http://") || path.startsWith("https://")) path else callBase.trimEnd('/') + path
+
+    suspend fun callPreferences(): CallProtocol.Preferences =
+        CallProtocol.preferences(json("GET", "/api/voice-call/preferences", base = callBase)) ?: throw ApiException.badResponse()
+
+    suspend fun setCallGreeting(greeting: Boolean): CallProtocol.Preferences =
+        CallProtocol.preferences(json("PUT", "/api/voice-call/preferences", body = Http.body(CallProtocol.greetingBody(greeting)), base = callBase))
+            ?: throw ApiException.badResponse()
+
+    /** Saves the user's own 千问 key on the server (never kept on the phone). */
+    suspend fun saveCallKey(apiKey: String): CallProtocol.Preferences =
+        CallProtocol.preferences(json("PUT", "/api/voice-call/own-key", body = Http.body(CallProtocol.ownKeyBody(apiKey)), base = callBase))
+            ?: throw ApiException.badResponse()
+
+    suspend fun removeCallKey(): CallProtocol.Preferences =
+        CallProtocol.preferences(json("DELETE", "/api/voice-call/own-key", base = callBase)) ?: throw ApiException.badResponse()
+
+    /** [apiKey] null tests the saved key. */
+    suspend fun testCallKey(apiKey: String?): CallProtocol.KeyTest =
+        CallProtocol.keyTest(json("POST", "/api/voice-call/own-key/test", body = Http.body(CallProtocol.keyTestBody(apiKey)), base = callBase))
+            ?: throw ApiException.badResponse()
+
     /** The call socket; [callId] and [resume] rejoin a dropped call. */
     fun callSocketUrl(botId: String, threadId: String?, voice: String?, callId: String?, resume: String?): String =
         url(callAgent(botId) + "/ws", CallProtocol.socketQuery(session.token, threadId, voice, callId, resume), callBase)

@@ -128,7 +128,6 @@ import io.github.alisonxx.octopbot.ui.common.TopBarTitle
 import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
-import io.github.alisonxx.octopbot.ui.call.CallVoiceSheet
 import io.github.alisonxx.octopbot.update.UpdatePhase
 import io.github.alisonxx.octopbot.update.UpdateState
 import kotlinx.coroutines.launch
@@ -217,7 +216,14 @@ class SettingsActions(
 )
 
 @Composable
-fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit, onCredits: () -> Unit, onConnections: () -> Unit) {
+fun SettingsScreen(
+    model: AppViewModel,
+    onBack: () -> Unit,
+    onModels: () -> Unit,
+    onCredits: () -> Unit,
+    onConnections: () -> Unit,
+    onCallSettings: () -> Unit = {},
+) {
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val balance by model.balance.collectAsStateWithLifecycle()
@@ -280,10 +286,6 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
     val askBackground = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {}
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         blocked = !notificationsAllowed(context)
-    }
-    var callVoice by rememberSaveable { mutableStateOf(false) }
-    if (callVoice && backend is ServerBackend) {
-        CallVoiceSheet(backend, null, onDismiss = { callVoice = false }, onError = model::failed)
     }
     Settings(
         state = SettingsState(
@@ -379,7 +381,7 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
             },
             onFixDevice = { deviceNotice?.let { openDeviceFix(context, it) } },
             onConnections = onConnections,
-            onCallVoice = { callVoice = true },
+            onCallVoice = onCallSettings,
         ),
     )
 }
@@ -502,7 +504,7 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                 if (state.showCallVoice) {
                     row {
                         Item(
-                            stringResource(R.string.call_voice_title),
+                            stringResource(R.string.call_settings_title),
                             RowIcon(Icons.Rounded.Call, Color(0xFF34C759)),
                             chevron = true,
                             onClick = actions.onCallVoice,

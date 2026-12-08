@@ -46,25 +46,36 @@ data class CallUiState(
     val endedSeconds: Long? = null,
     val state: CallState = CallState.Listening,
     val muted: Boolean = false,
-    val speaker: Boolean = true,
-    val captions: Boolean = true,
+    /** Outputs to choose from, and the one in use. */
+    val routes: List<AudioRoute> = emptyList(),
+    val route: AudioRoute? = null,
+    /** Captions expanded to the whole conversation (else the latest line). */
+    val captions: Boolean = false,
     val lines: List<CaptionLine> = emptyList(),
     val weakNetwork: Boolean = false,
+    /** The last ping round trip. */
+    val rttMs: Long? = null,
+    val network: CallProtocol.Network = CallProtocol.Network.Good,
+    /** A phone call, alarm or another recorder has the audio: the microphone is silent until it ends. */
+    val paused: Boolean = false,
     /** The latest banner (`low_balance`, `time_limit`, `reconnecting`); null when none. */
     val notice: CallFrame.Notice? = null,
     val error: CallError? = null,
     val endReason: String? = null,
     val threadId: String? = null,
     val voice: String? = null,
-    val creditsPerMinute: Double? = null,
     /** Counts the user's cut-ins, for a light tap on screen. */
     val interrupts: Int = 0,
     /** Counts warnings worth a buzz (low balance). */
     val alerts: Int = 0,
+    /** The Bot is carrying out a task for this call ("执行中" on the floating window); not driven by the protocol yet. */
+    val working: Boolean = false,
     /** A new number for every call, so screens can tell calls apart. */
     val serial: Long = 0,
 ) {
     val active: Boolean get() = bot != null && phase != CallPhase.Ended
+    val speaker: Boolean get() = route?.kind == RouteKind.Speaker
+
     val motion: BotMotion get() = if (phase == CallPhase.Live) CallProtocol.motion(state) else BotMotion.Idle
 
     fun seconds(now: Long = SystemClock.elapsedRealtime()): Long =
@@ -82,29 +93,54 @@ object CallManager {
     /** Set when the notification asks to show the call screen; the app clears it once shown. */
     val showRequests = MutableStateFlow(false)
 
+    /** Set to open Settings → Voice calls (own key missing or rejected); the app clears it once shown. */
+    val settingsRequests = MutableStateFlow(false)
+
+    /** The call screen is on screen (the activity may go picture-in-picture on Home). */
+    val screenVisible = MutableStateFlow(false)
+
+    /** The activity is in picture-in-picture: the call screen draws its compact form. */
+    val pictureInPicture = MutableStateFlow(false)
+
     /** Loudness 0…1 for the halo: the Bot's voice while it talks, else the microphone. */
     val level: Float get() = session?.audio?.level ?: 0f
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private class Request(val server: ServerBackend, val botId: String, val threadId: String?)
+    private class Request(val server: ServerBackend, val botId: String, val threadId: String?, val haptics: Boolean)
     private var pending: Request? = null
     @Volatile private var session: Session? = null
+    @Volatile private var onScreen = true
+
+    /** Whether the call screen is what the user sees (drives the earpiece proximity sensor). */
+    internal fun setOnScreen(visible: Boolean) {
+        onScreen = visible
+        session?.audio?.onScreen = visible
+    }
     private var serial = 0L
 
     /**
      * Dial [bot] (the app must be in the foreground: Android only lets a visible app start the microphone).
      * [threadId] is the open conversation, where the call's transcript is saved.
      */
-    fun start(context: Context, server: ServerBackend, bot: BotProfile, threadId: String?, creditsPerMinute: Double?) {
+    fun start(
+        context: Context,
+        server: ServerBackend,
+        bot: BotProfile,
+        threadId: String?,
+        settings: CallProtocol.Settings,
+        haptics: Boolean,
+    ) {
         if (_state.value.active) return
-        pending = Request(server, bot.id, threadId)
+        pending = Request(server, bot.id, threadId, haptics)
         _state.value = CallUiState(
             bot = CallBot(bot.id, bot.name, bot.look),
             phase = CallPhase.Connecting,
             threadId = threadId,
-            creditsPerMinute = creditsPerMinute,
+            voice = settings.voice,
             serial = ++serial,
         )
+        // The voice's portrait for the call screen.
+        scope.launch { CallVoiceCatalog.load(server, refresh = true) }
         runCatching {
             ContextCompat.startForegroundService(context, Intent(context, CallService::class.java).setAction(CallService.ACTION_START))
         }.onFailure {
@@ -118,7 +154,10 @@ object CallManager {
         val request = pending ?: return
         pending = null
         val inject = if (BuildConfig.DEBUG) File(context.filesDir, INJECT_FILE).takeIf { it.isFile } else null
-        session = Session(context.applicationContext, request, inject).also { scope.launch { it.run() } }
+        session = Session(context.applicationContext, request, inject).also {
+            it.audio.onScreen = onScreen
+            scope.launch { it.run() }
+        }
     }
 
     fun hangup() {
@@ -131,14 +170,28 @@ object CallManager {
 
     fun toggleMute() {
         val muted = !_state.value.muted
-        session?.audio?.muted = muted
+        session?.let {
+            it.audio.muted = muted
+            it.cue(if (muted) Cue.MuteOn else Cue.MuteOff)
+        }
         _state.update { it.copy(muted = muted) }
     }
 
-    fun toggleSpeaker() {
+    /** Speaker on/off; with a headset, off means the headset. */
+    fun toggleSpeaker(context: Context) {
+        val session = session ?: return
         val on = !_state.value.speaker
-        session?.audio?.setSpeaker(on)
-        _state.update { it.copy(speaker = on) }
+        // Nothing to flip to (a phone or emulator without an earpiece): keep the route and the default.
+        if (_state.value.routes.none { it.kind == (if (on) RouteKind.Speaker else RouteKind.Earpiece) }) return
+        CallPrefs.setSpeakerByDefault(context, on)
+        scope.launch { session.audio.setSpeaker(on) }
+    }
+
+    /** From the output chooser; speaker/earpiece also becomes the default for the next call. */
+    fun setRoute(context: Context, route: AudioRoute) {
+        val session = session ?: return
+        if (route.kind == RouteKind.Speaker || route.kind == RouteKind.Earpiece) CallPrefs.setSpeakerByDefault(context, route.kind == RouteKind.Speaker)
+        scope.launch { session.audio.setRoute(route) }
     }
 
     fun toggleCaptions() = _state.update { it.copy(captions = !it.captions) }
@@ -164,11 +217,26 @@ object CallManager {
         data class Voice(val id: String) : Event
         data object MicFailed : Event
         data object Tick : Event
+        data class Paused(val paused: Boolean) : Event
     }
 
     private class Session(private val context: Context, private val request: Request, inject: File?) {
         private val events = Channel<Event>(Channel.UNLIMITED)
-        val audio = CallAudio(context, inject, onFrame = ::sendAudio, onMicFailed = { post(Event.MicFailed) })
+        val audio: CallAudio = CallAudio(
+            context,
+            inject,
+            onFrame = ::sendAudio,
+            onMicFailed = { post(Event.MicFailed) },
+            onRoutes = { routes, route -> _state.update { it.copy(routes = routes, route = route) } },
+            onSpeaking = { speaking -> if (!speaking) cues.botQuiet() },
+            onPaused = { post(Event.Paused(it)) },
+        )
+        private val cues: CallCues = CallCues(context, request.haptics, onSound = { millis -> audio.quietFor(millis) })
+        private var voiceChangedAt = 0L
+        private var wasLive = false
+
+        /** A cue now (never over the Bot's voice). */
+        fun cue(cue: Cue) = cues.play(cue, botSpeaking = audio.speaking || _state.value.state == CallState.BotSpeaking)
         @Volatile private var socket: WebSocket? = null
         /** Which socket is current; events from older ones are ignored. */
         @Volatile private var generation = 0
@@ -191,10 +259,8 @@ object CallManager {
         }
 
         suspend fun run() {
-            audio.start()
-            val speaker = !audio.headsetConnected()
-            audio.setSpeaker(speaker)
-            _state.update { it.copy(speaker = speaker) }
+            cues.startDialing()
+            audio.start(CallPrefs.speakerByDefault(context))
             connect()
             ticker = scope.launch {
                 while (isActive) {
@@ -264,9 +330,16 @@ object CallManager {
                 Event.Interrupt -> if (ready) {
                     socket?.send(CallProtocol.interrupt)
                     audio.clearPlayback()
-                    _state.update { it.copy(interrupts = it.interrupts + 1) }
+                    cue(Cue.Interrupt)
+                    _state.update { it.copy(interrupts = it.interrupts + 1, state = CallState.Listening) }
+                }
+                is Event.Paused -> {
+                    // The Bot shouldn't talk on into a phone call.
+                    if (event.paused && ready && _state.value.state == CallState.BotSpeaking) socket?.send(CallProtocol.interrupt)
+                    _state.update { it.copy(paused = event.paused) }
                 }
                 is Event.Voice -> {
+                    voiceChangedAt = SystemClock.elapsedRealtime()
                     voice = event.id
                     if (ready) socket?.send(CallProtocol.voice(event.id))
                     _state.update { it.copy(voice = event.id) }
@@ -292,6 +365,9 @@ object CallManager {
                     reconnectJob?.cancel()
                     val now = SystemClock.elapsedRealtime()
                     val wall = System.currentTimeMillis()
+                    cues.stopDialing()
+                    if (!wasLive) cue(Cue.Connected) else if (_state.value.phase == CallPhase.Reconnecting) cue(Cue.Reconnected)
+                    wasLive = true
                     _state.update {
                         it.copy(
                             phase = if (hangingUp) CallPhase.Ending else CallPhase.Live,
@@ -312,22 +388,33 @@ object CallManager {
                 }
                 CallFrame.Interrupted -> {
                     audio.clearPlayback()
+                    cue(Cue.Interrupt)
                     _state.update { it.copy(interrupts = it.interrupts + 1) }
                 }
                 is CallFrame.Transcript -> _state.update { it.copy(lines = CallProtocol.caption(it.lines, frame)) }
-                is CallFrame.Notice -> _state.update {
+                is CallFrame.Notice -> {
+                    // A voice change reconnects upstream too; that one is the user's own doing, so no cue.
+                    val ownVoiceChange = SystemClock.elapsedRealtime() - voiceChangedAt < VOICE_CHANGE_QUIET_MS
                     when (frame.code) {
-                        "reconnected" -> it.copy(notice = null, voice = frame.voice ?: it.voice)
-                        "low_balance" -> it.copy(notice = frame, alerts = it.alerts + 1)
-                        else -> it.copy(notice = frame)
+                        "reconnecting" -> if (!ownVoiceChange) cue(Cue.Reconnecting)
+                        "reconnected" -> if (!ownVoiceChange) cue(Cue.Reconnected)
+                        "low_balance", "time_limit" -> cue(Cue.Warning)
+                    }
+                    _state.update {
+                        when (frame.code) {
+                            "reconnected" -> it.copy(notice = null, voice = frame.voice ?: it.voice)
+                            "low_balance", "time_limit" -> it.copy(notice = frame, alerts = it.alerts + 1)
+                            else -> it.copy(notice = frame)
+                        }
                     }
                 }
                 is CallFrame.Error -> _state.update { it.copy(error = CallError(frame.code, frame.message)) }
                 is CallFrame.Ended -> finish(frame.reason, frame.seconds, frame.threadId)
                 is CallFrame.Pong -> {
                     pingSentAt = null
-                    slowRtt = SystemClock.elapsedRealtime() - frame.sentAt > CallProtocol.SLOW_RTT_MS
-                    _state.update { it.copy(weakNetwork = slowRtt) }
+                    val rtt = (SystemClock.elapsedRealtime() - frame.sentAt).coerceAtLeast(0)
+                    slowRtt = rtt > CallProtocol.SLOW_RTT_MS
+                    _state.update { it.copy(weakNetwork = slowRtt, rttMs = rtt, network = CallProtocol.network(rtt, pongOverdue = false)) }
                 }
             }
         }
@@ -356,7 +443,8 @@ object CallManager {
                         finish("error", null, null)
                         return
                     }
-                    _state.update { it.copy(phase = CallPhase.Reconnecting) }
+                    if (_state.value.phase != CallPhase.Reconnecting) cue(Cue.Reconnecting)
+                    _state.update { it.copy(phase = CallPhase.Reconnecting, network = CallProtocol.Network.Poor) }
                     audio.clearPlayback()
                     val wait = CallProtocol.RESUME_BACKOFF_MS[minOf(attempt, CallProtocol.RESUME_BACKOFF_MS.lastIndex)]
                     attempt++
@@ -373,7 +461,7 @@ object CallManager {
             val now = SystemClock.elapsedRealtime()
             val waiting = pingSentAt
             val lost = waiting != null && now - waiting > CallProtocol.PONG_TIMEOUT_MS
-            _state.update { it.copy(weakNetwork = slowRtt || lost) }
+            _state.update { it.copy(weakNetwork = slowRtt || lost, network = CallProtocol.network(it.rttMs, lost)) }
             // One ping at a time, so a missing pong is measured from the first one unanswered.
             if (waiting == null) pingSentAt = now
             socket?.send(CallProtocol.ping(now))
@@ -388,6 +476,10 @@ object CallManager {
             socket?.close(1000, null)
             socket = null
             audio.stop()
+            cues.stopDialing()
+            val failed = _state.value.error != null || (reason == "error" && !hangingUp)
+            cues.play(if (failed) Cue.Failed else Cue.Ended, botSpeaking = false)
+            cues.release(afterMs = 1_000)
             _state.update {
                 it.copy(
                     phase = CallPhase.Ended,
@@ -396,6 +488,7 @@ object CallManager {
                     threadId = threadId ?: it.threadId,
                     weakNetwork = false,
                     notice = null,
+                    paused = false,
                 )
             }
             if (session === this) session = null
@@ -408,4 +501,5 @@ object CallManager {
     const val MIC_FAILED = "MIC_FAILED"
     const val AUTH_FAILED = "AUTH_FAILED"
     private const val HANGUP_WAIT_MS = 2_500L
+    private const val VOICE_CHANGE_QUIET_MS = 5_000L
 }

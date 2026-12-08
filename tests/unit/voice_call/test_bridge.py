@@ -12,7 +12,7 @@ import pytest
 from octop.infra.voice_call import bridge
 from octop.infra.voice_call.bridge import CallRegistry, CallSetup
 from octop.infra.voice_call.instructions import ChatLine
-from octop.infra.voice_call.upstream import CallError
+from octop.infra.voice_call.upstream import CallError, Route
 
 
 class FakeUpstream:
@@ -20,8 +20,10 @@ class FakeUpstream:
 
     opened: list[FakeUpstream] = []
     refuse: str | None = None
+    refuse_session: dict[str, Any] | None = None
 
     def __init__(self) -> None:
+        self.route: Route | None = None
         self.sent: list[dict[str, Any]] = []
         self.audio: list[bytes] = []
         self.queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
@@ -29,17 +31,24 @@ class FakeUpstream:
         self.queue.put_nowait({"type": "lynxce.session", "credits_per_minute": 2.5})
 
     @classmethod
-    async def open(cls, bearer: str, *, agent_id: str, call_id: str) -> FakeUpstream:
+    async def open(cls, route: Route, *, agent_id: str, call_id: str) -> FakeUpstream:
         if cls.refuse:
             raise CallError(cls.refuse)
         up = cls()
+        up.route = route
+        if route.mode == "own_key":
+            # DashScope has no lynxce.* events.
+            up.queue = asyncio.Queue()
         cls.opened.append(up)
         return up
 
     async def send(self, event: dict[str, Any]) -> None:
         self.sent.append(event)
         if event["type"] == "session.update":
-            await self.queue.put({"type": "session.updated", "session": event["session"]})
+            if self.refuse_session is not None:
+                await self.queue.put({"type": "error", "error": self.refuse_session})
+            else:
+                await self.queue.put({"type": "session.updated", "session": event["session"]})
 
     async def append_audio(self, pcm: bytes) -> None:
         self.audio.append(pcm)
@@ -76,18 +85,23 @@ class FakeClient:
 def fake_relay(monkeypatch: pytest.MonkeyPatch) -> None:
     FakeUpstream.opened = []
     FakeUpstream.refuse = None
+    FakeUpstream.refuse_session = None
     monkeypatch.setattr(bridge, "Upstream", FakeUpstream)
 
 
 class Recorder:
     def __init__(self) -> None:
         self.history: list[tuple[str, list[ChatLine], int]] = []
+        self.cards: list[dict[str, Any]] = []
         self.saved: list[str] = []
         self.instruction_calls: list[list[ChatLine]] = []
+        self.mode = "lynxce"
+        self.greeting = False
+        self.usage: list[dict[str, int]] = []
 
     def setup(self, user_id: int = 1) -> CallSetup:
-        async def bearer() -> str:
-            return "key"
+        async def route() -> Route:
+            return Route(self.mode, "key")  # type: ignore[arg-type]
 
         async def instructions(lines: list[ChatLine]) -> str:
             self.instruction_calls.append(list(lines))
@@ -96,8 +110,14 @@ class Recorder:
         async def save_voice(voice: str) -> None:
             self.saved.append(voice)
 
-        async def write_history(call_id: str, lines: list[ChatLine], seconds: int) -> None:
+        async def write_history(
+            call_id: str, lines: list[ChatLine], seconds: int, card: dict[str, Any]
+        ) -> None:
             self.history.append((call_id, lines, seconds))
+            self.cards.append(card)
+
+        async def record_usage(usage: dict[str, int]) -> None:
+            self.usage.append(usage)
 
         return CallSetup(
             agent_id="bot1",
@@ -105,10 +125,12 @@ class Recorder:
             thread_id="thr1",
             voice="longanqian_v3.1",
             locale="zh",
-            bearer=bearer,
+            route=route,
             instructions=instructions,
             save_voice=save_voice,
             write_history=write_history,
+            greeting=self.greeting,
+            record_usage=record_usage,
         )
 
 
@@ -375,3 +397,90 @@ async def test_call_button_quotes_lynxce_rate_until_the_relay_says_otherwise() -
     assert registry.credits_per_minute == 10.0
     await registry.start(Recorder().setup())
     assert registry.credits_per_minute == 2.5
+
+
+async def test_greeting_answers_first_only_on_the_first_session() -> None:
+    rec = Recorder()
+    rec.greeting = True
+    _, call, client = await start(rec)
+    first = FakeUpstream.opened[0]
+    assert "先用一句简短" in first.sent[0]["session"]["instructions"]
+    assert first.sent[1] == {"type": "response.create"}
+    await call.control({"type": "voice", "voice": "Andy_v3.1"})
+    await settle()
+    second = FakeUpstream.opened[1]
+    assert second.sent[0]["session"]["instructions"] == "be brief"
+    assert [e["type"] for e in second.sent] == ["session.update"]
+    await call.control({"type": "hangup"})
+
+
+async def test_own_key_call_has_no_credits() -> None:
+    rec = Recorder()
+    rec.mode = "own_key"
+    _, call, client = await start(rec)
+    ready = client.of("ready")[0]
+    assert ready["mode"] == "own_key" and ready["credits_per_minute"] is None
+    up = FakeUpstream.opened[0]
+    for event in [
+        {"type": "input_audio_buffer.speech_started", "item_id": "u1"},
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "你好",
+        },
+    ]:
+        await up.queue.put(event)
+    await settle()
+    await call.control({"type": "hangup"})
+    assert rec.cards == [{"mode": "own_key", "voice": "longanqian_v3.1", "credits": None}]
+
+
+async def test_lynxce_card_estimates_credits(monkeypatch: pytest.MonkeyPatch) -> None:
+    rec = Recorder()
+    _, call, client = await start(rec)
+    assert client.of("ready")[0]["mode"] == "lynxce"
+    up = FakeUpstream.opened[0]
+    await up.queue.put(
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "在吗",
+        }
+    )
+    await settle()
+    monkeypatch.setattr(bridge.CallSession, "elapsed", property(lambda self: 90))
+    await call.control({"type": "hangup"})
+    # 90 s at the relay's 2.5 credits a minute.
+    assert rec.cards[0]["credits"] == 3.8
+
+
+async def test_rejected_own_key_fails_the_call() -> None:
+    rec = Recorder()
+    rec.mode = "own_key"
+    FakeUpstream.refuse_session = {"code": "InvalidApiKey", "message": "bad key"}
+    with pytest.raises(CallError) as exc:
+        await CallRegistry().start(rec.setup())
+    assert exc.value.code == "VOICE_CALL_KEY_INVALID"
+    assert FakeUpstream.opened[0].closed
+
+
+async def test_usage_is_summed_and_recorded_once() -> None:
+    rec = Recorder()
+    _, call, _ = await start(rec)
+    up = FakeUpstream.opened[0]
+    for n in (1, 2):
+        await up.queue.put(
+            {
+                "type": "response.done",
+                "response": {
+                    "id": f"r{n}",
+                    "status": "completed",
+                    "usage": {"input_tokens": 100, "output_tokens": 40, "total_tokens": 140},
+                },
+            }
+        )
+    await settle()
+    await call.control({"type": "hangup"})
+    assert rec.usage == [
+        {"input_tokens": 200, "output_tokens": 80, "total_tokens": 280, "model_calls": 2}
+    ]

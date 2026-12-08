@@ -7,23 +7,29 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.ServiceCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.alisonxx.octopbot.MainActivity
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.AppLocale
 import io.github.alisonxx.octopbot.character.characterBitmap
+import io.github.alisonxx.octopbot.ui.call.CallFloatingWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -36,6 +42,7 @@ class CallService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var avatar: Pair<String, Bitmap>? = null
     private var foreground = false
+    private var overlay: CallFloatingWindow? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -56,11 +63,18 @@ class CallService : Service() {
                 if (!foreground) {
                     foreground = true
                     watch()
+                    watchOverlay()
                 }
                 CallManager.begin(this)
             }
-            ACTION_HANGUP -> CallManager.hangup()
-            ACTION_MUTE -> CallManager.toggleMute()
+            ACTION_HANGUP, ACTION_MUTE -> {
+                // A stale button (small window, old notification) after the call: nothing to do, don't linger.
+                if (!foreground) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                if (intent?.action == ACTION_HANGUP) CallManager.hangup() else CallManager.toggleMute()
+            }
         }
         return START_NOT_STICKY
     }
@@ -81,7 +95,47 @@ class CallService : Service() {
         }
     }
 
+    /**
+     * The floating window: only for a connected call while the app is out of sight, the setting is on and the
+     * system allows drawing over other apps. Without that permission the ongoing notification carries the call.
+     */
+    private fun watchOverlay() {
+        scope.launch {
+            combine(
+                CallManager.screenVisible,
+                ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.RESUMED) },
+            ) { visible, front -> visible && front }
+                .distinctUntilChanged()
+                .collect { CallManager.setOnScreen(it) }
+        }
+        scope.launch {
+            combine(
+                CallManager.state.map { it.phase }.distinctUntilChanged(),
+                ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged(),
+                CallPrefs.floatingWindow(this@CallService).map { it != false },
+            ) { phase, appForeground, enabled ->
+                CallOverlayRules.visible(phase, appForeground, enabled, Settings.canDrawOverlays(this@CallService))
+            }
+                .distinctUntilChanged()
+                .collect { show ->
+                    if (show) {
+                        val window = overlay ?: CallFloatingWindow(this@CallService).also { overlay = it }
+                        if (!window.show()) window.hide()
+                    } else {
+                        overlay?.hide()
+                    }
+                }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        overlay?.resettle()
+    }
+
     override fun onDestroy() {
+        overlay?.destroy()
+        overlay = null
         scope.cancel()
         // The system stopped the service under us: don't leave a call running without it.
         if (CallManager.state.value.active) CallManager.hangup()
