@@ -10733,7 +10733,8 @@
       "footnote": "在 Octop Bot 官网选择套餐并预约开通。",
       "tabs": {
         "members": "成员与部门",
-        "models": "模型"
+        "models": "模型",
+        "audit": "审计"
       },
       "models": {
         "title": "企业模型",
@@ -10789,6 +10790,43 @@
         "cancel": "取消",
         "saved": "已保存",
         "saveFailed": "保存失败"
+      },
+      "audit": {
+        "title": "审计",
+        "description": "谁在什么时候做了什么：登录、成员和权限变更、资源下发、模型与 Bot 配置，以及开启动作记录后 Bot 的工具调用。不包含对话内容。可按类别、成员、部门和时间筛选，导出为 CSV 或 JSON；导出本身也会记入审计。",
+        "category": "类别",
+        "allCategories": "全部类别",
+        "member": "成员",
+        "allMembers": "全部成员",
+        "department": "部门",
+        "allDepartments": "全部部门",
+        "range": "时间",
+        "ranges": {
+          "7": "最近 7 天",
+          "30": "最近 30 天",
+          "90": "最近 90 天",
+          "all": "全部"
+        },
+        "exportCsv": "导出 CSV",
+        "exportJson": "导出 JSON",
+        "exportFailed": "导出失败",
+        "loadFailed": "审计记录加载失败",
+        "empty": "没有符合条件的记录",
+        "more": "加载更多",
+        "categories": {
+          "auth": "登录",
+          "members": "成员",
+          "permissions": "权限",
+          "resource": "资源下发",
+          "models": "模型",
+          "bots": "Bot",
+          "knowledge": "知识库",
+          "connectors": "连接器",
+          "security": "安全",
+          "bot_action": "Bot 动作",
+          "system": "系统",
+          "other": "其他"
+        }
       }
     }
   },

@@ -129,6 +129,20 @@ def _ensure_org_departments_schema(db: DatabasePool) -> None:
         _ensure_column(db, "users", "employment_status", "TEXT NOT NULL DEFAULT 'active'")
 
 
+def _ensure_audit_categories_schema(db: DatabasePool) -> None:
+    """Migration 038 on SQLite, idempotent: the two ``audit_log`` columns, backfill, index."""
+    if not _table_exists(db, "audit_log"):
+        return
+    _ensure_column(db, "audit_log", "category", "TEXT")
+    _ensure_column(db, "audit_log", "department_id", "TEXT")
+    path = next(p for version, p in _discover(db.dialect) if version == 38)
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("UPDATE audit_log")
+    end = sql.index("UPDATE _schema_version")
+    with db.connect() as conn:
+        conn.executescript(sql[start:end])
+
+
 def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
     """v30: group delegation records and hop limits. Idempotent, also after a v27 repair."""
     if not _table_exists(db, "bot_groups"):
@@ -2623,6 +2637,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 37:
         _ensure_org_departments_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 38:
+        _ensure_audit_categories_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return

@@ -524,6 +524,18 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - `GET /api/providers/resolved` 在企业实例上给每个模型加 `enterprise_mode`（`default`、`required` 或 `null`），客户端的模型选择器用它标「企业默认」。
 - 设置 → 企业里按权限分「成员与部门」「模型」两个标签；模型页每个模型一行，「谁能用」打开规则编辑器。编辑器是通用组件，E1c 的专家、知识库沿用。
 
+### 13.5 E2e 审计分类与导出（实现说明）
+
+- 不新建表。迁移给 `audit_log` 加两列：`category`、`department_id`。旧记录按动作名回填类别，并按用户名回填当时的部门。
+- 写入时，类别由 `infra/db/repos/audit.py` 的 `category_for` 按动作名前缀推导，所以现有写入点都不用改。新动作取名时沿用「领域.动作」的写法即可，比如 `knowledge.upload`，会自动落进对应类别。迁移里的回填规则和 `category_for` 由测试保证一致。
+- 类别共 12 个：登录 `auth`、成员 `members`、权限 `permissions`、资源下发 `resource`、模型 `models`、Bot `bots`、知识库 `knowledge`、连接器 `connectors`、安全 `security`、Bot 动作 `bot_action`、系统 `system`、其他 `other`。
+- `department_id` 记录写入那一刻操作者的主部门。员工换部门后，历史记录仍留在原部门下。按部门筛选时包含其下所有子部门，判断方式是比对 `org_departments.path` 的前缀，LIKE 已转义。
+- 接口（都需要 `org.audit` 权限，只在企业实例上开放）：
+  - `GET /api/enterprise/audit`：可按类别（可多选）、成员、部门、时间筛选，用 `before_id` 翻页。
+  - `GET /api/enterprise/audit/export?format=csv|json`：筛选条件与上一个接口相同，单次最多导出 50,000 行。CSV 带 BOM；以 `= + - @` 开头的单元格会加单引号，防止表格软件把内容当公式执行。
+  - 导出操作本身记一条 `audit.export`，类别为 `security`。
+- 设置 → 企业里新增「审计」标签。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。
