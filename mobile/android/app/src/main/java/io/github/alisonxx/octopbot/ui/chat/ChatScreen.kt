@@ -53,12 +53,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -127,7 +129,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
-fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot: () -> Unit, onVoice: () -> Unit) {
+fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot: () -> Unit, onVoice: () -> Unit, onCall: () -> Unit = {}) {
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val bots by model.bots.collectAsStateWithLifecycle()
@@ -180,6 +182,7 @@ fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot
         draft = listOf(draft.trimEnd(), heard).filter { it.isNotEmpty() }.joinToString(" ")
     }
     val recharge: (() -> Unit)? = if (balance != null) ({ model.recharge { openCheckout(context, it) } }) else null
+    val callEntry = rememberCallEntry(model, backend, bot, state.conversationId, onCall)
     val photoFailed = stringResource(R.string.chat_photo_failed)
     val copied = stringResource(R.string.common_copied)
 
@@ -241,6 +244,7 @@ fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot
                 history = true
             },
             onVoice = onVoice,
+            call = callEntry,
             onRetryBot = { model.retryBot(bot) },
             onNewChat = chat::newChat,
             onSuggestion = { suggestion ->
@@ -384,6 +388,8 @@ fun ChatContent(
     onHistory: () -> Unit,
     onVoice: () -> Unit,
     onNewChat: () -> Unit,
+    /** Server Bots: the phone button in the title bar. */
+    call: CallEntry? = null,
     onRetryBot: () -> Unit = {},
     onSuggestion: (String) -> Unit,
     onPickPhotos: () -> Unit,
@@ -406,7 +412,7 @@ fun ChatContent(
     var composerHeight by remember { mutableStateOf(96.dp) }
     Box(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxSize()) {
-            ChatTopBar(bot, state, onBack, onEditBot, onHistory, onVoice, onNewChat, cloudFloat)
+            ChatTopBar(bot, state, onBack, onEditBot, onHistory, onVoice, onNewChat, cloudFloat, call)
             if (lowBalance != null && onRecharge != null) LowBalanceBanner(lowBalance, onRecharge, onDismissLowBalance)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -491,19 +497,21 @@ private fun ChatTopBar(
     onVoice: () -> Unit,
     onNewChat: () -> Unit,
     cloudFloat: CloudFloatState? = null,
+    call: CallEntry? = null,
 ) {
     val palette = LocalPalette.current
     val showComputer = cloudFloat?.available == true
     // Like bot.lynxce.cn on a phone: the drawer (or back) on the left, the Bot as a pill in the middle that opens
     // its profile, history and a new chat on the right. Voice mode lives in the composer.
     TopBar(
-        titleInset = if (showComputer) 140.dp else 96.dp,
+        titleInset = (if (showComputer) 140.dp else 96.dp) + (if (call != null) 44.dp else 0.dp),
         leading = { BackOrDrawerButton(onBack) },
         trailing = {
             if (showComputer) CloudFloatToggle(cloudFloat!!)
             IconButton(onClick = onHistory, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.chat_history))
             }
+            if (call != null) CallButton(call)
             IconButton(onClick = onNewChat, enabled = !state.streaming, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Rounded.EditNote, contentDescription = stringResource(R.string.chat_new))
             }
@@ -542,6 +550,23 @@ private fun ChatTopBar(
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(16.dp))
         }
+    }
+}
+
+/** The title bar's phone: green during a call, grey (tap says why) when calls aren't available. */
+@Composable
+private fun CallButton(call: CallEntry) {
+    val palette = LocalPalette.current
+    IconButton(onClick = call.onClick, modifier = Modifier.size(44.dp)) {
+        Icon(
+            Icons.Rounded.Call,
+            contentDescription = stringResource(if (call.active) R.string.call_in_progress else R.string.call_start),
+            tint = when {
+                call.active -> CallGreen
+                call.available -> LocalContentColor.current
+                else -> palette.secondary.copy(alpha = 0.45f)
+            },
+        )
     }
 }
 

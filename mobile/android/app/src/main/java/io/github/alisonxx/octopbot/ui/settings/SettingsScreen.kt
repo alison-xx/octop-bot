@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
@@ -127,6 +128,7 @@ import io.github.alisonxx.octopbot.ui.common.TopBarTitle
 import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
+import io.github.alisonxx.octopbot.ui.call.CallVoiceSheet
 import io.github.alisonxx.octopbot.update.UpdatePhase
 import io.github.alisonxx.octopbot.update.UpdateState
 import kotlinx.coroutines.launch
@@ -166,6 +168,8 @@ data class SettingsState(
     val modelSummary: String? = null,
     /** Settings → Connections: the account's connectors (server mode only). */
     val showConnections: Boolean = false,
+    /** Settings → Call voice: the account's default voice for calls (server mode only). */
+    val showCallVoice: Boolean = false,
     /** The card-style Lynxce account (tier, balance split) when there is a Lynxce wallet. */
     val account: AccountSummary? = null,
     val avatarImage: Any? = null,
@@ -209,6 +213,7 @@ class SettingsActions(
     /** Opens where the [DeviceNotice] can be fixed: app permissions, Health Connect, or the store. */
     val onFixDevice: () -> Unit = {},
     val onConnections: () -> Unit = {},
+    val onCallVoice: () -> Unit = {},
 )
 
 @Composable
@@ -276,6 +281,10 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         blocked = !notificationsAllowed(context)
     }
+    var callVoice by rememberSaveable { mutableStateOf(false) }
+    if (callVoice && backend is ServerBackend) {
+        CallVoiceSheet(backend, null, onDismiss = { callVoice = false }, onError = model::failed)
+    }
     Settings(
         state = SettingsState(
             accountName = name,
@@ -300,6 +309,7 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
             showModels = true,
             modelSummary = modelSummary,
             showConnections = backend is ServerBackend,
+            showCallVoice = backend is ServerBackend,
             phoneOnly = backend is DeviceBackend,
         ),
         actions = SettingsActions(
@@ -369,6 +379,7 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
             },
             onFixDevice = { deviceNotice?.let { openDeviceFix(context, it) } },
             onConnections = onConnections,
+            onCallVoice = { callVoice = true },
         ),
     )
 }
@@ -485,6 +496,16 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                             RowIcon(Icons.Rounded.Hub, Color(0xFF5856D6)),
                             chevron = true,
                             onClick = actions.onConnections,
+                        )
+                    }
+                }
+                if (state.showCallVoice) {
+                    row {
+                        Item(
+                            stringResource(R.string.call_voice_title),
+                            RowIcon(Icons.Rounded.Call, Color(0xFF34C759)),
+                            chevron = true,
+                            onClick = actions.onCallVoice,
                         )
                     }
                 }

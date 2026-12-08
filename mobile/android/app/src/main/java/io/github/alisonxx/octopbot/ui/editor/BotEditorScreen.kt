@@ -62,6 +62,7 @@ import io.github.alisonxx.octopbot.character.BotCharacter
 import io.github.alisonxx.octopbot.character.rememberCharacterLibrary
 import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.model.Look
+import io.github.alisonxx.octopbot.ui.call.CallVoicePanel
 import io.github.alisonxx.octopbot.ui.common.BackButton
 import io.github.alisonxx.octopbot.ui.common.TopBar
 import io.github.alisonxx.octopbot.ui.common.TopBarTitle
@@ -103,6 +104,9 @@ fun BotEditorScreen(model: AppViewModel, botId: String?, onDone: () -> Unit, onA
         guests = model.server?.takeIf { friendsApi != null && original != null && !original.isLocal }?.let { server ->
             { GuestAccessPanel(server, original!!.id, model::failed) }
         },
+        callVoice = model.server?.takeIf { original != null && !original.isLocal }?.let { server ->
+            { CallVoicePanel(server, original!!.id, model::failed) }
+        },
     )
 }
 
@@ -119,6 +123,8 @@ fun BotEditor(
     onActivity: (() -> Unit)? = null,
     /** Where groups have friends: let others @ this Bot. */
     guests: (@Composable () -> Unit)? = null,
+    /** On a server: this Bot's voice for calls. */
+    callVoice: (@Composable () -> Unit)? = null,
 ) {
     val library = rememberCharacterLibrary()
     val palette = LocalPalette.current
@@ -267,6 +273,7 @@ fun BotEditor(
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = palette.secondary)
                     }
                 }
+                if (callVoice != null) callVoice()
                 if (guests != null) guests()
                 if (computer != null) computer()
                 if (original?.isLocal == true) {

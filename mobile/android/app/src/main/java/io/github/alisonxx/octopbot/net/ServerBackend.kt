@@ -1,5 +1,6 @@
 package io.github.alisonxx.octopbot.net
 
+import io.github.alisonxx.octopbot.call.CallProtocol
 import io.github.alisonxx.octopbot.device.DeviceToolbox
 import io.github.alisonxx.octopbot.device.HealthCheckins
 import io.github.alisonxx.octopbot.model.HitlRequest
@@ -114,6 +115,12 @@ class ServerBackend(
     }
 
     companion object {
+        /**
+         * Debug builds only: the origin of a stand-in server for the voice-call endpoints, read from
+         * `filesDir/voice-call-base.txt` at launch (e.g. `http://10.0.2.2:18795`).
+         */
+        @Volatile var debugCallBase: String? = null
+
         /** `POST …/screen` waits for a cold start; the server stops waiting after 300 s and still answers. */
         const val SCREEN_SECONDS = 360L
 
@@ -218,8 +225,8 @@ class ServerBackend(
 
     // Transport
 
-    private fun url(path: String, query: Map<String, String> = emptyMap()): String =
-        (session.baseUrl + path).toHttpUrl().newBuilder().apply {
+    private fun url(path: String, query: Map<String, String> = emptyMap(), base: String = session.baseUrl): String =
+        (base + path).toHttpUrl().newBuilder().apply {
             query.toSortedMap().forEach { (key, value) -> addQueryParameter(key, value) }
         }.build().toString()
 
@@ -229,10 +236,11 @@ class ServerBackend(
         query: Map<String, String> = emptyMap(),
         body: RequestBody? = null,
         http: OkHttpClient = client,
+        base: String = session.baseUrl,
     ): ByteArray {
         // OkHttp requires a body for POST/PUT; endpoints without one take an empty JSON object.
         val payload = body ?: if (method == "POST" || method == "PUT") Http.body(JsonObject(emptyMap())) else null
-        val request = Http.request(url(path, query)).method(method, payload).build()
+        val request = Http.request(url(path, query, base)).method(method, payload).build()
         return http.newCall(request).await().use { response ->
             val bytes = withContext(Dispatchers.IO) { response.body.bytes() }
             if (!response.isSuccessful) throw ApiException.fromBody(response.code, bytes.decodeToString())
@@ -250,7 +258,8 @@ class ServerBackend(
         query: Map<String, String> = emptyMap(),
         body: RequestBody? = null,
         http: OkHttpClient = client,
-    ): JsonElement = Http.parse(raw(method, path, query, body, http).decodeToString())
+        base: String = session.baseUrl,
+    ): JsonElement = Http.parse(raw(method, path, query, body, http, base).decodeToString())
 
     /** Friends and friend chats ([FriendsApi]); uploads get the slow client. */
     suspend fun friendsCall(method: String, path: String, query: Map<String, String> = emptyMap(), body: RequestBody? = null): JsonElement =
@@ -806,6 +815,37 @@ class ServerBackend(
     suspend fun groupMemory(groupId: String): String = json("GET", group(groupId) + "/memory").asObject()?.str("text").orEmpty()
 
     suspend fun groupGoal(groupId: String): GroupGoal? = ServerProtocol.groupGoal(json("GET", group(groupId) + "/goal"))
+
+    // Voice calls (mobile/PROTOCOL.md §V)
+
+    /** Where the call endpoints live: this server, or a debug build's stand-in ([debugCallBase]). */
+    private val callBase: String get() = debugCallBase?.takeIf { BuildConfig.DEBUG } ?: session.baseUrl
+
+    private fun callAgent(botId: String) = "/api/agents/" + segment(botId) + "/voice-call"
+
+    suspend fun callSettings(botId: String): CallProtocol.Settings =
+        CallProtocol.settings(json("GET", callAgent(botId), base = callBase)) ?: throw ApiException.badResponse()
+
+    /** [voice] null follows the account default. */
+    suspend fun setCallVoice(botId: String, voice: String?): CallProtocol.Settings =
+        CallProtocol.settings(json("PUT", callAgent(botId), body = Http.body(CallProtocol.voiceBody(voice)), base = callBase))
+            ?: throw ApiException.badResponse()
+
+    suspend fun callVoices(): CallProtocol.Voices =
+        CallProtocol.voices(json("GET", "/api/voice-call/voices", base = callBase)) ?: throw ApiException.badResponse()
+
+    suspend fun setDefaultCallVoice(voice: String) {
+        raw("PUT", "/api/voice-call/default", body = Http.body(CallProtocol.voiceBody(voice)), base = callBase)
+    }
+
+    /** About five seconds of the voice (AAC in MP4). */
+    suspend fun callVoicePreview(voice: String): ByteArray =
+        raw("GET", "/api/voice-call/voices/" + segment(voice) + "/preview", base = callBase)
+
+    /** The call socket; [callId] and [resume] rejoin a dropped call. */
+    fun callSocketUrl(botId: String, threadId: String?, voice: String?, callId: String?, resume: String?): String =
+        url(callAgent(botId) + "/ws", CallProtocol.socketQuery(session.token, threadId, voice, callId, resume), callBase)
+            .replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
 
     // Voice and account
 
