@@ -29,6 +29,20 @@ _SUBJECT_ATTRIBUTE_CANDIDATES = ("entryUUID", "objectGUID")
 #: Group membership is read whole (truncation would silently drop group grants),
 #: so cap it well above any realistic membership count.
 _GROUP_SEARCH_SIZE_LIMIT = 256
+#: Page size for whole-directory listings (directory sync). AD refuses pages above 1000.
+_PAGE_SIZE = 500
+_PAGED_RESULTS_OID = "1.2.840.113556.1.4.319"
+#: AD ``userAccountControl`` ACCOUNTDISABLE. LOCKOUT (failed passwords) is deliberately not
+#: read: a few wrong passwords must not offboard anyone.
+_AD_ACCOUNT_DISABLED = 0x2
+#: ppolicy writes this value for an account an administrator locked; any other
+#: ``pwdAccountLockedTime`` is a temporary lockout after failed passwords.
+_PPOLICY_LOCKED_FOR_GOOD = "000001010000Z"
+_DISABLE_ATTRIBUTES = ("userAccountControl", "nsAccountLock", "pwdAccountLockedTime")
+_GROUP_FILTER = (
+    "(|(objectClass=group)(objectClass=groupOfNames)"
+    "(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
+)
 
 
 class LdapUnavailable(RuntimeError):
@@ -48,6 +62,10 @@ class LdapIdentity:
     #: to the DN when the directory does not expose the configured attribute.
     subject: str = ""
     subject_is_dn_fallback: bool = False
+    #: An administrator disabled the account in the directory (AD ACCOUNTDISABLE,
+    #: ``nsAccountLock``, ppolicy permanent lock). Plain OpenLDAP still lets such an
+    #: entry bind, so the enterprise directory sync checks this at sign-in too.
+    disabled: bool = False
 
     def is_member_of(self, groups: Sequence[str]) -> bool:
         """True when the entry belongs to any of the configured groups.
@@ -99,6 +117,33 @@ class LdapProbeResult:
     def suggestion(self) -> str | None:
         """The configured identity key, when the probe found a usable one."""
         return self.detected_subject_attribute
+
+
+@dataclass(frozen=True)
+class LdapDirectoryEntry:
+    """A person in the directory listing, keyed the way logins key their accounts."""
+
+    dn: str
+    subject: str
+    """The configured identity attribute, or the DN when the entry has none (as at login)."""
+    username: str
+    disabled: bool
+
+
+@dataclass(frozen=True)
+class LdapDepartmentEntry:
+    """An OU or a group that a directory sync turns into a department."""
+
+    dn: str
+    name: str
+    members: tuple[str, ...] = ()
+    """Groups only: member DNs, or bare usernames for ``memberUid``."""
+
+
+@dataclass(frozen=True)
+class LdapDirectorySnapshot:
+    people: tuple[LdapDirectoryEntry, ...]
+    departments: tuple[LdapDepartmentEntry, ...]
 
 
 def _hex_if_binary(value: object) -> str:
@@ -168,6 +213,110 @@ class LdapClient:
         finally:
             conn.unbind()
 
+    def directory_snapshot(self, *, source: str, base_dn: str) -> LdapDirectorySnapshot:
+        """List every person under the user base, and the OUs or groups under *base_dn*.
+
+        Raises :class:`LdapUnavailable` unless every listing completed: a person missing
+        from a truncated listing would otherwise read as someone who left.
+        """
+        conn = self._open_bound(self._config.bind_dn, self._bind_password)
+        if conn is None:
+            raise LdapUnavailable("the service account rejected the configured bind DN or password")
+        try:
+            subject_attribute = self._config.subject_attribute.strip()
+            people_filter = self._config.user_filter.replace("{username}", "*")
+            attributes = [self._config.username_attribute, *_DISABLE_ATTRIBUTES]
+            if subject_attribute:
+                attributes.append(subject_attribute)
+            people = tuple(
+                LdapDirectoryEntry(
+                    dn=str(entry.entry_dn),
+                    subject=(
+                        self._attribute(entry, subject_attribute) if subject_attribute else None
+                    )
+                    or str(entry.entry_dn),
+                    username=self._attribute(entry, self._config.username_attribute) or "",
+                    disabled=self._disabled(entry),
+                )
+                for entry in self._search_all(
+                    conn, self._config.user_base_dn, people_filter, attributes
+                )
+            )
+            departments: tuple[LdapDepartmentEntry, ...] = ()
+            if base_dn.strip():
+                departments = self._departments(conn, source, base_dn.strip())
+            return LdapDirectorySnapshot(people=people, departments=departments)
+        finally:
+            conn.unbind()
+
+    def _departments(
+        self, conn: Connection, source: str, base_dn: str
+    ) -> tuple[LdapDepartmentEntry, ...]:
+        base = normalize_dn(base_dn)
+        if source == "group":
+            member_attribute = self._config.group_member_attribute.strip() or "member"
+            member_attributes = sorted({member_attribute, "memberUid"})
+            return tuple(
+                LdapDepartmentEntry(
+                    dn=str(entry.entry_dn),
+                    name=self._attribute(entry, "cn") or rdn_value(str(entry.entry_dn)),
+                    members=tuple(
+                        value
+                        for attribute in member_attributes
+                        for value in self._attributes(entry, attribute)
+                    ),
+                )
+                for entry in self._search_all(
+                    conn, base_dn, _GROUP_FILTER, ["cn", *member_attributes]
+                )
+            )
+        return tuple(
+            LdapDepartmentEntry(
+                dn=str(entry.entry_dn),
+                name=self._attribute(entry, "ou") or rdn_value(str(entry.entry_dn)),
+            )
+            for entry in self._search_all(conn, base_dn, "(objectClass=organizationalUnit)", ["ou"])
+            # The base is the company itself; the OUs under it are its departments.
+            if normalize_dn(str(entry.entry_dn)) != base
+        )
+
+    def _search_all(
+        self, conn: Connection, base: str, ldap_filter: str, attributes: list[str]
+    ) -> list[Entry]:
+        """Every entry, page by page; raises unless the listing ran to the end."""
+        found: list[Entry] = []
+        cookie: bytes | None = None
+        while True:
+            try:
+                conn.search(
+                    base,
+                    ldap_filter,
+                    search_scope=SUBTREE,
+                    attributes=attributes,
+                    paged_size=_PAGE_SIZE,
+                    paged_cookie=cookie,
+                )
+            except LDAPException as exc:
+                raise LdapUnavailable(f"directory listing failed: {exc}") from exc
+            if self._result_code(conn) != _RESULT_SUCCESS:
+                raise LdapUnavailable(f"directory listing failed: {self._result_message(conn)}")
+            found.extend(conn.entries)
+            result = conn.result if isinstance(conn.result, dict) else {}
+            control = (result.get("controls") or {}).get(_PAGED_RESULTS_OID) or {}
+            cookie = (control.get("value") or {}).get("cookie") or None
+            if not cookie:
+                return found
+
+    def _disabled(self, entry: Entry) -> bool:
+        """Whether an administrator disabled the account (AD, 389/OpenLDAP, ppolicy)."""
+        flags = self._attribute(entry, "userAccountControl")
+        if flags is not None and flags.strip().isdigit() and int(flags) & _AD_ACCOUNT_DISABLED:
+            return True
+        if (self._attribute(entry, "nsAccountLock") or "").strip().lower() == "true":
+            return True
+        locked = (self._attribute(entry, "pwdAccountLockedTime") or "").strip()
+        return locked == _PPOLICY_LOCKED_FOR_GOOD
+
     def _lookup(self, username: str) -> LdapIdentity | None:
         """Find the directory entry for ``username`` using the service bind."""
         conn = self._open_bound(self._config.bind_dn, self._bind_password)
@@ -183,6 +332,7 @@ class LdapClient:
                 self._config.email_attribute,
                 self._config.display_name_attribute,
                 self._config.subject_attribute,
+                *_DISABLE_ATTRIBUTES,
             ]
             if not self._config.group_search and group_attribute:
                 attributes.append(group_attribute)
@@ -216,6 +366,7 @@ class LdapClient:
                 groups=groups,
                 subject=subject or dn,
                 subject_is_dn_fallback=not subject,
+                disabled=self._disabled(entry),
             )
         finally:
             conn.unbind()

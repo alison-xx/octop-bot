@@ -30,6 +30,13 @@ DEFAULT_GROUP_ATTRIBUTE = "memberOf"
 DEFAULT_SUBJECT_ATTRIBUTE = ""
 DEFAULT_GROUP_MEMBER_ATTRIBUTE = "member"
 DEFAULT_TIMEOUT_SECONDS = 10
+#: Enterprise directory sync (private enterprise deployments only, docs/ldap.md): departments
+#: come from the OU tree under ``department_base_dn`` ("ou", the default: most directories
+#: already place people in OUs) or from the groups under it ("group", nested group = child).
+DEPARTMENT_SOURCES = ("ou", "group")
+DEFAULT_DEPARTMENT_SOURCE = "ou"
+DEFAULT_DIRECTORY_SYNC_HOURS = 6
+MAX_DIRECTORY_SYNC_HOURS = 168
 MIN_TIMEOUT_SECONDS = 1
 MAX_TIMEOUT_SECONDS = 60
 
@@ -67,6 +74,9 @@ EXTRA_FIELDS = (
     "allowed_groups",
     "auto_provision",
     "timeout_seconds",
+    "department_source",
+    "department_base_dn",
+    "directory_sync_hours",
 )
 
 _ATTRIBUTE_LABELS = (
@@ -103,6 +113,11 @@ class LdapConfig:
     allowed_groups: tuple[str, ...] = ()
     auto_provision: bool = False
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS
+    department_source: str = DEFAULT_DEPARTMENT_SOURCE
+    department_base_dn: str = ""
+    """Blank: no departments are synced (members are still checked for leaving)."""
+    directory_sync_hours: int = DEFAULT_DIRECTORY_SYNC_HOURS
+    """Hours between scheduled syncs; 0 turns the schedule off."""
 
     @property
     def scheme(self) -> str:
@@ -236,6 +251,12 @@ class LdapConfig:
             raise ValueError(
                 f"timeout must be between {MIN_TIMEOUT_SECONDS} and {MAX_TIMEOUT_SECONDS} seconds"
             )
+        if self.department_source not in DEPARTMENT_SOURCES:
+            raise ValueError("department source must be ou or group")
+        if not 0 <= self.directory_sync_hours <= MAX_DIRECTORY_SYNC_HOURS:
+            raise ValueError(
+                f"directory sync interval must be between 0 and {MAX_DIRECTORY_SYNC_HOURS} hours"
+            )
 
     def to_extra(self) -> dict[str, Any]:
         """Return the ``extra`` JSON payload stored on the provider row."""
@@ -258,6 +279,9 @@ class LdapConfig:
             "allowed_groups": list(self.allowed_groups),
             "auto_provision": self.auto_provision,
             "timeout_seconds": self.timeout_seconds,
+            "department_source": self.department_source,
+            "department_base_dn": self.department_base_dn,
+            "directory_sync_hours": self.directory_sync_hours,
         }
 
     def to_admin_json(self, *, has_bind_password: bool) -> dict[str, Any]:
@@ -315,6 +339,11 @@ def merge_config(
         allowed_groups=_as_groups(values.get("allowed_groups")),
         auto_provision=_as_bool(values.get("auto_provision"), False),
         timeout_seconds=_as_int(values.get("timeout_seconds"), DEFAULT_TIMEOUT_SECONDS),
+        department_source=_as_text(values.get("department_source"), DEFAULT_DEPARTMENT_SOURCE),
+        department_base_dn=_as_text(values.get("department_base_dn"), ""),
+        directory_sync_hours=_as_int(
+            values.get("directory_sync_hours"), DEFAULT_DIRECTORY_SYNC_HOURS
+        ),
     )
 
 
