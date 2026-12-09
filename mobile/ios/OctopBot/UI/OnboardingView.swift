@@ -12,6 +12,7 @@ struct OnboardingView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var showServer = false
+    @State private var enterpriseServer = false
     @State private var ownModel = false
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focus: Field?
@@ -43,11 +44,13 @@ struct OnboardingView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $ownModel) { ModelSetupView() }
         }
-        .sheet(isPresented: $showServer) { ServerConnectView() }
+        .sheet(isPresented: $showServer) { ServerConnectView(enterprise: enterpriseServer) }
         .onAppear {
             // "Switch account or server" from Settings lands here with the server sheet open.
             if model.reopenServerSheet {
                 model.reopenServerSheet = false
+                enterpriseServer = model.reopenEnterpriseSpace
+                model.reopenEnterpriseSpace = false
                 showServer = true
             }
         }
@@ -274,7 +277,10 @@ struct OnboardingView: View {
             HStack(spacing: 12) {
                 alternative("iphone", "onboarding.ownModel", "onboarding.ownModelShort") { ownModel = true }
                     .accessibilityIdentifier("ownModel")
-                alternative("server.rack", "onboarding.server", "onboarding.serverShort") { showServer = true }
+                alternative("server.rack", "onboarding.server", "onboarding.serverShort") {
+                    enterpriseServer = false
+                    showServer = true
+                }
                     .accessibilityIdentifier("connectServer")
             }
         }
@@ -362,6 +368,8 @@ struct OnboardingView: View {
 struct ServerConnectView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// Signing in to the company's enterprise space rather than the user's own server.
+    var enterprise = false
     @AppStorage("server.lastAddress") private var address = ""
     @FocusState private var addressFocused: Bool
     @FocusState private var accountFocused: Bool
@@ -404,7 +412,7 @@ struct ServerConnectView: View {
                 } header: {
                     Text("server.address")
                 } footer: {
-                    Text("server.address.footer")
+                    Text(enterprise ? "enterprise.form.footer" : "server.address.footer")
                 }
                 if probe == .unsupported {
                     Section { Text("server.unsupported") }
@@ -453,7 +461,7 @@ struct ServerConnectView: View {
                 }
             }
             .onAppear { addressFocused = address.isEmpty }
-            .navigationTitle("server.title")
+            .navigationTitle(enterprise ? "enterprise.space" : "server.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }

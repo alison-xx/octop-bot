@@ -84,6 +84,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private object Routes {
     const val ONBOARDING = "onboarding"
     const val SERVER = "server"
+    const val ENTERPRISE_SPACE = "server/enterprise"
     const val MODEL_SETUP = "models/setup"
     const val HOME = "home"
     const val CHAT = "chat/{bot}"
@@ -141,7 +142,7 @@ fun OctopBotApp(model: AppViewModel, openBot: MutableStateFlow<io.github.alisonx
                     } else {
                         when (val state = session) {
                             SessionState.Loading -> Unit
-                            is SessionState.SignedOut -> SignedOutNav(model, state.notice, state.reopenServer)
+                            is SessionState.SignedOut -> SignedOutNav(model, state.notice, state.reopenServer, state.enterpriseSpace)
                             is SessionState.Ready -> key((state.backend as? ServerBackend)?.attachmentScope) {
                                 // Files a Bot links to live on its server; open them with this account's access.
                                 val context = LocalContext.current
@@ -174,10 +175,12 @@ fun OctopBotApp(model: AppViewModel, openBot: MutableStateFlow<io.github.alisonx
 }
 
 @Composable
-private fun SignedOutNav(model: AppViewModel, notice: String?, reopenServer: Boolean) {
+private fun SignedOutNav(model: AppViewModel, notice: String?, reopenServer: Boolean, enterpriseSpace: Boolean) {
     val nav = rememberNavController()
     // "Switch account or server" from a server: straight to the server form (it fills in the address).
-    LaunchedEffect(reopenServer) { if (reopenServer) nav.navigate(Routes.SERVER) }
+    LaunchedEffect(reopenServer) {
+        if (reopenServer) nav.navigate(if (enterpriseSpace) Routes.ENTERPRISE_SPACE else Routes.SERVER)
+    }
     NavHost(nav, startDestination = Routes.ONBOARDING) {
         composable(Routes.ONBOARDING) {
             OnboardingScreen(
@@ -194,6 +197,9 @@ private fun SignedOutNav(model: AppViewModel, notice: String?, reopenServer: Boo
         }
         composable(Routes.SERVER) {
             ServerConnectScreen(onBack = { nav.back() }, onConnected = model::useServer)
+        }
+        composable(Routes.ENTERPRISE_SPACE) {
+            ServerConnectScreen(onBack = { nav.back() }, onConnected = model::useServer, enterprise = true)
         }
     }
 }

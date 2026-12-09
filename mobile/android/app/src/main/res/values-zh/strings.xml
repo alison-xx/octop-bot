@@ -888,6 +888,7 @@
     <string name="enterprise_instance_confirm_message">这台手机会先退出个人空间，再用你的灵策账号登录公司的企业空间。想回到个人空间时，在设置里点「切换账号或服务器」。</string>
     <string name="enterprise_space">企业空间</string>
     <string name="enterprise_space_named">%1$s · 企业空间</string>
+    <string name="enterprise_form_footer">公司的企业空间地址。用管理员添加的灵策账号登录。</string>
     <string name="enterprise_benefit_configure_title">统一配置</string>
     <string name="enterprise_benefit_configure_text">管理员一次配好模型、专家 Bot 和知识库，全员自动同步。</string>
     <string name="enterprise_benefit_permissions_title">按人授权</string>
