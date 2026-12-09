@@ -19,6 +19,8 @@ def test_parse_index_keeps_only_well_formed_https_entries() -> None:
                 {"org_id": "", "url": "https://d.example", "status": "active"},
                 {"org_id": "org-e", "url": "https://u:p@e.example", "status": "active"},
                 {"org_id": "org-f", "url": "https://f.example/path?x=1", "status": "sleeping"},
+                {"org_id": "org-g", "url": "https://g.example", "status": []},
+                {"org_id": "org-h", "url": "https://h.example", "status": {"a": 1}},
                 "junk",
             ],
         }
