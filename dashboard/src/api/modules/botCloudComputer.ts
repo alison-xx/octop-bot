@@ -9,7 +9,7 @@ export interface BotServerInfo {
   /** A company's own instance: the settings centre offers enterprise management. */
   enterprise?: boolean;
   setup_required: boolean;
-  sign_in: ("lynxce" | "password")[];
+  sign_in: ("lynxce" | "lynxce_browser" | "password")[];
   capabilities: {
     wallet: boolean;
     cloud_computer: boolean;

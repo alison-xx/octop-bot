@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from octop.infra.enterprise import app_login
 from octop.infra.extensions import extension_public_paths
 
 _OPEN_PREFIXES = (
@@ -19,6 +20,14 @@ _OPEN_PREFIXES = (
     "/api/setup/",
     # Bot web build claims a fresh instance by signing in with Lynxce.
     "/api/auth/lynxce/",
+)
+# A company instance: its first member signs in through the company's Lynxce application, and
+# Lynxce may push directory changes before anyone has.
+_ENTERPRISE_OPEN = (
+    "/api/enterprise/login",
+    "/api/enterprise/directory/webhook",
+    "/api/auth/oidc/callback",
+    "/api/auth/oidc/exchange",
 )
 
 
@@ -36,6 +45,8 @@ def install(app: Any, server: Any) -> None:
         if cfg and cfg.enable_api_docs:
             open_exact.extend(("/api/docs", "/api/openapi.json"))
         if path in open_exact or any(path.startswith(p) for p in _OPEN_PREFIXES):
+            return await call_next(request)
+        if path in _ENTERPRISE_OPEN and app_login.available():
             return await call_next(request)
         ext = extension_public_paths()
         if path in ext.setup_exact or any(path.startswith(p) for p in ext.setup_prefixes):

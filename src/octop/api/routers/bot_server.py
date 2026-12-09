@@ -19,6 +19,7 @@ from octop.infra.desktop import (
     bot_enterprise_offer_enabled,
     bot_web_enabled,
 )
+from octop.infra.enterprise import app_login
 from octop.infra.enterprise.license import license_enforced
 from octop.infra.errors import OctopError
 from octop.infra.setup.self_update import get_local_version
@@ -93,8 +94,10 @@ class ServerInfo(BaseModel):
         "``edition`` still says where it runs: a Lynxce-hosted company instance is ``cloud``.",
     )
     setup_required: bool = Field(description="No account exists yet; the first sign-in sets it up.")
-    sign_in: list[Literal["lynxce", "password"]] = Field(
-        description="Ways to sign in: as the instance's Lynxce owner, or with a local password."
+    sign_in: list[Literal["lynxce", "lynxce_browser", "password"]] = Field(
+        description="Ways to sign in: as the instance's Lynxce owner, or with a local password. "
+        "lynxce_browser: a company instance where members authorize in a browser "
+        "(/api/enterprise/login) instead of typing a Lynxce code."
     )
     capabilities: ServerCapabilities
 
@@ -118,10 +121,12 @@ async def server_info(
     else:
         edition = "server"
     users = server.user_manager.count() if server.user_manager is not None else 0
-    sign_in: list[Literal["lynxce", "password"]] = {
+    sign_in: list[Literal["lynxce", "lynxce_browser", "password"]] = {
         "cloud": ["lynxce"],
         "web": ["lynxce", "password"],
     }.get(edition, ["password"])  # type: ignore[assignment]
+    if app_login.available():
+        sign_in = ["lynxce_browser"]
     if license_enforced():
         # A private company network may not reach Lynxce: accounts are local or directory ones.
         sign_in = ["password"]

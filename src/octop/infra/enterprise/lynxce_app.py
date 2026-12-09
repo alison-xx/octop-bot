@@ -197,3 +197,58 @@ def parse_event(body: bytes) -> Event | None:
         organization_id=organization_id if isinstance(organization_id, str) else None,
         account_id=account_id if isinstance(account_id, str) and account_id else None,
     )
+
+
+# --- Sign-in through the company's application (contract §3, §4; center-oidc.md) ---------
+
+AUTHORIZE_PATH = "/api/oauth/site/authorize"
+TOKEN_PATH = "/api/oauth/site/token"
+JWKS_PATH = "/api/oauth/site/jwks"
+SCOPES = "openid profile org offline_access model"
+
+
+class GrantRefused(Exception):
+    """Lynxce refused the code or the refresh token (``invalid_grant``): sign in again."""
+
+
+async def _token(creds: AppCredentials, form: dict[str, str]) -> dict[str, Any]:
+    """POST the token endpoint with the application secret, which adds the member's key."""
+    try:
+        async with _client(creds) as client:
+            response = await client.post(
+                TOKEN_PATH,
+                data={**form, "client_id": creds.client_id},
+                headers={"Accept": "application/json"},
+            )
+    except httpx.HTTPError as exc:
+        raise _unavailable(type(exc).__name__) from exc
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise _unavailable(f"token HTTP {response.status_code}, not JSON") from exc
+    if not isinstance(body, dict):
+        raise _unavailable("token body")
+    if response.status_code == 400 and body.get("error") == "invalid_grant":
+        raise GrantRefused()
+    if response.status_code != 200:
+        raise _unavailable(f"token HTTP {response.status_code} {body.get('error')}")
+    return body
+
+
+async def exchange_code(
+    creds: AppCredentials, *, code: str, redirect_uri: str, code_verifier: str
+) -> dict[str, Any]:
+    return await _token(
+        creds,
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "code_verifier": code_verifier,
+        },
+    )
+
+
+async def refresh(creds: AppCredentials, refresh_token: str) -> dict[str, Any]:
+    """A new set: refresh token and member key both rotate, the old ones stop working."""
+    return await _token(creds, {"grant_type": "refresh_token", "refresh_token": refresh_token})
