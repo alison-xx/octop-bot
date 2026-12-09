@@ -21,6 +21,7 @@ from octop.api.deps import get_server, require_permission, sign_token
 from octop.api.routers.auth import _user_json, install_company_bots
 from octop.infra.auth.sso.service import SsoService
 from octop.infra.auth.tokens import PURPOSE_ACCESS
+from octop.infra.enterprise import app_login
 from octop.infra.errors import ErrorCode, OctopError
 
 router = APIRouter()
@@ -139,13 +140,26 @@ async def oidc_callback(
         frontend = _login_error_redirect(server, public_base)
         response = RedirectResponse(f"{frontend}/login?oidc_error=state", status_code=302)
     else:
-        result = await _service(server).handle_callback(
-            code=code,
-            state=state,
-            error=error,
-            public_base=public_base,
-        )
-        response = RedirectResponse(result.url, status_code=302)
+        if app_login.available():
+            # A company instance: members come back from the company's Lynxce application.
+            url = await app_login.complete(
+                server.services,
+                server.user_manager,
+                code=code,
+                state=state,
+                error=error,
+                public_base=public_base,
+            )
+        else:
+            url = (
+                await _service(server).handle_callback(
+                    code=code,
+                    state=state,
+                    error=error,
+                    public_base=public_base,
+                )
+            ).url
+        response = RedirectResponse(url, status_code=302)
     delete_sso_state_cookie(response, request)
     return response
 

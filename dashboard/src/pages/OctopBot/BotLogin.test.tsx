@@ -75,6 +75,27 @@ afterEach(() => {
 });
 
 describe("Bot web sign-in", () => {
+  it("signs company members in through the browser on a company instance", async () => {
+    vi.spyOn(authApi, "getLynxceIdentityStatus").mockResolvedValue({
+      enabled: true,
+      cloud: true,
+    } as Awaited<ReturnType<typeof authApi.getLynxceIdentityStatus>>);
+    vi.spyOn(botCloudComputerApi, "serverInfo").mockResolvedValue({
+      sign_in: ["lynxce_browser"],
+    } as unknown as BotServerInfo);
+    window.history.replaceState(null, "", "/login?oidc_error=not_member");
+    open();
+    expect(
+      await screen.findByRole("button", {
+        name: /botWebLogin.enterpriseSubmit/,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("botWebLogin.enterpriseError.not_member"),
+    ).toBeTruthy();
+    expect(screen.queryByText("botWebLogin.submit")).toBeNull();
+  });
+
   it("uses the password form on a private enterprise deployment", async () => {
     vi.spyOn(authApi, "getLynxceIdentityStatus").mockResolvedValue({
       enabled: false,

@@ -639,6 +639,25 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - Webhook：`POST /api/enterprise/directory/webhook`，不走登录，只认签名：`X-Lynxce-Signature: t=<秒>,v1=<hex>`，HMAC-SHA256 覆盖 `<t>.<原始请求体>`，任一 `v1` 匹配即可（轮换宽限期内会带两个），时间差超过 5 分钟拒绝，用常量时间比较。签名不对返回 401；还没配 webhook 密钥返回 502，让灵策稍后重试；非企业实例 404。
 - 签名对了就回 202，在后台处理。成员事件不用事件里的快照，而是按 §5.2 回读这个人现在的状态再应用，所以乱序、重投都不会多改；成员换到本地还没有的部门，或收到 `org.departments.changed`，就重拉全量。事件的企业 id 或应用 id 不是本实例的，回 202 并忽略（`received: false`），免得灵策一直重试。后台处理失败只记日志，15 分钟对账会补上。没有本地账号的成员不处理，等他第一次登录时再建号。
 
+### 13.14 E1f 浏览器授权登录与企业扣费密钥（实现说明）
+
+第二步和第三步。配了企业中台应用的实例（`app_login.available()`），员工一律在浏览器里授权登录，不再在 App 里输灵策验证码。
+
+- **入口**：`GET /api/enterprise/login`（公开）生成 PKCE（S256）、state 和 nonce，state 写进 cookie，302 跳到灵策授权页，scope 固定为 `openid profile org offline_access model`。`/api/octop-bot/server-info` 的 `sign_in` 变成 `["lynxce_browser"]`，客户端据此只显示「用灵策企业账号登录」按钮。
+- **回调**：仍用灵策登记的 `/api/auth/oidc/callback`，在这类实例上交给企业登录处理：
+  1. 用应用密钥换令牌。
+  2. 验 id_token，包括签名、iss、aud、nonce，并核对 `org_id` 是本企业。
+  3. 用 `sub` 找到或新建账号（与目录同步用的是同一个绑定）。
+  4. 用目录准入：离职的人进不来；离职后又回来的人重新启用，准入失败就恢复停用。
+  5. 签发 2 分钟有效的一次性登录码。网页跳 `/login/oidc/complete#code=…`；App 发起的（`client=app`）跳 `octop-bot://enterprise-login#code=…`；失败时带 `error`，取值 denied、not_member、disabled、state、invalid_token、exchange、generic。一次性登录码照常在 `POST /api/auth/oidc/exchange` 换成会话。
+- **员工密钥**：换令牌时拿到的 `lynxce_api_key`（扣企业钱包，受成员额度约束，1 小时有效）和 refresh_token 一起加密存进 secrets。聊天、媒体、语音都通过 `cloud_model_key` 取密钥，离过期不到 5 分钟时用 refresh_token 续期。续期按员工加锁串行，因为两者都会轮换，旧 refresh_token 超过 10 秒再用，灵策会判定泄露。续期被拒（`invalid_grant`，即离职、退出所有设备或应用停用）就删掉密钥和令牌，员工要重新登录。
+- **旧登录方式**：这类实例上 App 内的验证码登录返回 `ENTERPRISE_BROWSER_SIGN_IN`（403），免得员工拿到扣个人钱包的密钥。运营的密码登录不受影响。
+- **客户端**：
+  - 网页登录页显示按钮，并把回来的 `oidc_error` 显示成中文提示。
+  - 桌面的远程窗口拦下这次跳转，另开一个独立会话的登录窗口，接住 `octop-bot://enterprise-login`，再让主窗口打开 `/login/oidc/complete`。
+  - iOS 用 ASWebAuthenticationSession，Android 用 Custom Tabs，打开 `?client=app`，由手机端单独的 PR 实现。
+- **还没做**：单点登出（灵策的 `end_session_endpoint`，吊销本应用的 refresh_token）。现在退出只清 Octop 自己的会话，已存的 refresh_token 等员工离职、或灵策侧续期失败时才会清掉。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

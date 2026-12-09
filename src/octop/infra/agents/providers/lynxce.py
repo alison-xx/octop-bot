@@ -141,6 +141,8 @@ class AccountModel:
 
 # How often a cloud tenant's model key is checked with the gateway, per tenant.
 KEY_CHECK_SECONDS = 10 * 60
+# Renew an expiring key (a company member's) this many seconds before it stops working.
+KEY_RENEW_SECONDS = 5 * 60
 _key_checked: dict[int, float] = {}
 
 
@@ -182,14 +184,18 @@ async def cloud_model_key(services: SharedServices, user_id: int) -> str:
 
     key = await asyncio.to_thread(load_model_key, services, user_id)
     now = time.monotonic()
-    if key is not None and now - _key_checked.get(user_id, -math.inf) < KEY_CHECK_SECONDS:
-        return key.secret
+    # A company member's key lives an hour: renew it shortly before, whatever the last check.
+    lasting = key is not None and (
+        key.expires_at is None or key.expires_at - time.time() > KEY_RENEW_SECONDS
+    )
+    if lasting and now - _key_checked.get(user_id, -math.inf) < KEY_CHECK_SECONDS:
+        return key.secret  # type: ignore[union-attr]
     # Now and then, ask the gateway: a key it refuses (401, revoked in the Lynxce account
     # centre) is replaced with the tenant's stored session, without signing in again.
     try:
         key = await ensure_model_key(services, user_id, verify=True)
     except Exception:  # noqa: BLE001 - no session to mint with, or Lynxce unreachable
-        if key is None:
+        if key is None or (key.expires_at is not None and key.expires_at <= time.time()):
             raise _auth_required() from None
         return key.secret
     _key_checked[user_id] = now
