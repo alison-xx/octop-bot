@@ -177,6 +177,13 @@ Grok-style: dark-first, chat-first, one big character.
   - *Enterprise space* (signed in to a company's own instance, server-info `enterprise: true`): the
     enterprise row becomes "A 公司 · 企业空间" / "A · Enterprise space", named by
     `GET /api/enterprise/me` (`organization_name`).
+    When the company turned the watermark on (`/me` `watermark`), the chat screens carry
+    `watermark_label` (「姓名 · 账号」) and the phone's time, tiled at -22° like the web's, faint and
+    untouchable. `/me` is read again every five minutes and whenever the app comes back to the
+    foreground, so an administrator's switch reaches open phones; a failed read keeps what is shown.
+    On a hosted company instance (not a private deployment, server-info `capabilities.enterprise_license`)
+    a member with a monthly quota also sees "本月企业额度 37.50 / 100" / "Company quota this month",
+    from `GET /api/enterprise/me/quota`; sharing the company credits (`limited: false`) shows nothing.
   - *General*: language (follow system / 简体中文 / English — switches live, also drives
     `Accept-Language` and speech recognition), appearance (follow system / dark / light), chat text
     size (small / standard / large = 0.9 / 1.0 / 1.15 × body), haptics (on by default).

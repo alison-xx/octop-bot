@@ -75,8 +75,15 @@ import java.util.UUID
 
 sealed interface SessionState {
     data object Loading : SessionState
-    /** [reopenServer]: "Switch account or server" from a server; the server form opens with its address. */
-    data class SignedOut(val notice: String? = null, val reopenServer: Boolean = false) : SessionState
+    /**
+     * [reopenServer]: "Switch account or server" from a server; the server form opens with its address.
+     * [enterpriseSpace]: that form is the company's enterprise space (Settings → Enterprise → enter).
+     */
+    data class SignedOut(
+        val notice: String? = null,
+        val reopenServer: Boolean = false,
+        val enterpriseSpace: Boolean = false,
+    ) : SessionState
     data class Ready(val backend: ChatBackend) : SessionState
 }
 
@@ -472,7 +479,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             app.pushToken.value?.let { token -> withTimeoutOrNull(5_000) { backend.unregisterPush(token) } }
             backend.signOut()
             store.clearCaches()
-            _session.value = SessionState.SignedOut(notice, reopenServer = reopen)
+            _session.value = SessionState.SignedOut(notice, reopenServer = reopen, enterpriseSpace = nextServer != null)
         }
     }
 

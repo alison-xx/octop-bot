@@ -476,6 +476,16 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                             RowIcon(Icons.Rounded.Business, Color(0xFF0A84FF)),
                         )
                     }
+                    // Lynxce's monthly quota for this member (web: account menu「本月企业额度」).
+                    space.quota?.let { quota ->
+                        row {
+                            Item(
+                                stringResource(R.string.enterprise_quota),
+                                RowIcon(Icons.Rounded.Speed, Color(0xFFFF9F0A)),
+                                value = "${credits(quota.used)} / ${credits(quota.monthly)}",
+                            )
+                        }
+                    }
                 }
             }
 

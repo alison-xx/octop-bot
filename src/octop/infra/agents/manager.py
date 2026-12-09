@@ -6177,6 +6177,7 @@ class AgentManager:
         )
         from octop.infra.agents.middleware.team_dispatch import TeamDispatchBriefingMiddleware
         from octop.infra.agents.middleware.team_file_target import TeamFileTargetMiddleware
+        from octop.infra.agents.middleware.team_secret_redact import TeamSecretRedactMiddleware
         from octop.infra.agents.middleware.thread_artifacts import ThreadArtifactsMiddleware
         from octop.infra.agents.middleware.token_quota import TokenQuotaMiddleware
         from octop.infra.agents.middleware.workspace_image import (
@@ -6193,6 +6194,8 @@ class AgentManager:
             else DEFAULT_LOCALE
         )
         agent_middleware: list[Any] = [
+            # Outermost tool wrapper: masks team secret values before anything else sees them.
+            TeamSecretRedactMiddleware(),
             PrivateDirectoryGuard(
                 self._repos.settings_repo, row.agent_id, workspace_dir, local_backend_root_dir(cfg)
             ),

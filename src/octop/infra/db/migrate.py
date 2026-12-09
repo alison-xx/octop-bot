@@ -173,9 +173,9 @@ def _ensure_invite_approval_schema(db: DatabasePool) -> None:
 
 
 def _ensure_org_policies_schema(db: DatabasePool) -> None:
-    """Migration 043 on SQLite, idempotent: ``org_policies``, then the company data switches
+    """Migration 044 on SQLite, idempotent: ``org_policies``, then the company data switches
     copied from ``settings`` when that table exists (a very old database may lack it)."""
-    path = next(p for version, p in _discover(db.dialect) if version == 43)
+    path = next(p for version, p in _discover(db.dialect) if version == 44)
     sql = path.read_text(encoding="utf-8")
     start = sql.index("CREATE TABLE")
     copy = sql.index("INSERT INTO org_policies")
@@ -2808,7 +2808,7 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
-    if version == 43:
+    if version == 44:
         _ensure_org_policies_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))

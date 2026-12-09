@@ -908,6 +908,8 @@
     <string name="enterprise_instance_confirm_message">This phone signs out of your personal space, then you sign in to your company\'s space with your Lynxce account. To come back, use Switch account or server in Settings.</string>
     <string name="enterprise_space">Enterprise space</string>
     <string name="enterprise_space_named">%1$s · Enterprise space</string>
+    <string name="enterprise_quota">Company quota this month</string>
+    <string name="enterprise_form_footer">Your company\'s enterprise space. Sign in with the Lynxce account your administrator added.</string>
     <string name="enterprise_benefit_configure_title">Central setup</string>
     <string name="enterprise_benefit_configure_text">Admins set up models, expert Bots and knowledge bases once, for everyone.</string>
     <string name="enterprise_benefit_permissions_title">Access by person</string>

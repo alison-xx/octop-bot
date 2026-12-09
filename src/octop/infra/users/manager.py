@@ -1115,6 +1115,9 @@ class UserManager:
         with seat_taken(self._services) if row.disabled else nullcontext():
             self._services.user_repo.set_disabled(row.id, False)
             self._services.settings_repo.delete(_DISABLED_REASON_KEY.format(row.id))
+            # A member who left and comes back (E1g): their archive is no longer due for
+            # deletion, and leaving again starts a new handover.
+            self._services.org_handover_repo.cancel_open(row.id, int(time.time()))
             if row.employment_status == "pending":
                 # Enabling an account waiting to join (E2h) lets it in: it is no longer waiting.
                 self._services.user_repo.set_directory_fields(

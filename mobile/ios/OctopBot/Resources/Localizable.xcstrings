@@ -13862,6 +13862,38 @@
           }
         }
       }
+    },
+    "enterprise.quota": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company quota this month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月企业额度"
+          }
+        }
+      }
+    },
+    "enterprise.form.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your company's enterprise space. Sign in with the Lynxce account your administrator added."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司的企业空间地址。用管理员添加的灵策账号登录。"
+          }
+        }
+      }
     }
   }
 }

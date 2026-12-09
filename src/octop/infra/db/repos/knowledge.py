@@ -202,6 +202,20 @@ class KnowledgeRepo:
             rows = conn.execute("SELECT * FROM knowledge_bases ORDER BY name").fetchall()
         return map_rows(rows, KnowledgeBaseRow)
 
+    def transfer_bases(self, from_user_id: int, to_user_id: int) -> list[str]:
+        """Give every knowledge base ``from_user_id`` owns to ``to_user_id``; returns their ids."""
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT knowledge_base_id FROM knowledge_bases WHERE owner_user_id = ?",
+                (from_user_id,),
+            ).fetchall()
+            conn.execute(
+                "UPDATE knowledge_bases SET owner_user_id = ?, updated_at = ?"
+                " WHERE owner_user_id = ?",
+                (to_user_id, now_ts(), from_user_id),
+            )
+        return [str(r["knowledge_base_id"]) for r in rows]
+
     def count_bases_for_owner(self, owner_user_id: int) -> int:
         with self._db.connect() as conn:
             row = conn.execute(
