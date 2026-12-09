@@ -155,6 +155,8 @@ export default function BotClientSettings() {
   const privateEnterprise =
     serverInfo?.capabilities?.enterprise_license === true;
   const lynxceSignedIn = (web && !privateEnterprise) || Boolean(cloudAccount);
+  // Private deployments have no credits: the account section is just the account.
+  const accountCopy = privateEnterprise ? "enterprise" : undefined;
   const adminItems =
     (!lynxceSignedIn && (edition === "desktop" || edition === "server")) ||
     privateEnterprise
@@ -492,9 +494,13 @@ export default function BotClientSettings() {
                 <BotAboutPanel />
               ) : section === "account" ? (
                 <div className={`${settings.page} ${settings.wide}`}>
-                  <h2>{t("botClient.nav.account")}</h2>
+                  <h2>
+                    {t("botClient.nav.account", { context: accountCopy })}
+                  </h2>
                   <p className={settings.description}>
-                    {t("botClient.settingsDescriptions.account")}
+                    {t("botClient.settingsDescriptions.account", {
+                      context: accountCopy,
+                    })}
                   </p>
                   <div
                     className={`${menuStyles.card} ${settings.accountCard}`}

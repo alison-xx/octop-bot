@@ -538,6 +538,7 @@
     "nav": {
       "models": "模型",
       "account": "账号与积分",
+      "account_enterprise": "账号",
       "floatingButton": "悬浮球",
       "floatingButtonHint": "桌面上的小章鱼，随时快速对话。",
       "manage": "管理",
@@ -603,6 +604,7 @@
     },
     "settingsDescriptions": {
       "account": "管理账号、积分和用量。",
+      "account_enterprise": "管理账号和登录。",
       "models": "选择和管理用于对话的模型。",
       "notifications": "选择接收通知和提示音的方式。",
       "privacy": "管理桌面功能、隐私和本机导入。",

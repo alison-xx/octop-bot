@@ -538,6 +538,7 @@
     "nav": {
       "models": "Models",
       "account": "Account & credits",
+      "account_enterprise": "Account",
       "floatingButton": "Floating button",
       "floatingButtonHint": "A small Octop on your desktop for quick chats.",
       "manage": "Manage",
@@ -603,6 +604,7 @@
     },
     "settingsDescriptions": {
       "account": "Manage your account, credits and usage.",
+      "account_enterprise": "Manage your account and sign-in.",
       "models": "Choose and manage models for conversations.",
       "notifications": "Choose how to receive notifications and sounds.",
       "privacy": "Manage desktop features, privacy and local import.",
