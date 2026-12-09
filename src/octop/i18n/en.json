@@ -584,6 +584,7 @@
   "errors": {
     "BOT_CLOUD_ACCOUNT_REQUIRED": "Sign in to Lynxce Cloud. If you switched accounts, reopen this action.",
     "ENTERPRISE_NOT_MEMBER": "This Octop Bot belongs to one company. Sign in with a Lynxce account that is an active member of it.",
+    "ENTERPRISE_DIRECTORY_UNAVAILABLE": "The company directory on Lynxce cannot be read right now. Try again in a moment.",
     "ENTERPRISE_MANAGED_LOCKED": "Your company's administrator manages this part of the Bot, so it cannot be changed here.",
     "ENTERPRISE_HANDOVER_NOT_LEFT": "Only a member who has left the company can be handed over.",
     "ENTERPRISE_HANDOVER_DONE": "This member has already been handed over.",

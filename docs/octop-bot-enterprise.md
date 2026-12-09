@@ -629,6 +629,16 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - 工具结果在最外层中间件 `TeamSecretRedactMiddleware` 里把出现的值替换成 `[team secret 名称]`，再交给历史、记忆和模型。少于 6 个字符的值不替换，编码或拆开打印的值也抓不到；子代理内部的工具结果不经过这层，子代理交回的结果会经过。
 - 限制：只进实例主机上的 shell。Docker 沙箱、云电脑、Cube 和成员自己的电脑拿不到。多副本部署时，其他副本重启后才看到改动。
 
+### 13.13 E1f 企业中台应用：目录与 Webhook（实现说明）
+
+E1f 分三步。这一步只换目录的读法，登录方式不变；第二步改成用企业的中台应用在浏览器里授权登录（2026-12-09 用户定：浏览器授权），员工的模型密钥扣企业钱包；第三步改网页版、桌面、iOS、Android 的登录入口。对接约定见灵策仓库 `docs/integration/octop-enterprise.md` §5、§6。
+
+- 灵策把每个企业实例登记成一个中台应用（`octop-<slug>`）。开通编排把凭据写进实例环境变量：`OCTOP_BOT_ENTERPRISE_CLIENT_ID`、`OCTOP_BOT_ENTERPRISE_CLIENT_SECRET`、`OCTOP_BOT_ENTERPRISE_WEBHOOK_SECRET`，可选 `OCTOP_BOT_ENTERPRISE_ISSUER`（默认 `https://center.lynxce.cn`）。管理员在后台看不到、也改不了这些值。
+- 配了应用凭据后，目录一律用应用密钥读（`infra/enterprise/lynxce_app.py`），不再借成员自己的灵策会话：登录准入只读这一个人（§5.2，404 = 已离开企业，`suspended` = 账号被封、拒绝登录）；「从灵策同步」和每 15 分钟一次的对账读全量（§5.1）。没配凭据的实例照旧用成员会话读，行为不变。
+- 全量快照是对账的依据，但两种快照不应用：企业 id 对不上，或者一个在职成员都没有（企业总有所有者，这种列表一定是读坏了）。这时返回 `ENTERPRISE_DIRECTORY_UNAVAILABLE`（502），谁的账号都不动。
+- Webhook：`POST /api/enterprise/directory/webhook`，不走登录，只认签名：`X-Lynxce-Signature: t=<秒>,v1=<hex>`，HMAC-SHA256 覆盖 `<t>.<原始请求体>`，任一 `v1` 匹配即可（轮换宽限期内会带两个），时间差超过 5 分钟拒绝，用常量时间比较。签名不对返回 401；还没配 webhook 密钥返回 502，让灵策稍后重试；非企业实例 404。
+- 签名对了就回 202，在后台处理。成员事件不用事件里的快照，而是按 §5.2 回读这个人现在的状态再应用，所以乱序、重投都不会多改；成员换到本地还没有的部门，或收到 `org.departments.changed`，就重拉全量。事件的企业 id 或应用 id 不是本实例的，回 202 并忽略（`received: false`），免得灵策一直重试。后台处理失败只记日志，15 分钟对账会补上。没有本地账号的成员不处理，等他第一次登录时再建号。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

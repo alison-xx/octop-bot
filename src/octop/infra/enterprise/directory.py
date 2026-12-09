@@ -10,8 +10,12 @@ member may read) and mirrors what it needs:
 
 Only data from the configured organization (``OCTOP_BOT_ENTERPRISE_ORG_ID``) is trusted. A
 member who is no longer listed, or whom Lynxce disabled, is disabled here and signed out.
-Octop ``admin`` accounts (the operator) are never touched. Lynxce change webhooks (L2) come
-later; until then the directory refreshes at sign-in and on demand.
+Octop ``admin`` accounts (the operator) are never touched.
+
+Once provisioning configured the company's own Lynxce application (:mod:`lynxce_app`), every
+read uses its application secret instead of a member's session: sign-in reads that member,
+"sync" and a reconcile every 15 minutes read the whole directory, and Lynxce's signed change
+webhooks refresh single members as they change.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from octop.infra.db.repos.org_departments import OrgDepartmentRow
 from octop.infra.db.repos.user_roles import ORG_ADMIN_ROLE_ID, ORG_OWNER_ROLE_ID, UserRoleRepo
 from octop.infra.db.services import SharedServices
 from octop.infra.desktop import bot_enterprise_org_id
+from octop.infra.enterprise import lynxce_app
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.ulid import new_ulid
 
@@ -74,15 +79,9 @@ def parse_directory(enterprise: object, departments: object) -> Directory | None
         return None
     members: dict[str, Member] = {}
     for raw in org.get("members") or []:
-        if not isinstance(raw, dict) or not _text(raw.get("userId")):
-            continue
-        account_id = str(_text(raw.get("userId")))
-        members[account_id] = Member(
-            account_id=account_id,
-            role=str(raw.get("role") or "member"),
-            status=ACTIVE if (raw.get("status") or "active") == "active" else SUSPENDED,
-            department_external_id=_text(raw.get("departmentId")),
-        )
+        member = parse_member(raw)
+        if member is not None:
+            members[member.account_id] = member
     listed = departments if isinstance(departments, list) else []
     rows = [d for d in listed if isinstance(d, dict) and _text(d.get("id"))]
     return Directory(
@@ -90,6 +89,18 @@ def parse_directory(enterprise: object, departments: object) -> Directory | None
         organization_name=_text(org.get("name"), 120),
         members=members,
         departments=rows,
+    )
+
+
+def parse_member(raw: object) -> Member | None:
+    """One Lynxce member entry; ``None`` when it names nobody."""
+    if not isinstance(raw, dict) or not _text(raw.get("userId")):
+        return None
+    return Member(
+        account_id=str(_text(raw.get("userId"))),
+        role=str(raw.get("role") or "member"),
+        status=ACTIVE if (raw.get("status") or "active") == "active" else SUSPENDED,
+        department_external_id=_text(raw.get("departmentId")),
     )
 
 
@@ -135,7 +146,11 @@ def department_rows(
 
 
 async def read_directory(services: SharedServices, user_id: int) -> Directory | None:
-    """Read the directory through this account's Lynxce session."""
+    """Read the directory: with the company's application when configured, otherwise
+    through this account's Lynxce session."""
+    creds = lynxce_app.credentials()
+    if creds is not None:
+        return parse_directory(*await lynxce_app.read_snapshot(creds))
     enterprise = await lynxce_cloud.request_cloud(services, user_id, "GET", MY_ENTERPRISE)
     if not isinstance(enterprise, dict) or enterprise.get("isEnterprise") is not True:
         return None
@@ -224,16 +239,21 @@ async def admit(services: SharedServices, users: Any, user_id: int) -> None:
     if organization_id is None:
         logger.error("enterprise instance without OCTOP_BOT_ENTERPRISE_ORG_ID refuses sign-in")
         raise OctopError.localized(ErrorCode.ENTERPRISE_NOT_MEMBER)
-    directory = await read_directory(services, user_id)
     row = await asyncio.to_thread(services.user_repo.get, user_id)
     if row is None:
         raise OctopError.localized(ErrorCode.ENTERPRISE_NOT_MEMBER)
-    member = (
-        directory.members.get(str(row.sso_subject))
-        if directory is not None and directory.organization_id == organization_id
-        else None
-    )
-    if directory is None or member is None or member.status != ACTIVE:
+    creds = lynxce_app.credentials()
+    directory: Directory | None = None
+    member: Member | None = None
+    if creds is not None:
+        # The application only ever sees its own company: one read for this member.
+        if row.sso_subject:
+            member = parse_member(await lynxce_app.read_member(creds, str(row.sso_subject)))
+    else:
+        directory = await read_directory(services, user_id)
+        if directory is not None and directory.organization_id == organization_id:
+            member = directory.members.get(str(row.sso_subject))
+    if member is None or member.status != ACTIVE:
         if not row.disabled:
             await users.disable(row.username, reason=LEFT_REASON)
             users.revoke_sessions(row.id, api_tokens=True)
@@ -241,18 +261,36 @@ async def admit(services: SharedServices, users: Any, user_id: int) -> None:
             row.id, department_id=row.department_id, employment_status=LEFT
         )
         raise OctopError.localized(ErrorCode.ENTERPRISE_NOT_MEMBER)
-    if time.monotonic() - _last_sync < _FRESH_FOR:
-        # Someone synced a moment ago: only this member needs refreshing.
+    if time.monotonic() - _last_sync < _FRESH_FOR or (
+        directory is None and _knows_department(services, member)
+    ):
+        # Synced a moment ago, or the application read just this member and their
+        # department is already here (the reconcile keeps the rest): refresh this one.
         rows = {r.external_id: r.department_id for r in services.org_department_repo.list_all()}
         await _apply_member(services, users, UserRoleRepo(services.db), row, member, rows)
+        return
+    if directory is None:
+        await sync_from_app(services, users)
         return
     await apply_directory(services, users, directory)
     _last_sync = time.monotonic()
 
 
+def _knows_department(services: SharedServices, member: Member) -> bool:
+    if member.department_external_id is None:
+        return True
+    return any(
+        r.external_id == member.department_external_id
+        for r in services.org_department_repo.list_all()
+    )
+
+
 async def sync_now(services: SharedServices, users: Any, user_id: int) -> Directory:
-    """Refresh the whole directory through this manager's Lynxce session."""
+    """Refresh the whole directory: with the company's application when configured,
+    otherwise through this manager's Lynxce session."""
     global _last_sync
+    if lynxce_app.credentials() is not None:
+        return await sync_from_app(services, users)
     directory = await read_directory(services, user_id)
     row = await asyncio.to_thread(services.user_repo.get, user_id)
     caller = (
@@ -272,6 +310,75 @@ async def sync_now(services: SharedServices, users: Any, user_id: int) -> Direct
     await apply_directory(services, users, directory)
     _last_sync = time.monotonic()
     return directory
+
+
+async def sync_from_app(services: SharedServices, users: Any) -> Directory:
+    """Read the whole directory with the company's application and apply it."""
+    global _last_sync
+    creds = lynxce_app.credentials()
+    if creds is None:
+        raise OctopError.localized(ErrorCode.ENTERPRISE_DIRECTORY_UNAVAILABLE)
+    directory = parse_directory(*await lynxce_app.read_snapshot(creds))
+    # A company always has an active owner: a list without one, or another company's, is a
+    # broken read, and applying it would disable everyone.
+    if (
+        directory is None
+        or directory.organization_id != bot_enterprise_org_id()
+        or not any(m.status == ACTIVE for m in directory.members.values())
+    ):
+        logger.error("Lynxce directory snapshot refused: wrong organization or no active member")
+        raise OctopError.localized(ErrorCode.ENTERPRISE_DIRECTORY_UNAVAILABLE)
+    await apply_directory(services, users, directory)
+    _last_sync = time.monotonic()
+    return directory
+
+
+async def apply_member_change(services: SharedServices, users: Any, account_id: str) -> None:
+    """A webhook said this Lynxce member changed: read them back and apply what Lynxce says
+    now, so events arriving out of order or twice change nothing extra."""
+    creds = lynxce_app.credentials()
+    if creds is None:
+        return
+    member = parse_member(await lynxce_app.read_member(creds, account_id))
+    if member is not None and not _knows_department(services, member):
+        await sync_from_app(services, users)  # a department this instance has not seen yet
+        return
+    provider_id = await asyncio.to_thread(lynxce_provider_id, services)
+    row = next(
+        (
+            r
+            for r in await asyncio.to_thread(services.user_repo.list, include_disabled=True)
+            if r.sso_provider_id == provider_id
+            and str(r.sso_subject) == account_id
+            and str(r.role) != "admin"
+        ),
+        None,
+    )
+    if row is None:
+        return  # no account here yet: sign-in creates it
+    rows = {r.external_id: r.department_id for r in services.org_department_repo.list_all()}
+    await _apply_member(services, users, UserRoleRepo(services.db), row, member, rows)
+
+
+RECONCILE_JOB_ID = "enterprise-directory-reconcile"
+RECONCILE_JOB_TRIGGER = "cron:*/15 * * * *"
+
+
+def install_reconcile_job(cron_manager: Any, services: Any, runtime: Any) -> None:
+    """Apply the full directory every 15 minutes once the company's application is
+    configured; webhooks are hints, this is the record (contract §6). ``services`` and
+    ``runtime`` are callables returning the current singletons."""
+
+    async def _run() -> None:
+        svc, rt = services(), runtime()
+        if svc is None or rt is None or lynxce_app.credentials() is None:
+            return
+        try:
+            await sync_from_app(svc, rt.user_manager)
+        except Exception:  # noqa: BLE001 - the next run tries again
+            logger.exception("enterprise directory reconcile failed")
+
+    cron_manager.schedule_system_job(RECONCILE_JOB_ID, trigger=RECONCILE_JOB_TRIGGER, func=_run)
 
 
 def organization_name(services: SharedServices) -> str | None:
