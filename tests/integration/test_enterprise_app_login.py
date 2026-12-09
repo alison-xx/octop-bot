@@ -267,3 +267,19 @@ async def test_code_sign_in_is_refused_on_a_company_instance(company, monkeypatc
         await accounts.provision(srv.services, srv.user_manager, session)  # type: ignore[arg-type]
     assert caught.value.code == "ENTERPRISE_BROWSER_SIGN_IN"
     assert discarded == [session]
+
+
+async def test_the_first_member_signs_in_before_setup(patched_app_client, monkeypatch):
+    c, srv, _home = patched_app_client
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_ORG_ID", ORG)
+    assert srv.user_manager.count() == 0
+    # Without the company's application the fresh instance stays locked.
+    assert (await c.get("/api/enterprise/login")).status_code == 503
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_CLIENT_ID", CLIENT_ID)
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_CLIENT_SECRET", "lcs_test")
+    assert (await c.get("/api/enterprise/login")).status_code == 302
+    callback = await c.get("/api/auth/oidc/callback", params={"state": "x"})
+    assert callback.status_code == 302
+    assert (await c.post("/api/enterprise/directory/webhook", content=b"{}")).status_code != 503
+    assert (await c.get("/api/enterprise/me")).status_code == 503
