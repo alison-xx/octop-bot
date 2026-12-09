@@ -18,13 +18,20 @@ from octop.infra.utils.paths import PathLayout
 
 
 @contextmanager
-def open_cli_services(home: Path | None = None) -> Iterator[SharedServices]:
-    """Open DB + repos for offline CLI reads (caller must not hold while server writes)."""
+def open_cli_services(
+    home: Path | None = None, *, migrate: bool = True
+) -> Iterator[SharedServices]:
+    """Open DB + repos for offline CLI reads (caller must not hold while server writes).
+
+    ``migrate=False`` opens the schema as it is: for commands run against a hosted
+    database whose role may read and write rows but not change the schema.
+    """
     paths = PathLayout(home) if home is not None else PathLayout.from_env()
     apply_env_file(env_file_path(paths.root))
     config = load_config(paths.config)
     db = open_database(config, paths)
-    run_migrations(db)
+    if migrate:
+        run_migrations(db)
     services = build_shared_services(db=db, paths=paths, config=config)
     try:
         yield services
