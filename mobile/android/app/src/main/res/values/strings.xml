@@ -909,6 +909,13 @@
     <string name="enterprise_space">Enterprise space</string>
     <string name="enterprise_space_named">%1$s · Enterprise space</string>
     <string name="enterprise_quota">Company quota this month</string>
+    <string name="enterprise_login_button">Sign in with your company\'s Lynxce account</string>
+    <string name="enterprise_login_footer">Sign in to Lynxce in the browser and approve. You come back to the app when it\'s done.</string>
+    <string name="enterprise_login_error_state">The sign-in expired. Please sign in again.</string>
+    <string name="enterprise_login_error_denied">You canceled the authorization on Lynxce.</string>
+    <string name="enterprise_login_error_not_member">This Lynxce account isn\'t a member of this company, or has left it. Contact your administrator if this is wrong.</string>
+    <string name="enterprise_login_error_disabled">Your administrator has disabled this account.</string>
+    <string name="enterprise_login_error_generic">The Lynxce sign-in didn\'t finish. Please try again later.</string>
     <string name="enterprise_form_footer">Your company\'s enterprise space. Sign in with the Lynxce account your administrator added.</string>
     <string name="enterprise_benefit_configure_title">Central setup</string>
     <string name="enterprise_benefit_configure_text">Admins set up models, expert Bots and knowledge bases once, for everyone.</string>
