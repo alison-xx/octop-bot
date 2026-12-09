@@ -168,6 +168,15 @@ Grok-style: dark-first, chat-first, one big character.
     (`can_manage`) or for members; an active plan shows its status only. The copy mirrors the web's
     `botSettings.enterprise.*`. iOS has no plans button and no footnote: it describes the plans only
     and never mentions the website (App Store 3.1.1).
+    Once discover names the company's own space (`instance_url` + `instance_status`), both apps show
+    its state (`botSettings.enterprise.instance.*`); for `active` and `sleeping` they add "进入企业空间" /
+    "Open the enterprise space". After a confirmation it signs out of the personal space and opens the
+    server form filled in with `instance_url`, where the member signs in with their Lynxce account
+    (code or password); a non-member gets the server's `ENTERPRISE_NOT_MEMBER` message there. "Switch
+    account or server" leads back to the personal space.
+  - *Enterprise space* (signed in to a company's own instance, server-info `enterprise: true`): the
+    enterprise row becomes "A 公司 · 企业空间" / "A · Enterprise space", named by
+    `GET /api/enterprise/me` (`organization_name`).
   - *General*: language (follow system / 简体中文 / English — switches live, also drives
     `Accept-Language` and speech recognition), appearance (follow system / dark / light), chat text
     size (small / standard / large = 0.9 / 1.0 / 1.15 × body), haptics (on by default).

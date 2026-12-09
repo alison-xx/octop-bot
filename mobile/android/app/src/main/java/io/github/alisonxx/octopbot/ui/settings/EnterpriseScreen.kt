@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AccountTree
@@ -22,14 +23,19 @@ import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.AppViewModel
 import io.github.alisonxx.octopbot.net.EnterpriseDiscovery
+import io.github.alisonxx.octopbot.net.EnterpriseInstance
 import io.github.alisonxx.octopbot.net.EnterpriseOffer
 import io.github.alisonxx.octopbot.ui.common.BackButton
 import io.github.alisonxx.octopbot.ui.common.TopBar
@@ -53,7 +60,10 @@ import io.github.alisonxx.octopbot.ui.common.openCheckout
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
 
-/** Settings → Enterprise (Octop Bot cloud): the account's enterprise plan, or an invitation to open one. */
+/**
+ * Settings → Enterprise (Octop Bot cloud): the account's enterprise plan, or an invitation to open one.
+ * Once the company's own space lets members in, this phone can sign in to it (web: opens it in a new tab).
+ */
 @Composable
 fun EnterpriseScreen(model: AppViewModel, onBack: () -> Unit) {
     val offer by model.enterprise.collectAsStateWithLifecycle()
@@ -62,6 +72,7 @@ fun EnterpriseScreen(model: AppViewModel, onBack: () -> Unit) {
         discovery = (offer as? EnterpriseOffer.Standing)?.discovery,
         onBack = onBack,
         onPlans = { url -> openCheckout(context, url) },
+        onEnter = model::enterEnterpriseSpace,
     )
 }
 
@@ -75,9 +86,22 @@ private val benefits = listOf(
 )
 
 @Composable
-fun Enterprise(discovery: EnterpriseDiscovery?, onBack: () -> Unit, onPlans: (String) -> Unit) {
+fun Enterprise(discovery: EnterpriseDiscovery?, onBack: () -> Unit, onPlans: (String) -> Unit, onEnter: (String) -> Unit = {}) {
     val palette = LocalPalette.current
     val organization = discovery?.organizationName.orEmpty()
+    var confirmEnter by rememberSaveable { mutableStateOf(false) }
+    val instance = discovery?.instance
+    if (confirmEnter && instance != null) {
+        AlertDialog(
+            onDismissRequest = { confirmEnter = false },
+            title = { Text(stringResource(R.string.enterprise_instance_confirm), style = MaterialTheme.typography.titleMedium) },
+            text = { Text(stringResource(R.string.enterprise_instance_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { confirmEnter = false; onEnter(instance.url) }) { Text(stringResource(R.string.enterprise_instance_open)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmEnter = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar(leading = { BackButton(onBack) }) { TopBarTitle(stringResource(R.string.enterprise_title)) }
         Column(
@@ -91,8 +115,9 @@ fun Enterprise(discovery: EnterpriseDiscovery?, onBack: () -> Unit, onPlans: (St
                 Status(
                     Icons.Rounded.Verified, Color(0xFF34C759),
                     stringResource(R.string.enterprise_active, organization, discovery.planName.orEmpty()),
-                    stringResource(R.string.enterprise_active_hint),
+                    if (instance == null) stringResource(R.string.enterprise_active_hint) else null,
                 )
+                instance?.let { Instance(it) { confirmEnter = true } }
                 return@Column
             }
             Text(
@@ -101,6 +126,7 @@ fun Enterprise(discovery: EnterpriseDiscovery?, onBack: () -> Unit, onPlans: (St
                 color = palette.secondary,
                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
             )
+            instance?.let { Instance(it) { confirmEnter = true } }
             if (discovery?.isEnterprise == true) {
                 Status(
                     Icons.Rounded.WarningAmber, Color(0xFFFF9500),
@@ -141,8 +167,38 @@ fun Enterprise(discovery: EnterpriseDiscovery?, onBack: () -> Unit, onPlans: (St
     }
 }
 
+/** The company's own space: a way in, or why not yet. */
 @Composable
-private fun Status(icon: ImageVector, color: Color, title: String, hint: String) {
+private fun Instance(instance: EnterpriseInstance, onEnter: () -> Unit) {
+    val palette = LocalPalette.current
+    if (instance.canEnter) {
+        Button(
+            onClick = onEnter,
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.text, contentColor = palette.background),
+        ) {
+            Text(stringResource(R.string.enterprise_instance_open), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+    }
+    Text(
+        stringResource(
+            when (instance.status) {
+                EnterpriseInstance.Status.Active -> R.string.enterprise_instance_active
+                EnterpriseInstance.Status.Sleeping -> R.string.enterprise_instance_sleeping
+                EnterpriseInstance.Status.Suspended -> R.string.enterprise_instance_suspended
+                EnterpriseInstance.Status.Preparing -> R.string.enterprise_instance_preparing
+            },
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = palette.secondary,
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp),
+    )
+}
+
+@Composable
+private fun Status(icon: ImageVector, color: Color, title: String, hint: String?) {
     val palette = LocalPalette.current
     Row(
         Modifier
@@ -156,8 +212,10 @@ private fun Status(icon: ImageVector, color: Color, title: String, hint: String)
         Spacer(Modifier.width(12.dp))
         Column {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = palette.text)
-            Spacer(Modifier.height(3.dp))
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+            if (hint != null) {
+                Spacer(Modifier.height(3.dp))
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+            }
         }
     }
 }

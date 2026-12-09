@@ -610,6 +610,14 @@ final class AppModel {
         await signOut()
     }
 
+    /// Settings → Enterprise → "Open the enterprise space": leave the personal space and sign in on
+    /// the company's own instance, the server form already filled in with its address.
+    func enterEnterpriseSpace(_ url: URL) async {
+        UserDefaults.standard.set(url.absoluteString, forKey: "server.lastAddress")
+        reopenServerSheet = true
+        await signOut()
+    }
+
     func saveLocalBot(_ bot: BotProfile) {
         LocalBots.shared.save(bot)
         Task { await refresh() }
