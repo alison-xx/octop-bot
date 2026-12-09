@@ -172,6 +172,14 @@ def _ensure_invite_approval_schema(db: DatabasePool) -> None:
     _ensure_column(db, "user_invites", "department_id", "TEXT")
 
 
+def _ensure_org_connectors_schema(db: DatabasePool) -> None:
+    """Migration 043, idempotent on either dialect: the company-owned connector flag.
+    Also run when a recorded version skipped the file."""
+    if not _table_exists(db, "connectors"):
+        return
+    _ensure_column(db, "connectors", "org_owned", "INTEGER NOT NULL DEFAULT 0")
+
+
 def _ensure_knowledge_acl_schema(db: DatabasePool) -> None:
     """Migration 041 on SQLite, idempotent: ``knowledge_base_acl``, then the file-access column."""
     if not _table_exists(db, "knowledge_bases"):
@@ -2675,6 +2683,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_audit_categories_schema(db)
             if max_version >= 42:
                 _ensure_invite_approval_schema(db)
+            if max_version >= 43:
+                _ensure_org_connectors_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2732,6 +2742,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_audit_categories_schema(db)
     if max_version >= 42:
         _ensure_invite_approval_schema(db)
+    if max_version >= 43:
+        _ensure_org_connectors_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -2796,6 +2808,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 42:
         _ensure_invite_approval_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 43:
+        _ensure_org_connectors_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return

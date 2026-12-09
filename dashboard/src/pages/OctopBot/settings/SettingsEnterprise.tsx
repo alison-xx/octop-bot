@@ -4,6 +4,7 @@ import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCanKey } from "../../../utils/permissions";
 import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
+import SettingsEnterpriseConnectors from "./SettingsEnterpriseConnectors";
 import SettingsEnterpriseInvites from "./SettingsEnterpriseInvites";
 import SettingsEnterpriseKnowledge from "./SettingsEnterpriseKnowledge";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
@@ -20,6 +21,7 @@ type Tab =
   | "audit"
   | "knowledge"
   | "usage"
+  | "connectors"
   | "license";
 
 const TABS = [
@@ -60,6 +62,11 @@ const TABS = [
     key: "usage",
     labelKey: "botSettings.enterprise.tabs.usage",
     permission: ["org.usage", "org.quota"],
+  },
+  {
+    key: "connectors",
+    labelKey: "botSettings.enterprise.tabs.connectors",
+    permission: "org.connectors",
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -111,6 +118,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseKnowledge />
       ) : active === "usage" ? (
         <SettingsEnterpriseUsage quotas={!license} />
+      ) : active === "connectors" ? (
+        <SettingsEnterpriseConnectors />
       ) : active === "license" ? (
         <SettingsEnterpriseLicense />
       ) : (

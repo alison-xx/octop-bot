@@ -10979,7 +10979,8 @@
         "license": "License",
         "invites": "Invites",
         "knowledge": "Knowledge bases",
-        "usage": "Usage & quotas"
+        "usage": "Usage & quotas",
+        "connectors": "Connectors"
       },
       "models": {
         "title": "Company models",
@@ -11218,7 +11219,27 @@
         },
         "loadFailed": "Couldn't load the preview"
       },
-      "myQuota": "Company quota this month {{used}} / {{limit}}"
+      "myQuota": "Company quota this month {{used}} / {{limit}}",
+      "connectors": {
+        "title": "Company connectors",
+        "description": "Connectors the company owns. An administrator connects one with the company's account on the Connectors page, hands it to the company and sets who may use it. Members' Bots can call it, but members never see its credentials.",
+        "loadFailed": "Could not load company connectors. Try again later.",
+        "none": "No company connectors yet.",
+        "nobody": "Not given to anyone yet",
+        "maintainer": "Maintainer: {{name}}",
+        "enabled": "Enabled",
+        "who": "Who can use it",
+        "release": "Give back",
+        "releaseConfirm": "It becomes the maintainer's private connector again. Every member loses it at once and its rules are deleted.",
+        "addTitle": "Add one of my connectors",
+        "addHint": "You can only add connectors you connected yourself. You stay the maintainer and can re-authorize it on the Connectors page; who may use it is set only here. Custom MCP servers are not supported yet.",
+        "noneOfMine": "You have no connector to add. Connect one with the company's account on the Connectors page first.",
+        "pick": "Choose a connector",
+        "adopt": "Hand to the company",
+        "adopted": "Handed to the company. Members see it once you set who may use it.",
+        "rulesTitle": "Who can use “{{name}}”",
+        "rulesHint": "Members with no available, default or required rule cannot use it. Default: added when the member picks no connectors; Required: added to every conversation of every Bot of theirs; Denied always wins."
+      }
     }
   },
   "botFriends": {

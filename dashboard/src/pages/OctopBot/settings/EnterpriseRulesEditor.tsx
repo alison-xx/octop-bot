@@ -81,17 +81,22 @@ const GRANT_MODES = ["edit", "manage"] as const;
  *
  * With ``grants`` the rows name who may edit or manage a knowledge base instead: the mode
  * column holds edit / manage, departments always reach their sub-departments, no preview.
+ *
+ * With ``closed`` a member no rule names does not get the resource (a company connector),
+ * so the preview counts them as hidden rather than open.
  */
 export default function EnterpriseRulesEditor({
   resourceType,
   rules,
   onChange,
   grants = false,
+  closed = false,
 }: {
   resourceType: string;
   rules: AssignmentRule[];
   onChange: (rules: AssignmentRule[]) => void;
   grants?: boolean;
+  closed?: boolean;
 }) {
   const { t } = useTranslation();
   const modeOptions = grants
@@ -212,7 +217,7 @@ export default function EnterpriseRulesEditor({
       {!grants && preview && rulesComplete(rules) && (
         <p className={styles.preview} role="status">
           {t("botSettings.enterprise.rules.preview", {
-            count: preview.total - preview.hidden,
+            count: preview.total - preview.hidden - (closed ? preview.open : 0),
             total: preview.total,
           })}
           <small>
@@ -223,11 +228,15 @@ export default function EnterpriseRulesEditor({
                 }),
               )
               .concat(
-                t("botSettings.enterprise.rules.counts.open", {
-                  count: preview.open,
-                }),
+                closed
+                  ? []
+                  : [
+                      t("botSettings.enterprise.rules.counts.open", {
+                        count: preview.open,
+                      }),
+                    ],
                 t("botSettings.enterprise.rules.counts.hidden", {
-                  count: preview.hidden,
+                  count: preview.hidden + (closed ? preview.open : 0),
                 }),
               )
               .join(" · ")}
