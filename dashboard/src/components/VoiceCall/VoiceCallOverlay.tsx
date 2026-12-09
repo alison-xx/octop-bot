@@ -330,6 +330,11 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   useEffect(() => {
     if (finished) closePip();
   }, [finished, closePip]);
+  // The small window stands in for the panel; back from it, focus returns here.
+  const minimized = !!pip.win;
+  useEffect(() => {
+    if (!minimized) hangupButton.current?.focus();
+  }, [minimized]);
 
   // Wall-clock start of the call, fixed per live stretch (for the shell's own clock).
   const elapsedBase = snapshot?.elapsedBase ?? 0;
@@ -689,7 +694,7 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   );
   return (
     <>
-      {createPortal(content, document.body)}
+      {!minimized && createPortal(content, document.body)}
       {pip.win &&
         createPortal(
           <CallMini
