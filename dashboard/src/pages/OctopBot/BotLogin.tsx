@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Input, Modal, Spin } from "antd";
-import { ArrowRight, Cloud, MonitorSmartphone, UsersRound } from "lucide-react";
+import { Alert, Button, Input, Modal, Spin } from "antd";
+import {
+  ArrowRight,
+  Building2,
+  Cloud,
+  MonitorSmartphone,
+  UsersRound,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authApi } from "../../api/modules/auth";
@@ -16,13 +22,15 @@ import BotLoginPreview from "./BotLoginPreview";
 import { CrewTicker, LoginMascot } from "./BotStartHero";
 import styles from "./BotLogin.module.less";
 
-type Mode = "loading" | "lynxce" | "password" | "unavailable";
+type Mode = "loading" | "lynxce" | "browser" | "password" | "unavailable";
 
 /**
  * Bot web build sign-in: Lynxce accounts. An instance set up earlier with a local
  * password asks for that password once, to bind the Lynxce account to its owner.
  * A private enterprise deployment has no Lynxce sign-in: its accounts use a password,
  * the company directory (LDAP) or single sign-on, through the standard sign-in form.
+ * A Lynxce-hosted company instance signs members in through the company's Lynxce
+ * application in the browser (``sign_in: ["lynxce_browser"]``).
  */
 export default function BotLogin() {
   const { t } = useTranslation();
@@ -39,9 +47,17 @@ export default function BotLogin() {
   const [cloud, setCloud] = useState(false);
   useEffect(() => {
     let mounted = true;
-    Promise.all([authApi.getAuthStatus(), authApi.getLynxceIdentityStatus()])
-      .then(async ([status, lynxce]) => {
+    Promise.all([
+      authApi.getAuthStatus(),
+      authApi.getLynxceIdentityStatus(),
+      botCloudComputerApi.serverInfo().catch(() => null),
+    ])
+      .then(async ([status, lynxce, info]) => {
         if (!mounted) return;
+        if (info?.sign_in.includes("lynxce_browser")) {
+          setMode("browser");
+          return;
+        }
         if (status.setup_required) {
           navigate("/setup", { replace: true });
           return;
@@ -199,6 +215,8 @@ function LoginCard({
           {t(
             social.bindToken
               ? "botCloud.wechatBindBody"
+              : mode === "browser"
+              ? "botWebLogin.enterpriseIntro"
               : mode !== "lynxce"
               ? "botOnboarding.loginUnavailable"
               : cloud
@@ -209,6 +227,7 @@ function LoginCard({
           )}
         </p>
         {error && <Alert type="error" message={error} showIcon />}
+        {mode === "browser" && <EnterpriseSignIn />}
         {social.notice && (
           <p role="status" className={styles.notice}>
             {social.notice}
@@ -291,5 +310,54 @@ function LoginCard({
         )}
       </div>
     </section>
+  );
+}
+
+const ENTERPRISE_ERRORS = [
+  "denied",
+  "not_member",
+  "disabled",
+  "state",
+  "invalid_token",
+  "exchange",
+] as const;
+
+/**
+ * A company instance: members authorize with their Lynxce account in the browser. The
+ * desktop app catches this navigation and opens its own sign-in window instead.
+ */
+function EnterpriseSignIn() {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const failure = new URLSearchParams(window.location.search).get("oidc_error");
+  const reason = ENTERPRISE_ERRORS.find((r) => r === failure) ?? "generic";
+  return (
+    <>
+      {failure && (
+        <Alert
+          type="error"
+          showIcon
+          message={t("botWebLogin.enterpriseError." + reason)}
+        />
+      )}
+      <Button
+        type="primary"
+        size="large"
+        block
+        loading={busy}
+        icon={<Building2 size={16} aria-hidden="true" />}
+        onClick={() => {
+          setBusy(true);
+          const params = new URLSearchParams({
+            redirect: loginDestination(BOT_HOME),
+          });
+          window.location.assign("/api/enterprise/login?" + params.toString());
+          // The desktop app keeps this page and opens a sign-in window instead.
+          window.setTimeout(() => setBusy(false), 3000);
+        }}
+      >
+        {t("botWebLogin.enterpriseSubmit")}
+      </Button>
+    </>
   );
 }

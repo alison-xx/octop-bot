@@ -338,7 +338,18 @@
     "unavailable": "The provider is unavailable. Use a verification code or password to sign in.",
     "waiting": "Connecting to the sign-in service…",
     "bindFailed": "Could not link your number. Check the code or scan again if it expired.",
-    "sendFailed": "Could not send the code. Please try again."
+    "sendFailed": "Could not send the code. Please try again.",
+    "enterpriseIntro": "This is your company's own Octop Bot. Sign in with your company Lynxce account and confirm in the browser.",
+    "enterpriseSubmit": "Sign in with your company's Lynxce account",
+    "enterpriseError": {
+      "denied": "You cancelled the authorization; you are not signed in.",
+      "not_member": "This Lynxce account is not a member of the company, or has left it. Use another account or ask your company admin.",
+      "disabled": "Your account has been disabled. Ask your company admin.",
+      "state": "The sign-in expired. Please start it again.",
+      "invalid_token": "The sign-in Lynxce returned could not be verified. Please sign in again.",
+      "exchange": "Lynxce cannot be reached right now. Try again in a moment.",
+      "generic": "The sign-in did not succeed. Please try again."
+    }
   },
   "botOnboarding": {
     "signingIntoCloud": "Signing in to your cloud account…",
@@ -985,6 +996,7 @@
     "BOT_CLOUD_ACCOUNT_REQUIRED": "Sign in to Lynxce Cloud. If you switched accounts, reopen this action.",
     "ENTERPRISE_NOT_MEMBER": "This Octop Bot belongs to one company. Sign in with a Lynxce account that is an active member of it.",
     "ENTERPRISE_DIRECTORY_UNAVAILABLE": "The company directory on Lynxce cannot be read right now. Try again in a moment.",
+    "ENTERPRISE_BROWSER_SIGN_IN": "This is a company instance. Choose \"Sign in with your company's Lynxce account\" and authorize in the browser.",
     "ENTERPRISE_DIRECTORY_MASS_LEAVE": "This sync would mark {{leaving}} of {{active}} active LDAP accounts as left, so it stopped without changing anything. Check the LDAP user base DN and filter, then choose Sync anyway if this is right.",
     "ENTERPRISE_MANAGED_LOCKED": "Your company's administrator manages this part of the Bot, so it cannot be changed here.",
     "ENTERPRISE_HANDOVER_NOT_LEFT": "Only a member who has left the company can be handed over.",

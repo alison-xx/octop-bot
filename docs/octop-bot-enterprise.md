@@ -669,7 +669,26 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - 离开：列表里没有了，或被管理员禁用（AD `ACCOUNTDISABLE`、`nsAccountLock`、ppolicy 永久锁定；临时锁定不算）。处理和灵策目录一致：`employment_status=left`、停用（`enterprise_left`）、会话和 API 令牌失效、保留部门和数据，进入 E1g 的离职交接列表。回来时恢复，占席位；管理员手动停用的账号不动。
 - 防误删：分页读取，任何错误整次失败；一次 ≥3 人且 ≥50% 离开或列表为空时返回 409 `ENTERPRISE_DIRECTORY_MASS_LEAVE`，定时任务跳过，管理员确认后带 `force` 执行。审计 `enterprise.directory.ldap_sync`；上次结果存在设置 `enterprise.ldap_sync.last`，LDAP 面板显示。
 
-### 13.16 E2d 企业连接器（实现说明）
+### 13.16 E1f 浏览器授权登录与企业扣费密钥（实现说明）
+
+第二步和第三步。配了企业中台应用的实例（`app_login.available()`），员工一律在浏览器里授权登录，不再在 App 里输灵策验证码。
+
+- **入口**：`GET /api/enterprise/login`（公开）生成 PKCE（S256）、state 和 nonce，state 写进 cookie，302 跳到灵策授权页，scope 固定为 `openid profile org offline_access model`。`/api/octop-bot/server-info` 的 `sign_in` 变成 `["lynxce_browser"]`，客户端据此只显示「用灵策企业账号登录」按钮。
+- **回调**：仍用灵策登记的 `/api/auth/oidc/callback`，在这类实例上交给企业登录处理：
+  1. 用应用密钥换令牌。
+  2. 验 id_token，包括签名、iss、aud、nonce，并核对 `org_id` 是本企业。
+  3. 用 `sub` 找到或新建账号（与目录同步用的是同一个绑定）。
+  4. 用目录准入：离职的人进不来；离职后又回来的人重新启用，准入失败就恢复停用。
+  5. 签发 2 分钟有效的一次性登录码。网页跳 `/login/oidc/complete#code=…`；App 发起的（`client=app`）跳 `octop-bot://enterprise-login#code=…`；失败时带 `error`，取值 denied、not_member、disabled、state、invalid_token、exchange、generic。一次性登录码照常在 `POST /api/auth/oidc/exchange` 换成会话。
+- **员工密钥**：换令牌时拿到的 `lynxce_api_key`（扣企业钱包，受成员额度约束，1 小时有效）和 refresh_token 一起加密存进 secrets。聊天、媒体、语音都通过 `cloud_model_key` 取密钥，离过期不到 5 分钟时用 refresh_token 续期。续期按员工加锁串行，因为两者都会轮换，旧 refresh_token 超过 10 秒再用，灵策会判定泄露。续期被拒（`invalid_grant`，即离职、退出所有设备或应用停用）就删掉密钥和令牌，员工要重新登录。
+- **旧登录方式**：这类实例上 App 内的验证码登录返回 `ENTERPRISE_BROWSER_SIGN_IN`（403），免得员工拿到扣个人钱包的密钥。运营的密码登录不受影响。
+- **客户端**：
+  - 网页登录页显示按钮，并把回来的 `oidc_error` 显示成中文提示。
+  - 桌面的远程窗口拦下这次跳转，另开一个独立会话的登录窗口，接住 `octop-bot://enterprise-login`，再让主窗口打开 `/login/oidc/complete`。
+  - iOS 用 ASWebAuthenticationSession，Android 用 Custom Tabs，打开 `?client=app`，由手机端单独的 PR 实现。
+- **还没做**：单点登出（灵策的 `end_session_endpoint`，吊销本应用的 refresh_token）。现在退出只清 Octop 自己的会话，已存的 refresh_token 等员工离职、或灵策侧续期失败时才会清掉。
+
+### 13.17 E2d 企业连接器（实现说明）
 
 - 迁移 046 给 `connectors` 加 `org_owned`。值为 1 的连接器归公司所有，`user_id` 不再表示「谁的」，改作维护人。
 - 创建方式：管理员先在自己的「连接器」页用公司账号连好，再到「企业 → 连接器」点「交给企业」。只能交自己连的连接器，不能把员工的私人连接器拿过来；自定义 MCP 暂不支持。交给企业后，所有成员默认都看不到，要等管理员设了规则才看得到。

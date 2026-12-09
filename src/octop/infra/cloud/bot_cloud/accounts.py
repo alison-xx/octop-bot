@@ -26,6 +26,7 @@ from octop.infra.auth import lynxce_cloud
 from octop.infra.auth.grant_lock import grant_lock
 from octop.infra.crypto.fernet import decrypt_json, encrypt_json
 from octop.infra.desktop import bot_enterprise_enabled
+from octop.infra.enterprise import app_login
 from octop.infra.enterprise import directory as enterprise_directory
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.async_tasks import finish
@@ -61,6 +62,9 @@ class ModelKey:
     # The key has no credit cap of its own: only the wallet balance limits it. Keys minted
     # before this got Lynxce's default daily cap (1000 credits) and are lifted once.
     uncapped: bool = False
+    # Unix time the key stops working. Only a company member's key on an enterprise instance
+    # expires (1 hour, renewed with the browser sign-in's refresh token); personal keys do not.
+    expires_at: float | None = None
 
 
 def _provider_id(services: SharedServices) -> int:
@@ -97,6 +101,9 @@ def load_model_key(services: SharedServices, user_id: int) -> ModelKey | None:
         secret=str(data["secret"]),
         scopes=tuple(str(s) for s in scopes) if isinstance(scopes, list) else (),
         uncapped=data.get("uncapped") is True,
+        expires_at=float(data["expires_at"])
+        if isinstance(data.get("expires_at"), (int, float))
+        else None,
     )
 
 
@@ -113,6 +120,8 @@ def _save_model_key(services: SharedServices, user_id: int, key: ModelKey) -> No
         "scopes": list(key.scopes),
         "uncapped": key.uncapped,
     }
+    if key.expires_at is not None:
+        data["expires_at"] = key.expires_at
     repo.put(ref, encrypt_json(repo, ref + ".fernet", data))
 
 
@@ -176,6 +185,11 @@ async def ensure_model_key(
     run under a per-tenant lock. ``verify`` asks the gateway first and replaces a key the
     user revoked in their Lynxce account centre, which would otherwise fail every chat.
     """
+    if bot_enterprise_enabled() and app_login.available():
+        # A company instance: members' keys come from their browser sign-in and bill the
+        # company, never from a personal Lynxce session.
+        member: ModelKey = await app_login.member_key(services, user_id, verify=verify)
+        return member
     async with _key_lock(services, user_id):
         existing = await asyncio.to_thread(load_model_key, services, user_id)
         if existing is not None:
@@ -353,6 +367,10 @@ async def provision(
     disabled again by the operator after the deletion request) stays disabled; the session
     just opened is then closed upstream, as on any failure before it is kept.
     """
+    if bot_enterprise_enabled() and app_login.available():
+        # Members sign in in the browser through the company's Lynxce application.
+        await lynxce_cloud.discard_session(session)
+        raise OctopError.localized(ErrorCode.ENTERPRISE_BROWSER_SIGN_IN)
     if bot_enterprise_enabled():
         try:
             provider_id = await asyncio.to_thread(_provider_id, services)

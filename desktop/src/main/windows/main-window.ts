@@ -10,6 +10,7 @@ import {
   type WindowChromeTheme,
 } from "./chrome";
 import { DEFAULT_WINDOW_SIZE, minimumWindowSize } from "./size";
+import { isEnterpriseLogin } from "./enterprise-return";
 
 /**
  * The real Dashboard window. Packaged builds load ``octop://app/`` (static
@@ -20,7 +21,13 @@ import { DEFAULT_WINDOW_SIZE, minimumWindowSize } from "./size";
 /** In-app navigation and fullscreen signals. Safe to call on the splash window before it loads the Dashboard. */
 export function installDashboardGuards(
   win: BrowserWindow,
-  options: { appOrigin: string; onNavigate: (url: string) => void; botOnly: boolean },
+  options: {
+    appOrigin: string;
+    onNavigate: (url: string) => void;
+    botOnly: boolean;
+    /** A company instance's browser sign-in, run in a window of its own. */
+    onEnterpriseLogin?: () => void;
+  },
 ): void {
   // External navigation is intercepted and opened by the OS, never in-app (§5.2).
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -28,7 +35,10 @@ export function installDashboardGuards(
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
-    if (!isAppNavigation(url, options.appOrigin)) {
+    if (options.onEnterpriseLogin && isEnterpriseLogin(url, options.appOrigin)) {
+      event.preventDefault();
+      options.onEnterpriseLogin();
+    } else if (!isAppNavigation(url, options.appOrigin)) {
       event.preventDefault();
       options.onNavigate(url);
     } else if (options.botOnly && !botDocumentPath(new URL(url).pathname)) {
