@@ -376,7 +376,7 @@ export default function AtomsList({
           failed ? (
             <Button onClick={load}>{t("common.retry", "重试")}</Button>
           ) : noFilterActive ? (
-            <MemoryPipelineEmpty agentId={agentId} />
+            <MemoryPipelineEmpty agentId={agentId} onExtracted={load} />
           ) : undefined
         }
         keyOf={(a) => a.id}

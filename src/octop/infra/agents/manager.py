@@ -35,6 +35,15 @@ from octop.infra.agents.acp import (
 )
 from octop.infra.agents.memory.backend import memory_backend_from_agent_config
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
+from octop.infra.agents.memory.turn_extraction import (
+    ExtractionJob,
+    ExtractionJobs,
+    ParkedTurnAgents,
+    PendingExtraction,
+    host_driven_extraction,
+    idle_delay_seconds,
+    turn_session_id,
+)
 from octop.infra.agents.memory_shared_access import shared_memory_tools
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
 from octop.infra.agents.providers.health import ModelHealthRegistry
@@ -666,6 +675,10 @@ class AgentManager:
         self._active_invocations: dict[str, int] = {}
         self._room_agents: dict[tuple[str, str], HarnessAgent] = {}
         self._pending_account_models: dict[tuple[str, str], AccountModel] = {}
+        # Per-turn agents extract their conversation once it goes quiet (see turn_extraction).
+        self._parked_turn_agents = ParkedTurnAgents()
+        self._turn_extract_delays: dict[tuple[str, str], float] = {}
+        self._extraction_jobs = ExtractionJobs()
         # Background workspace archives of CubeSandbox turns (one task per agent).
         self._archive_tasks: dict[str, asyncio.Task[None]] = {}
         self._archive_dirty: set[str] = set()
@@ -890,6 +903,12 @@ class AgentManager:
         for agent in list(room_agents.values()):
             await agent.aclose()
         room_agents.clear()
+        jobs = getattr(self, "_extraction_jobs", None)
+        if jobs is not None:
+            await jobs.close()
+        parked = getattr(self, "_parked_turn_agents", None)
+        if parked is not None:
+            await parked.close()
         async with self._lock:
             if self._harness_manager:
                 try:
@@ -1710,6 +1729,7 @@ class AgentManager:
                         scoped = self._room_agents.pop(key)
                         scoped.cancel(key[1])
                         await scoped.aclose()
+                await self._parked_turn_agents.close(agent_id)
                 await self._harness_manager.aremove_agent(agent_id)  # type: ignore[union-attr]
                 self._bootstrap_known.pop(agent_id, None)
                 self._repos.agent_repo.set_state(agent_id, "stopped", error=None)
@@ -2697,6 +2717,51 @@ class AgentManager:
                 raise OctopError.localized(ErrorCode.FORBIDDEN)
         return selected
 
+    def memory_extraction_job(self, agent_id: str) -> ExtractionJob | None:
+        """The latest on-demand memory extraction for *agent_id* on this process."""
+        return self._extraction_jobs.get(agent_id)
+
+    def start_memory_extraction(self, agent_id: str, pending: PendingExtraction) -> ExtractionJob:
+        """Distill captured conversations now instead of waiting for the idle window."""
+        row = self.get_row(agent_id)
+        if row is None or not row.enabled:
+            raise self._unavailable_error(agent_id)
+        return self._extraction_jobs.start(
+            agent_id, pending, lambda: self._open_extraction_agent(row)
+        )
+
+    def _extraction_account(self, row: AgentRow) -> AccountModel | None:
+        """The Lynxce account this expert's own conversations are billed to, if any."""
+        if row.user_id is None or row.kind == "managed":
+            return None
+        selected = account_selection(self._account_services(), row.user_id)
+        if selected is None or selected.user_id != row.user_id:
+            return None
+        return selected
+
+    async def _open_extraction_agent(
+        self, row: AgentRow
+    ) -> tuple[Any, Callable[[], Awaitable[None]]]:
+        account = await asyncio.to_thread(self._extraction_account, row)
+        if account is None:
+            resident = self._octop_harness_or_none(row.agent_id)
+            if resident is None:
+                raise self._unavailable_error(row.agent_id)
+
+            async def keep_running() -> None:
+                return None
+
+            return resident, keep_running
+        config = await asyncio.to_thread(self._build_harness_config, row)
+        config = account.harness_config(config, self._account_services(), row.agent_id)
+        agent = await asyncio.to_thread(
+            HarnessAgent,
+            host_driven_extraction(config),
+            agent_id=row.agent_id,
+            model_factory=None,
+        )
+        return agent, agent.aclose
+
     def bot_account_model_ref(self, agent_id: str, thread_id: str, user_id: int) -> str | None:
         selected = self._account_for_bot_turn(agent_id, thread_id, {"user": user_id})
         return selected.ref if selected else None
@@ -2733,6 +2798,8 @@ class AgentManager:
             if agent is not None:
                 self._room_agents.pop(cache_key)
                 await agent.aclose()
+            # This turn continues the conversation: its own agent extracts once it goes quiet.
+            await self._parked_turn_agents.take(cache_key)
             guest = room is not None and await asyncio.to_thread(
                 self._is_room_guest, agent_id, thread_id
             )
@@ -2745,6 +2812,14 @@ class AgentManager:
                 config = account.harness_config(config, self._account_services(), agent_id)
                 request = account.request(request)
                 factory = None
+            # The agent is closed after this turn, which would cancel the harness idle
+            # timer; the host runs that extraction instead (ParkedTurnAgents).
+            extract_delay = idle_delay_seconds(config)
+            if extract_delay is not None:
+                config = host_driven_extraction(config)
+                self._turn_extract_delays[cache_key] = extract_delay
+            else:
+                self._turn_extract_delays.pop(cache_key, None)
             agent = await asyncio.to_thread(
                 HarnessAgent,
                 config,
@@ -2778,7 +2853,12 @@ class AgentManager:
                 await close_event_stream(stream)
         finally:
             if not paused and self._room_agents.pop(cache_key, None) is agent:
-                await agent.aclose()
+                extract_delay = self._turn_extract_delays.pop(cache_key, None)
+                session_id = turn_session_id(request)
+                if extract_delay is not None and session_id:
+                    self._parked_turn_agents.park(cache_key, agent, session_id, extract_delay)
+                else:
+                    await agent.aclose()
 
     def _turn_model_access_for_thread(self, thread_id: str) -> Any:
         repos = getattr(self, "_repos", None)

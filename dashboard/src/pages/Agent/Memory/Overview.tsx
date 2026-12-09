@@ -1,5 +1,5 @@
 import SectionIcon from "./shared/SectionIcon";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button, Card, Popover, Skeleton, Tooltip } from "antd";
 import { Loader2, RefreshCw, Settings2, Workflow, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import cx from "classnames";
 
 import MigrateMemory from "./MigrateMemory";
 import LastExtractionStatus from "./LastExtractionStatus";
+import ExtractionPanel from "./shared/ExtractionPanel";
 import {
   memoryDashboardApi,
   type ExtractConfig,
@@ -81,6 +82,7 @@ export default function Overview({
   const [localExpanded, setLocalExpanded] = useState(false);
   const expanded = profileExpanded ?? localExpanded;
   const [profileRevision, setProfileRevision] = useState(0);
+  const [extractionRevision, setExtractionRevision] = useState(0);
   const gate = useMemoryRequestGate(agentId);
   const summaryGate = useMemoryRequestGate(agentId);
   const [selected, setSelected] = useState<AtomItem | null>(null);
@@ -166,6 +168,7 @@ export default function Overview({
 
   function refresh() {
     setProfileRevision((value) => value + 1);
+    setExtractionRevision((value) => value + 1);
     void loadAll();
     void loadSummary();
   }
@@ -253,6 +256,25 @@ export default function Overview({
           onViewConversations={onViewConversations}
           onReviewCandidates={onReviewCandidates}
           t={t}
+          extraction={
+            memoryEnabled ? (
+              <ExtractionPanel
+                agentId={agentId}
+                idleSeconds={
+                  state.config?.extract_trigger_mode === "interval"
+                    ? null
+                    : state.config?.extract_idle_seconds
+                }
+                readOnly={readOnly}
+                revision={extractionRevision}
+                onExtracted={() => {
+                  setProfileRevision((value) => value + 1);
+                  void loadAll();
+                  void loadSummary();
+                }}
+              />
+            ) : null
+          }
         />
         {onJudgment && (summary.needsReview > 0 || summary.conflicts > 0) && (
           <div className={styles.judgment}>
@@ -350,12 +372,14 @@ function PipelineCard({
   onViewConversations,
   onReviewCandidates,
   t,
+  extraction,
 }: {
   loading: boolean;
   counts: StatsCounts | null;
   onViewConversations?: () => void;
   onReviewCandidates?: () => void;
   t: TFunction;
+  extraction?: ReactNode;
 }) {
   if (loading && !counts) {
     return <Skeleton active paragraph={{ rows: 2 }} title={false} />;
@@ -370,17 +394,6 @@ function PipelineCard({
   const raw = counts.raw_events ?? 0;
   const pending = counts.candidates_pending ?? 0;
   const atoms = counts.atoms ?? 0;
-  const hint =
-    raw === 0
-      ? t(
-          "memory.pipeline.hintNoRaw",
-          "开始对话后，系统会自动捕获素材并提炼记忆。",
-        )
-      : t(
-          "memory.pipeline.hintDistilling",
-          "已捕获 {{n}} 条对话记忆，首批长期记忆通常会在几轮对话后出现。",
-          { n: raw },
-        );
 
   return (
     <>
@@ -410,8 +423,15 @@ function PipelineCard({
           }
         />
       </div>
-      {(raw === 0 || atoms === 0) && (
-        <p className={styles.pipelineHint}>{hint}</p>
+      {raw === 0 ? (
+        <p className={styles.pipelineHint}>
+          {t(
+            "memory.pipeline.hintNoRaw",
+            "开始对话后，系统会自动捕获素材并提炼记忆。",
+          )}
+        </p>
+      ) : (
+        extraction
       )}
       {(counts.last_extract_run || counts.last_codex_review) && (
         <div className={styles.reminders}>

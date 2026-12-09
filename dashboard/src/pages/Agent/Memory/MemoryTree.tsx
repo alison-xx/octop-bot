@@ -319,7 +319,7 @@ function TopicTree({
                 )}
               </p>
             ) : (
-              <MemoryPipelineEmpty agentId={agentId} />
+              <MemoryPipelineEmpty agentId={agentId} onExtracted={onRefresh} />
             ))}
           <ul className={styles.topics}>
             {topics.map((entity) => {
