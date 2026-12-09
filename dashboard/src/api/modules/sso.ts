@@ -48,7 +48,24 @@ export interface LdapConfig {
   allowed_groups: string;
   auto_provision: boolean;
   timeout_seconds: number;
+  /** Private enterprise deployments: departments from OUs or from groups. */
+  department_source: LdapDepartmentSource;
+  department_base_dn: string;
+  directory_sync_hours: number;
+  directory_sync_available?: boolean;
+  directory_last_sync?: LdapDirectorySync | null;
   warnings: string[];
+}
+
+export type LdapDepartmentSource = "ou" | "group";
+
+export interface LdapDirectorySync {
+  at: number;
+  departments: number;
+  disabled_departments: number;
+  members: number;
+  left: number;
+  returned: number;
 }
 
 export interface LdapConfigPut {
@@ -73,6 +90,9 @@ export interface LdapConfigPut {
   allowed_groups?: string;
   auto_provision?: boolean;
   timeout_seconds?: number;
+  department_source?: LdapDepartmentSource;
+  department_base_dn?: string;
+  directory_sync_hours?: number;
 }
 
 export interface LdapConfigTestResult {

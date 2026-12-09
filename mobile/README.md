@@ -177,6 +177,14 @@ Grok-style: dark-first, chat-first, one big character.
   - *Enterprise space* (signed in to a company's own instance, server-info `enterprise: true`): the
     enterprise row becomes "A 公司 · 企业空间" / "A · Enterprise space", named by
     `GET /api/enterprise/me` (`organization_name`).
+    Members sign in to a company's instance in the system browser: when server-info has
+    `sign_in == ["lynxce_browser"]` (or the code form gets 403 `ENTERPRISE_BROWSER_SIGN_IN`), the server
+    form shows one button, 「用灵策企业账号登录」 / "Sign in with your company's Lynxce account". It opens
+    `/api/enterprise/login?client=app` (iOS: a non-ephemeral `ASWebAuthenticationSession`, because the
+    state lives in a cookie; Android: a Custom Tab), which returns to `octop-bot://enterprise-login`
+    with `#code=` or `#error=`. Android catches the return in `EnterpriseLoginReturnActivity`, which
+    hands it to `MainActivity` and closes the tab. The one-time code is traded for a token at
+    `/api/auth/oidc/exchange`; an `#error=` reason shows as `enterprise.login.error.*`.
     When the company turned the watermark on (`/me` `watermark`), the chat screens carry
     `watermark_label` (「姓名 · 账号」) and the phone's time, tiled at -22° like the web's, faint and
     untouchable. `/me` is read again every five minutes and whenever the app comes back to the

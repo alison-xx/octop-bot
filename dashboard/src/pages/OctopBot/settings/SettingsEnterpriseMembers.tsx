@@ -1,4 +1,4 @@
-import { Button, Spin } from "antd";
+import { Button, Spin, Tag } from "antd";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +9,8 @@ import {
   type MyEnterprise,
 } from "../../../api/modules/botEnterprise";
 import { message } from "@/utils/antdMessage";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { modal } from "@/utils/antdModal";
+import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
 import settings from "../BotClientSettings.module.less";
 import styles from "./SettingsEnterprise.module.less";
 import EnterpriseMemberPreview from "./EnterpriseMemberPreview";
@@ -40,7 +41,7 @@ export function departmentDepths(
   return depths;
 }
 
-/** Enterprise instance: the company's departments and members, read from Lynxce. */
+/** Enterprise instance: the company's departments and members, read from Lynxce or LDAP. */
 export default function SettingsEnterpriseMembers() {
   const { t } = useTranslation();
   const [directory, setDirectory] = useState<Directory | null>(null);
@@ -81,13 +82,33 @@ export default function SettingsEnterpriseMembers() {
     [directory],
   );
 
-  const sync = async () => {
+  const sync = async (force = false) => {
     setSyncing(true);
     try {
-      await enterpriseApi.sync();
+      await enterpriseApi.sync({ force });
       await load();
       message.success(t("botSettings.enterprise.members.synced"));
     } catch (error) {
+      if (
+        !force &&
+        parseApiError(error)?.code === "ENTERPRISE_DIRECTORY_MASS_LEAVE"
+      ) {
+        // Many leavers at once usually means a wrong base DN or filter, so
+        // the admin confirms before anyone is signed out.
+        modal.confirm({
+          title: t("botSettings.enterprise.members.massLeaveTitle"),
+          content: apiErrorMessage(
+            error,
+            t("botSettings.enterprise.members.syncFailed"),
+            t,
+          ),
+          okText: t("botSettings.enterprise.members.massLeaveConfirm"),
+          okButtonProps: { danger: true },
+          cancelText: t("common.cancel"),
+          onOk: () => sync(true),
+        });
+        return;
+      }
       message.error(
         apiErrorMessage(
           error,
@@ -115,16 +136,25 @@ export default function SettingsEnterpriseMembers() {
     );
 
   const { me, departments, members } = directory;
+  const ldap = me.directory === "ldap";
   return (
     <div className={`${settings.page} ${settings.wide}`}>
       <h2>{me.organization_name || t("botSettings.enterprise.manageTitle")}</h2>
       <p className={settings.description}>
-        {t("botSettings.enterprise.members.description")}
+        {t(
+          ldap
+            ? "botSettings.enterprise.members.descriptionLdap"
+            : "botSettings.enterprise.members.description",
+        )}
       </p>
       <div className={styles.actions}>
-        <Button onClick={sync} loading={syncing}>
+        <Button onClick={() => void sync()} loading={syncing}>
           <RefreshCw size={14} aria-hidden="true" />
-          {t("botSettings.enterprise.members.sync")}
+          {t(
+            ldap
+              ? "botSettings.enterprise.members.syncLdap"
+              : "botSettings.enterprise.members.sync",
+          )}
         </Button>
       </div>
 
@@ -144,7 +174,14 @@ export default function SettingsEnterpriseMembers() {
                   16 + 20 * (depths.get(department.department_id) ?? 0),
               }}
             >
-              <span>{department.name}</span>
+              <span>
+                {department.name}
+                {department.disabled && (
+                  <Tag style={{ marginLeft: 8 }}>
+                    {t("botSettings.enterprise.members.departmentDisabled")}
+                  </Tag>
+                )}
+              </span>
               <small>
                 {t("botSettings.enterprise.members.memberCount", {
                   count: department.member_count,

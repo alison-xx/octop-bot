@@ -79,6 +79,21 @@
             </intent-filter>
         </activity>
 
+        <!-- The enterprise space's browser sign-in returns here, and on to the app under the Custom Tab. -->
+        <activity
+            android:name=".EnterpriseLoginReturnActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="octop-bot" android:host="enterprise-login" />
+            </intent-filter>
+        </activity>
+
         <!-- Health Connect shows this when the user asks why Octop Bot reads health data. -->
         <activity
             android:name=".device.HealthRationaleActivity"

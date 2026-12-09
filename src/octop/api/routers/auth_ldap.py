@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -82,6 +82,19 @@ class LdapConfigBody(BaseModel):
         default=None, description="Create an Octop account on a first directory login."
     )
     timeout_seconds: int | None = Field(default=None, ge=1, le=60)
+    department_source: Literal["ou", "group"] | None = Field(
+        default=None,
+        description="Private enterprise deployments: departments from the OU tree (ou) or "
+        "from groups, a nested group being a child department (group).",
+    )
+    department_base_dn: str | None = Field(
+        default=None,
+        description="The OU or group container whose OUs or groups are the departments; "
+        "blank syncs no departments.",
+    )
+    directory_sync_hours: int | None = Field(
+        default=None, ge=0, le=168, description="Hours between scheduled syncs; 0 turns it off."
+    )
 
 
 class LdapStatusResponse(BaseModel):
@@ -128,6 +141,17 @@ class LdapConfigResponse(BaseModel):
     auto_provision: bool
     timeout_seconds: int
     has_bind_password: bool = Field(description="True when a bind password is stored.")
+    department_source: str = Field(description="ou or group.")
+    department_base_dn: str
+    directory_sync_hours: int
+    directory_sync_available: bool = Field(
+        False, description="This is a private enterprise deployment, where the sync runs."
+    )
+    directory_last_sync: dict[str, Any] | None = Field(
+        None,
+        description="The last sync: at (Unix seconds), departments, disabled_departments, "
+        "members, left, returned.",
+    )
     warnings: list[str] = Field(
         default_factory=list, description="Non-blocking configuration risks."
     )

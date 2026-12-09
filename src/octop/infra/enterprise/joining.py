@@ -111,8 +111,10 @@ def create_link(
     note: str | None,
 ) -> InviteRow:
     require_local_directory()
-    if department_id and services.org_department_repo.get(department_id) is None:
-        raise OctopError.localized(ErrorCode.NOT_FOUND)
+    if department_id:
+        department = services.org_department_repo.get(department_id)
+        if department is None or department.disabled_at is not None:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
     role_id, role_name = _check_role(services, actor, role)
     return InviteService(services).create(
         created_by=actor.id,
