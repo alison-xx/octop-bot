@@ -13,7 +13,13 @@ try:
 except ImportError:  # pragma: no cover - optional PostgreSQL driver
     pg_errors = None  # type: ignore[assignment]
 
-from octop.infra.auth.ldap.client import LdapClient, LdapIdentity, LdapProbeResult, LdapUnavailable
+from octop.infra.auth.ldap.client import (
+    LdapClient,
+    LdapDirectorySnapshot,
+    LdapIdentity,
+    LdapProbeResult,
+    LdapUnavailable,
+)
 from octop.infra.auth.ldap.config import (
     EXTRA_FIELDS,
     LDAP_KIND,
@@ -69,10 +75,17 @@ class LdapAuthService:
         }
 
     def get_config_for_admin(self) -> dict[str, Any]:
+        from octop.infra.enterprise import ldap_directory  # noqa: PLC0415
+        from octop.infra.enterprise.license import license_enforced  # noqa: PLC0415
+
         row = self._row()
-        return config_from_row(row).to_admin_json(
-            has_bind_password=row is not None and row.client_secret_enc is not None
-        )
+        return {
+            **config_from_row(row).to_admin_json(
+                has_bind_password=row is not None and row.client_secret_enc is not None
+            ),
+            "directory_sync_available": license_enforced(),
+            "directory_last_sync": ldap_directory.last_sync(self._services),
+        }
 
     def put_config(self, body: Mapping[str, object], *, actor: str) -> dict[str, Any]:
         """Layer an admin payload over the stored row and persist it."""
@@ -103,9 +116,7 @@ class LdapAuthService:
             extra=config.to_extra(),
         )
         self._services.audit_repo.write(actor=actor, action="sso.ldap_config", target=saved.kind)
-        return config_from_row(saved).to_admin_json(
-            has_bind_password=saved.client_secret_enc is not None
-        )
+        return self.get_config_for_admin()
 
     def warnings(self) -> list[str]:
         """Non-blocking configuration risks for the admin UI and test result."""
@@ -158,6 +169,21 @@ class LdapAuthService:
                 f"LDAP directory unavailable: {exc}",
             ) from exc
 
+    def directory_snapshot(self) -> LdapDirectorySnapshot:
+        """Blocking whole-directory listing for the enterprise directory sync (executor only)."""
+        row = self._row()
+        config = config_from_row(row)
+        if row is None or not config.enabled or not config.is_configured():
+            raise OctopError(ErrorCode.LDAP_UNAVAILABLE, "LDAP is not configured")
+        try:
+            return LdapClient(config, self._bind_password(row)).directory_snapshot(
+                source=config.department_source, base_dn=config.department_base_dn
+            )
+        except LdapUnavailable as exc:
+            raise OctopError(
+                ErrorCode.LDAP_UNAVAILABLE, f"LDAP directory unavailable: {exc}"
+            ) from exc
+
     async def resolve_user(self, identity: LdapIdentity, *, login_name: str = "") -> User:
         """Return the Octop user for a verified directory identity, provisioning if allowed."""
         row = self._row()
@@ -168,6 +194,8 @@ class LdapAuthService:
         async with self._lock:
             existing = self._services.user_repo.get_by_sso(row.id, identity.subject)
             if existing is not None:
+                await self._directory_login(config, existing, identity)
+                existing = self._services.user_repo.get(existing.id) or existing
                 if existing.disabled:
                     raise OctopError(ErrorCode.USER_DISABLED, "user is disabled")
                 return self._finish_login(existing, identity)
@@ -179,18 +207,38 @@ class LdapAuthService:
                 )
             if len(reserved) == 1:
                 account = reserved[0]
-                if account.disabled:
+                if account.disabled or self._directory_disabled(identity):
                     raise OctopError(ErrorCode.USER_DISABLED, "user is disabled")
                 self._services.user_repo.upsert_sso_identity(
                     account.id, provider_id=row.id, subject=identity.subject
                 )
+                await self._directory_login(config, account, identity)
                 return self._finish_login(account, identity)
             if not config.auto_provision:
                 raise OctopError(
                     ErrorCode.LDAP_USER_NOT_PROVISIONED,
                     "this directory account has no Octop account yet",
                 )
-            return self._provision(row, config, identity)
+            if self._directory_disabled(identity):
+                raise OctopError(ErrorCode.USER_DISABLED, "user is disabled")
+            user = self._provision(row, config, identity)
+            created = self._services.user_repo.get(user.id)
+            if created is not None:
+                await self._directory_login(config, created, identity)
+            return user
+
+    @staticmethod
+    def _directory_disabled(identity: LdapIdentity) -> bool:
+        """Private enterprise deployments refuse an entry disabled in the directory."""
+        from octop.infra.enterprise.license import license_enforced  # noqa: PLC0415
+
+        return identity.disabled and license_enforced()
+
+    async def _directory_login(self, config: LdapConfig, account: Any, identity: Any) -> None:
+        """Private enterprise deployments: the directory says where this member works now."""
+        from octop.infra.enterprise import ldap_directory  # noqa: PLC0415
+
+        await ldap_directory.on_login(self._services, self._user_manager, config, account, identity)
 
     def _reservations(self, provider_id: int, identity: LdapIdentity, login_name: str) -> list[Any]:
         """Admin-created directory accounts that match this login, without guessing."""

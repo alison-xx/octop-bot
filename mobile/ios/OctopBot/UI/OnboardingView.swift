@@ -385,12 +385,14 @@ struct ServerConnectView: View {
     @State private var lynxcePassword = false
     @State private var busy = false
     @State private var error: String?
+    @State private var browserSignIn = EnterpriseBrowserSignIn()
 
     private var lynxceCode: Bool { probe != .unsupported && !lynxcePassword }
 
     private var ready: Bool {
         guard !address.isEmpty else { return false }
         guard let probe else { return true }
+        if probe == .browser { return true }
         if probe == .unsupported || (probe == .legacy && legacyPassword.isEmpty) { return false }
         return lynxceCode ? LynxceBackend.CodeTarget(account) != nil && entry.isComplete : !password.isEmpty
     }
@@ -416,6 +418,17 @@ struct ServerConnectView: View {
                 }
                 if probe == .unsupported {
                     Section { Text("server.unsupported") }
+                } else if probe == .browser {
+                    Section {
+                        Button(action: next) {
+                            Label("enterprise.login.button", systemImage: "safari")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(busy)
+                        .accessibilityIdentifier("enterpriseBrowserSignIn")
+                    } footer: {
+                        Text("enterprise.login.footer")
+                    }
                 } else if let probe {
                     Section {
                         TextField("onboarding.account", text: $account)
@@ -511,6 +524,12 @@ struct ServerConnectView: View {
                     }
                     return
                 }
+                if probe == .browser {
+                    let code = try await browserSignIn.code(url)
+                    await model.use(try await ServerBackend.signInWithEnterpriseCode(url, code: code))
+                    dismiss()
+                    return
+                }
                 let legacy = probe == .legacy ? legacyPassword : nil
                 let backend: ServerBackend
                 if lynxceCode {
@@ -522,6 +541,12 @@ struct ServerConnectView: View {
                 }
                 await model.use(backend)
                 dismiss()
+            } catch is CancellationError {
+                // The member closed the browser sheet.
+            } catch let error as APIError where error.code == EnterpriseLogin.browserRequired {
+                // An enterprise space that this probe missed: its members sign in in the browser.
+                probe = .browser
+                self.error = error.localizedDescription
             } catch {
                 // The server already localizes its messages; a rejected code is cleared for a new one.
                 self.error = error.localizedDescription
