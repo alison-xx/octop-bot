@@ -17,7 +17,7 @@ from octop.infra.cloud.devices.hub import DeviceHub, LocalRequest
 def test_pair_and_confirm_a_single_local_operation(monkeypatch: Any) -> None:
     hub = DeviceHub()
     registry = SimpleNamespace(local_devices=hub)
-    server = SimpleNamespace(app_runtime=SimpleNamespace(agent_registry=registry))
+    server = SimpleNamespace(app_runtime=SimpleNamespace(agent_registry=registry), services=None)
     account = SimpleNamespace(id=7, is_admin=False)
     monkeypatch.setattr(bot_devices, "bot_cloud_enabled", lambda: True)
     app = FastAPI()

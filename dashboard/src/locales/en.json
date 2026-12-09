@@ -11267,6 +11267,20 @@
           "personal_own_keys_allowed": {
             "title": "Allow personal API keys",
             "text": "Off by default so company data does not go through members' private model accounts. When off, a saved personal key stops at its next request and the Bot uses the company's models."
+          },
+          "exec_local_ceiling": {
+            "title": "Members' computers",
+            "text": "Whether Bots may work on the computer a member connects. Never refuses new connections and stops connected computers at their next step. Ask and Always behave the same today: the desktop asks the member before every step.",
+            "options": {
+              "never": "Never",
+              "ask": "Ask each time",
+              "always": "Always"
+            }
+          },
+          "exec_local_dirs": {
+            "title": "Folders members may share",
+            "text": "When connecting a computer, members may only pick these folders or folders inside them; a change reaches connected computers at their next step. Use absolute paths, or ~/ for the member's home folder. With No limit unchecked and no folders listed, no folder is allowed.",
+            "placeholder": "For example ~/Documents/Work, press Enter to add"
           }
         }
       },

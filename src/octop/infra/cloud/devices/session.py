@@ -13,13 +13,18 @@ class DeviceTicket:
     device_id: str
     label: str
     expires: float
+    root: str = ""
+    """The folder the desktop reported (checked against company policy)."""
+    home: str = ""
 
 
 class DeviceTickets:
     def __init__(self) -> None:
         self._tickets: dict[str, DeviceTicket] = {}
 
-    def issue(self, owner: int, device_id: str, label: str) -> str:
+    def issue(
+        self, owner: int, device_id: str, label: str, *, root: str = "", home: str = ""
+    ) -> str:
         now = time.monotonic()
         self._tickets = {
             k: v
@@ -29,7 +34,9 @@ class DeviceTickets:
         if sum(v.owner == owner for v in self._tickets.values()) >= 8:
             raise ValueError("Too many pending connections.")
         secret = secrets.token_urlsafe(32)
-        self._tickets[secret] = DeviceTicket(owner, device_id, label, now + 30)
+        self._tickets[secret] = DeviceTicket(
+            owner, device_id, label, now + 30, root=root, home=home
+        )
         return secret
 
     def consume(self, secret: str) -> DeviceTicket | None:

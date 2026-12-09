@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 
@@ -56,6 +57,8 @@ class DeviceSession:
     owner: int
     id: str
     label: str
+    root: str = ""
+    home: str = ""
     outgoing: asyncio.Queue[Pending] = field(default_factory=lambda: asyncio.Queue(maxsize=1))
     pending: Pending | None = None
     closed: asyncio.Event = field(default_factory=asyncio.Event)
@@ -64,18 +67,22 @@ class DeviceSession:
 class DeviceHub:
     """Owned by one AgentManager. All state changes run on the server's event loop."""
 
-    def __init__(self) -> None:
+    def __init__(self, guard: Callable[[int, str, str], str | None] | None = None) -> None:
         self.tickets = DeviceTickets()
+        # (owner, folder, home) -> why company policy refuses a local operation, or None.
+        self._guard = guard
         self._loop: asyncio.AbstractEventLoop | None = None
         self._devices: dict[tuple[int, str], DeviceSession] = {}
 
-    def connect(self, owner: int, device_id: str, label: str) -> DeviceSession:
+    def connect(
+        self, owner: int, device_id: str, label: str, *, root: str = "", home: str = ""
+    ) -> DeviceSession:
         self._loop = asyncio.get_running_loop()
         key = (owner, device_id)
         old = self._devices.get(key)
         if old:
             self.disconnect(old)
-        session = DeviceSession(owner, device_id, label)
+        session = DeviceSession(owner, device_id, label, root=root, home=home)
         self._devices[key] = session
         return session
 
@@ -114,6 +121,13 @@ class DeviceHub:
         session = self._devices.get((owner, device_id))
         if session is None or (loop is not None and loop.is_closed()):
             return LocalResult("This device is offline. Ask the user to connect it.")
+        if self._guard is not None:
+            try:
+                refused = await asyncio.to_thread(self._guard, owner, session.root, session.home)
+            except Exception:  # noqa: BLE001 - a policy that cannot be read refuses
+                refused = "Company policy could not be checked. Try again later."
+            if refused:
+                return LocalResult(refused)
         if session.pending is not None or session.outgoing.full():
             return LocalResult("The device is waiting for another local decision.")
         call = Pending(

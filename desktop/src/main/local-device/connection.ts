@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { app, dialog, type BrowserWindow } from "electron";
 import { DeviceCredentialStore } from "../session/device-credential";
@@ -15,8 +15,17 @@ import {
 } from "./operations";
 
 interface Pairing {
-  ticket: string;
-  owner: number;
+  ticket?: string;
+  owner?: number;
+  /** The server's reason for refusing, e.g. a company policy. */
+  refused?: string;
+}
+interface Identity {
+  device_id: string;
+  label: string;
+  /** The chosen folder and home folder, checked against company policy. */
+  root: string;
+  home: string;
 }
 interface Link {
   close(): void;
@@ -34,12 +43,20 @@ export function disconnectLocalDevice(): void {
   current = undefined;
 }
 
-function official(win: BrowserWindow): boolean {
-  if (win.isDestroyed()) return false;
+/** Servers a desktop may connect to: Lynxce Cloud, or the company server IT preconfigured. */
+let trustedOrigins: string[] = [LYNXCE_CLOUD_ORIGIN];
+
+export function setLocalDeviceOrigins(origins: string[]): void {
+  trustedOrigins = [LYNXCE_CLOUD_ORIGIN, ...origins.filter((o) => o !== LYNXCE_CLOUD_ORIGIN)];
+}
+
+function windowOrigin(win: BrowserWindow): string | null {
+  if (win.isDestroyed()) return null;
   try {
-    return new URL(win.webContents.getURL()).origin === LYNXCE_CLOUD_ORIGIN;
+    const origin = new URL(win.webContents.getURL()).origin;
+    return trustedOrigins.includes(origin) ? origin : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -47,11 +64,12 @@ function official(win: BrowserWindow): boolean {
 // stays in the cloud window. No preload, privileged renderer IPC or local listener.
 async function accountCall(
   win: BrowserWindow,
-  body?: { device_id: string; label: string },
+  origin: string,
+  body?: Identity,
 ): Promise<unknown> {
-  if (!official(win)) return null;
+  if (windowOrigin(win) !== origin) return null;
   return win.webContents.executeJavaScript(`(async () => {
-    if (location.origin !== ${JSON.stringify(LYNXCE_CLOUD_ORIGIN)}) return null;
+    if (location.origin !== ${JSON.stringify(origin)}) return null;
     const token = localStorage.getItem("auth_token");
     if (!token) return null;
     const response = await fetch(${JSON.stringify(
@@ -62,6 +80,12 @@ async function accountCall(
       body: ${body ? JSON.stringify(JSON.stringify(body)) : "undefined"}
     });
     if (response.status >= 500) throw new Error("Cloud connection unavailable.");
+    if (response.status === 403 && ${body ? "true" : "false"}) {
+      const reply = await response.json().catch(() => null);
+      const error = reply && reply.error;
+      if (error && error.code === "ENTERPRISE_POLICY_DENIED")
+        return {refused: String(error.message || "").slice(0, 300)};
+    }
     if (!response.ok) return null;
     const reply = await response.json();
     return ${body ? "{ticket: reply.ticket, owner: reply.owner}" : "reply.id"};
@@ -72,7 +96,9 @@ export async function connectLocalDevice(
   win: BrowserWindow,
   zh: boolean,
 ): Promise<void> {
-  if (!official(win)) return;
+  const origin = windowOrigin(win);
+  if (!origin) return;
+  const official = (w: BrowserWindow) => windowOrigin(w) === origin;
   const selected = await dialog.showOpenDialog(win, {
     title: zh
       ? "选择要提供给此灵策账号的本机文件夹"
@@ -89,12 +115,19 @@ export async function connectLocalDevice(
     .update((await store.getOrCreate()).secret)
     .digest("hex")
     .slice(0, 32);
-  const identity = {
+  const identity: Identity = {
     device_id: deviceId,
     label: hostname().slice(0, 80) || "Desktop",
+    root: root.slice(0, 1024),
+    home: homedir().slice(0, 1024),
   };
-  const initial = (await accountCall(win, identity)) as Pairing | null;
-  if (!initial?.ticket || !Number.isSafeInteger(initial.owner)) {
+  const initial = (await accountCall(win, origin, identity)) as Pairing | null;
+  if (initial?.refused) throw new Error(initial.refused);
+  if (
+    !initial?.ticket ||
+    initial.owner === undefined ||
+    !Number.isSafeInteger(initial.owner)
+  ) {
     throw new Error(
       zh
         ? "请登录支持本机连接的灵策云后重试。"
@@ -128,7 +161,7 @@ export async function connectLocalDevice(
     if (stopped || !official(win)) return;
     retry = setTimeout(async () => {
       try {
-        const pair = (await accountCall(win, identity)) as Pairing | null;
+        const pair = (await accountCall(win, origin, identity)) as Pairing | null;
         if (!pair?.ticket || pair.owner !== owner) return close();
         dial(pair.ticket);
       } catch {
@@ -140,7 +173,7 @@ export async function connectLocalDevice(
   const dial = (ticket: string) => {
     if (stopped || !official(win)) return;
     const ws = new WebSocket(
-      LYNXCE_CLOUD_ORIGIN.replace("https:", "wss:") +
+      origin.replace(/^http/, "ws") +
         "/api/octop-bot/local-devices/ws",
     );
     socket = ws;
@@ -181,7 +214,7 @@ export async function connectLocalDevice(
           const call = pending;
           const request = call.request;
           call.confirmed = false;
-          if ((await accountCall(win)) !== owner || !valid()) return close();
+          if ((await accountCall(win, origin)) !== owner || !valid()) return close();
           let result: string;
           let transfer: Transfer | undefined;
           try {
@@ -234,7 +267,7 @@ export async function connectLocalDevice(
           controller: new AbortController(),
         };
         pending = call;
-        if ((await accountCall(win)) !== owner || !valid()) return close();
+        if ((await accountCall(win, origin)) !== owner || !valid()) return close();
         if (pending !== call) return;
         if (request.action === "send_to_cloud") {
           try {
