@@ -11023,7 +11023,8 @@
         "connectors": "连接器",
         "policies": "策略",
         "handover": "离职交接",
-        "secrets": "团队密钥"
+        "secrets": "团队密钥",
+        "computers": "云电脑"
       },
       "models": {
         "title": "企业模型",
@@ -11340,6 +11341,26 @@
             "text": "员工连接电脑时只能选这些文件夹或它们的子文件夹，改了以后已连接的电脑在下一步生效。填绝对路径，或用 ~/ 表示员工的用户目录。不勾「不限」又一个都不填，等于不允许任何文件夹。",
             "placeholder": "例如 ~/Documents/工作，回车添加"
           },
+          "computer_allowed": {
+            "title": "允许使用云电脑",
+            "text": "关掉后员工的 Bot 不能再开云电脑，正在运行的会在一分钟内暂停，文件保留。"
+          },
+          "computer_max_spec": {
+            "title": "云电脑规格上限",
+            "text": "员工的云电脑最高能用到哪个规格。",
+            "options": {
+              "standard": "标准",
+              "pro": "高配"
+            }
+          },
+          "computer_max_running": {
+            "title": "同时运行的云电脑",
+            "text": "一位员工最多同时运行几台云电脑，服务器本身最多允许 2 台。"
+          },
+          "computer_idle_pause_minutes": {
+            "title": "空闲多久自动暂停（分钟）",
+            "text": "云电脑没人用多久就暂停。服务器本来 10 分钟就会暂停，所以只能设得更短。"
+          },
           "connectors_personal_oauth": {
             "title": "允许员工连接自己的账号",
             "text": "关闭后员工不能用自己的账号添加连接器，已添加的也不会进入对话。企业连接器不受影响。"
@@ -11391,6 +11412,26 @@
         "save": "保存",
         "saved": "已保存 {{name}}",
         "saveFailed": "保存失败"
+      },
+      "computers": {
+        "intro": "员工的 Bot 使用中的云电脑。暂停后文件保留，Bot 下次用时会恢复；删除会连同文件一起删掉，Bot 下次用时会拿到一台新的（企业策略允许时）。",
+        "all": "全选",
+        "pause": "暂停",
+        "delete": "删除",
+        "deleteTitle": "删除 {{count}} 台云电脑？",
+        "deleteText": "云电脑上的文件会一起删除，无法恢复。",
+        "pauseDone": "已暂停 {{count}} 台",
+        "deleteDone": "已删除 {{count}} 台",
+        "partly": "完成 {{done}} 台，{{failed}} 台没有成功，请稍后重试。",
+        "failed": "操作失败",
+        "loadFailed": "云电脑列表加载失败",
+        "empty": "员工还没有云电脑。",
+        "since": "{{time}} 起运行",
+        "state": {
+          "running": "运行中",
+          "paused": "已暂停",
+          "none": "未开机"
+        }
       }
     }
   },

@@ -73,3 +73,28 @@ export const enterprisePoliciesApi = {
       `/enterprise/policies/effective/${encodeURIComponent(userId)}`,
     ),
 };
+
+export interface MemberComputer {
+  agent_id: string;
+  bot_name: string;
+  user_id: number;
+  username: string;
+  state: "running" | "paused" | "none";
+  spec: string;
+  /** Unix seconds; null unless running. */
+  running_since: number | null;
+}
+
+export interface ComputerBatchResult {
+  done: string[];
+  failed: string[];
+}
+
+export const enterpriseComputersApi = {
+  list: () => request<MemberComputer[]>("/enterprise/computers"),
+  run: (action: "pause" | "delete", agentIds: string[]) =>
+    request<ComputerBatchResult>(`/enterprise/computers/${action}`, {
+      method: "POST",
+      body: JSON.stringify({ agent_ids: agentIds }),
+    }),
+};

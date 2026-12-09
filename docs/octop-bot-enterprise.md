@@ -716,6 +716,22 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - 桌面端原来只信任灵策云。现在也信任 IT 预置的企业服务器（`enterprise-preconfig.ts` 里的 `server`）：菜单在这台服务器上也显示「连接本机文件夹」，配对请求只发给当前窗口所在的这个来源，被策略拒绝时弹出服务器给的原因。
 - 这期不做：「本机应用控制」（`exec.local_apps`），桌面端目前没有操作本机应用的动作，等有了再加键。
 
+### 13.19 E2c 云电脑策略（实现说明）
+
+- 四个新键，没有迁移：
+
+  | 键 | 类型 | 默认 | 说明 |
+  |---|---|---|---|
+  | `computer.allowed` | 开关，上限 | 开 | 关掉后不能开机或恢复，正在运行的在下一轮巡检（30 秒）暂停，文件保留 |
+  | `computer.max_spec` | `standard` / `pro`，上限 | `standard` | 规格超出就不能开机或恢复；正在运行的同样被暂停 |
+  | `computer.max_running` | 1–100 或不限，上限 | 1 | 一位员工同时运行的台数；服务器自己的上限（每人 2 台）照旧，取更严的；超出返回 `ENTERPRISE_POLICY_DENIED`，`details` 带 `limit`、`running` |
+  | `computer.idle_pause_minutes` | 1–10 分钟或不限，上限 | 不限 | 比服务器的 10 分钟短才有效 |
+
+- 执行点在 `ComputerManager`：`ensure_running`（Bot 每次用云电脑、命令、看屏幕都经过这里）在开机前检查；`_tick_one`（每 30 秒巡检）对不再允许的电脑直接暂停、按更短的空闲时间暂停。读策略出错按最严处理，即拒绝开机、暂停在跑的。非企业实例和运营者的 `admin` 账号不读策略。规则在 `infra/enterprise/computer_policy.py`。
+- 管理（都要 `org.computers`，只在企业实例开放）：`GET /api/enterprise/computers` 列出员工的云电脑（运行中在前）；`POST /api/enterprise/computers/pause`、`/delete` 批量暂停或删除（每次最多 500 台），返回 `done`、`failed`，各写一条审计 `enterprise.computers.pause` / `.delete`，类别 `security`。删除会连同文件一起删掉，Bot 下次使用时会拿到一台新的（策略允许时）。运营者 `admin` 的电脑不在列表里，也删不了。
+- 设置 → 企业新增「云电脑」标签（只在托管版显示，私有化部署没有云电脑）：勾选、全选、暂停、删除（删除要二次确认）。
+- 这期不做：云电脑网络黑名单、白名单。AGS 只能整体选公网、VPC 或沙箱网络，不能按域名放行或拦截，等有出口代理再做。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

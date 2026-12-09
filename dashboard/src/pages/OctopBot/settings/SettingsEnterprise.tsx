@@ -3,6 +3,7 @@ import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCanKey } from "../../../utils/permissions";
 import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
+import SettingsEnterpriseComputers from "./SettingsEnterpriseComputers";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
 import SettingsEnterpriseConnectors from "./SettingsEnterpriseConnectors";
 import SettingsEnterpriseInvites from "./SettingsEnterpriseInvites";
@@ -24,6 +25,7 @@ type Tab =
   | "audit"
   | "knowledge"
   | "policies"
+  | "computers"
   | "usage"
   | "connectors"
   | "handover"
@@ -67,6 +69,11 @@ const TABS = [
     key: "policies",
     labelKey: "botSettings.enterprise.tabs.policies",
     permission: "org.policies",
+  },
+  {
+    key: "computers",
+    labelKey: "botSettings.enterprise.tabs.computers",
+    permission: "org.computers",
   },
   {
     // Token usage needs org.usage; the member quotas on the same page need org.quota.
@@ -116,6 +123,8 @@ export default function SettingsEnterprise({
       // License and invite links belong to a private deployment; Lynxce admits members
       // of a hosted company.
       ((tab.key !== "license" && tab.key !== "invites") || license) &&
+      // Cloud computers run on the hosted edition only.
+      (tab.key !== "computers" || !license) &&
       (!user || userCanKey(user, tab.permission)),
   );
   const [picked, setPicked] = useState<Tab>("members");
@@ -140,6 +149,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseKnowledge />
       ) : active === "policies" ? (
         <SettingsEnterprisePolicies />
+      ) : active === "computers" ? (
+        <SettingsEnterpriseComputers />
       ) : active === "usage" ? (
         <SettingsEnterpriseUsage quotas={!license} />
       ) : active === "connectors" ? (
