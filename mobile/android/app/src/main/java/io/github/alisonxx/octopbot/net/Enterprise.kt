@@ -94,3 +94,17 @@ suspend fun ServerBackend.enterpriseOffer(): EnterpriseOffer {
     if (!isCloud || info.obj("capabilities")?.bool("enterprise_offer") != true) return EnterpriseOffer.Off
     return EnterpriseOffer.Standing(runCatching { EnterpriseDiscovery.parse(call("GET", "/api/octop-bot/enterprise/discover")) }.getOrNull())
 }
+
+/** Whether this server is a company's own space (`server-info.enterprise`); null when unreadable. */
+suspend fun ServerBackend.isEnterpriseSpace(): Boolean? =
+    runCatching { call("GET", "/api/octop-bot/server-info") }.getOrNull().asObject()?.let { it.bool("enterprise") == true }
+
+/**
+ * The company watermark's「姓名 · 账号」when the company turned it on (`/api/enterprise/me`), null
+ * when off. Throws when it could not be read: the caller keeps what it shows.
+ */
+suspend fun ServerBackend.enterpriseWatermark(): String? {
+    val me = call("GET", "/api/enterprise/me").asObject()
+    if (me?.bool("watermark") != true) return null
+    return me.str("watermark_label")?.trim()?.takeIf { it.isNotEmpty() }
+}
