@@ -234,7 +234,8 @@ fun CallScreen(model: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> U
             explainOverlay = true
         }
     }
-    if (explainOverlay) {
+    // Dialogs are windows of their own: in picture-in-picture they would cover the call.
+    if (explainOverlay && !pip) {
         OverlayExplainDialog(
             onAllow = {
                 explainOverlay = false
@@ -325,6 +326,8 @@ fun CallContent(
     }
     val live by animateFloatAsState(if (state.phase == CallPhase.Live) 1f else 0.45f, tween(600), label = "live")
     var routeSheet by remember { mutableStateOf(false) }
+    // Entering picture-in-picture closes the sheet; its scrim would fill the small window.
+    LaunchedEffect(pip) { if (pip) routeSheet = false }
     val routeAction = {
         // Speaker ⇄ earpiece flips at once; with a headset around, choose from the list.
         if (state.routes.any { CallRoutes.isHeadset(it.kind) } || state.routes.size > 2) routeSheet = true else actions.onSpeaker()
@@ -366,7 +369,7 @@ fun CallContent(
             }
         }
     }
-    if (routeSheet) RouteSheet(state.routes, state.route, onPick = { routeSheet = false; actions.onRoute(it) }, onDismiss = { routeSheet = false })
+    if (routeSheet && !pip) RouteSheet(state.routes, state.route, onPick = { routeSheet = false; actions.onRoute(it) }, onDismiss = { routeSheet = false })
 }
 
 @Composable
