@@ -176,7 +176,7 @@ data class SettingsState(
     val avatarImage: Any? = null,
     /** Used without signing in: no account to sign out of, a way to sign in instead. */
     val phoneOnly: Boolean = false,
-    /** Octop Bot cloud's enterprise plans: Off hides the row. */
+    /** Octop Bot cloud's enterprise plans, or the company space this is: Off hides the row. */
     val enterprise: EnterpriseOffer = EnterpriseOffer.Off,
 )
 
@@ -465,6 +465,19 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                     onRetry = actions.onRetryBalance,
                     onSignInLynxce = actions.onSignOut.takeIf { state.phoneOnly },
                 )
+
+            // Signed in to the company's own space (web: account menu「A 公司 · 企业空间」).
+            (state.enterprise as? EnterpriseOffer.Space)?.let { space ->
+                Group(null) {
+                    row {
+                        Item(
+                            if (space.organization.isBlank()) stringResource(R.string.enterprise_space)
+                            else stringResource(R.string.enterprise_space_named, space.organization),
+                            RowIcon(Icons.Rounded.Business, Color(0xFF0A84FF)),
+                        )
+                    }
+                }
+            }
 
             // Octop Bot cloud invites accounts without an active plan to open one (web: account menu).
             (state.enterprise as? EnterpriseOffer.Standing)?.let { offer ->

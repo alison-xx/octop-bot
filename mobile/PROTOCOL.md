@@ -68,7 +68,7 @@ Base URL typed by the user (e.g. `https://nas.local:8080`). Errors are
 
 | Purpose | Request | Response |
 |---|---|---|
-| Describe (public) | `GET /api/octop-bot/server-info` | `{product:"octop-bot", version, edition:"desktop"\|"web"\|"server", setup_required, sign_in:["lynxce"?,"password"], capabilities:{wallet, cloud_computer, file_store, enterprise_offer?}}`; older servers 404 |
+| Describe (public) | `GET /api/octop-bot/server-info` | `{product:"octop-bot", version, edition:"desktop"\|"web"\|"server", setup_required, sign_in:["lynxce"?,"password"], enterprise?, capabilities:{wallet, cloud_computer, file_store, enterprise_offer?}}`; older servers 404 |
 | Probe | `GET /api/setup/status` | `{setup_required, lynxce_login, local_account, …}` |
 | Lynxce identity state | `GET /api/auth/lynxce/status` | `{enabled, claimed}` |
 | Send Lynxce sign-in code (web build) | `POST /api/auth/lynxce/code` `{target, locale?}` (target = phone or email) | `{channel:"phone"\|"email"}`; 422 `LYNXCE_CODE_TARGET_INVALID`, 429 `LYNXCE_CODE_THROTTLED` (5 sends / 10 min per IP, plus Lynxce's own limit) |
@@ -220,7 +220,8 @@ thumbnail a file, fetch it with `GET` on that link (Octop Bot cloud: get a signe
 | Recharge (Android) | `POST /api/octop-bot/wallet/recharge` `{source:"cloud", expected_account_id}` | `{url, expires_at}`; open only `https://admin.lynxce.cn/recharge?token=…` |
 | Credit packs (iOS) | `GET /api/octop-bot/wallet/packs` | Lynxce's recharge-packages body (section A) |
 | Buy a pack (iOS) | `POST /api/octop-bot/wallet/apple/intent` `{package_id}` → StoreKit → `POST /api/octop-bot/wallet/apple/transaction` `{signed_transaction}` | Lynxce's `{productId, appAccountToken}` / transaction result |
-| Enterprise standing | `GET /api/octop-bot/enterprise/discover` (only when server-info has `capabilities.enterprise_offer`) | `{offer, is_enterprise, active, can_manage, organization_name, plan_name, pricing_url}`; `offer:false` = an active plan. Android opens `pricing_url` (https only) with `from=android`; iOS never links to it |
+| Enterprise standing | `GET /api/octop-bot/enterprise/discover` (only when server-info has `capabilities.enterprise_offer`) | `{offer, is_enterprise, active, can_manage, organization_name, plan_name, pricing_url, instance_url?, instance_status?}`; `offer:false` = an active plan. Android opens `pricing_url` (https only) with `from=android`; iOS never links to it. `instance_url` (https origin) with `instance_status` `active`/`sleeping` offers to sign in there through the server form; `suspended`/`preparing` only explain; anything else is ignored |
+| Company space | `GET /api/enterprise/me` (only when server-info has `enterprise: true`) | `{organization_name, …}`: Settings shows "A 公司 · 企业空间" |
 | Delete account | `POST /api/octop-bot/account/delete` | `{cooling_days}`; the account is disabled on the server too |
 | Open a file a Bot linked to | `POST /api/agents/{id}/workspace/download-link?path=…` (same query as the `…/workspace/download` link in the reply) | `{url, expires_in}`: a signed object-store URL, opened in the system browser |
 

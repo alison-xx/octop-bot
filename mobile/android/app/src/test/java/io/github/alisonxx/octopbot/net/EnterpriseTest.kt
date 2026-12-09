@@ -27,6 +27,22 @@ class EnterpriseTest {
     }
 
     @Test
+    fun parsesCompanyInstance() {
+        val sleeping = EnterpriseDiscovery.parse(
+            Http.parse("""{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"sleeping"}"""),
+        )!!
+        assertEquals("https://acme.bot.lynxce.cn", sleeping.instance?.url)
+        assertEquals(EnterpriseInstance.Status.Sleeping, sleeping.instance?.status)
+        assertTrue(sleeping.instance!!.canEnter)
+        assertFalse(EnterpriseInstance.parse("https://acme.bot.lynxce.cn", "suspended")!!.canEnter)
+        // Plain http, an unknown status or a missing half is no way in at all.
+        assertNull(EnterpriseInstance.parse("http://acme.bot.lynxce.cn", "active"))
+        assertNull(EnterpriseInstance.parse("https://acme.bot.lynxce.cn", "ready"))
+        assertNull(EnterpriseInstance.parse(null, null))
+        assertNull(EnterpriseDiscovery.parse(Http.parse("""{"offer":true}"""))!!.instance)
+    }
+
+    @Test
     fun plansUrlMarksTheApp() {
         assertEquals(
             "https://octop-bot.lynxce.cn/pricing.html?from=android#enterprise",
