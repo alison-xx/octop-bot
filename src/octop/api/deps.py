@@ -106,6 +106,8 @@ _JWT_EXEMPT_EXACT = (
     "/api/auth/ldap/status",
     "/api/auth/invite/validate",
     "/api/auth/invite/redeem",
+    # Lynxce member-change webhook: authenticated by its HMAC signature, not a session.
+    "/api/enterprise/directory/webhook",
     "/api/docs",
     "/api/openapi.json",
 )
