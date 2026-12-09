@@ -54,7 +54,13 @@ def parse_index(data: object) -> dict[str, Instance]:
         if not isinstance(row, dict):
             continue
         org_id, status, url = row.get("org_id"), row.get("status"), _url(row.get("url"))
-        if not isinstance(org_id, str) or not org_id.strip() or status not in STATUSES or not url:
+        if (
+            not isinstance(org_id, str)
+            or not org_id.strip()
+            or not isinstance(status, str)
+            or status not in STATUSES
+            or not url
+        ):
             continue
         out[org_id.strip()] = Instance(url=url, status=cast(InstanceStatus, status))
     return out

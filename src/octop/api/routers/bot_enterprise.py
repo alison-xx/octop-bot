@@ -1,5 +1,7 @@
 """Octop Bot cloud: the account's enterprise plan, and where to open one."""
 
+import asyncio
+
 from fastapi import APIRouter, Response
 from pydantic import Field
 
@@ -48,7 +50,12 @@ async def discover(
         raise OctopError.localized(ErrorCode.NOT_FOUND)
     response.headers["Cache-Control"] = "private, no-store"
     status = await enterprise_status(services, user.id)
-    instance = instance_for(status.organization_id) if status.is_enterprise else None
+    # Reading the index touches the filesystem: keep it off the event loop.
+    instance = (
+        await asyncio.to_thread(instance_for, status.organization_id)
+        if status.is_enterprise
+        else None
+    )
     return EnterpriseDiscovery(
         **status.model_dump(),
         offer=not (status.is_enterprise and status.active),
