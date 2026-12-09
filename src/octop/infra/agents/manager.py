@@ -6269,16 +6269,17 @@ class AgentManager:
                 from octop.infra.enterprise.local_exec import local_allowed
 
                 if not is_private_bot(row):
+                    device_owner = row.user_id
                     agent_middleware.append(
                         LocalDesktopTools(
                             self.local_devices,
-                            row.user_id,
+                            device_owner,
                             row.name,
                             row.agent_id,
                             self._repos.thread_repo,
                             lambda: self.get_agent(row.agent_id).workspace,
                             self._repos.user_repo,
-                            local_allowed=lambda: local_allowed(self._repos, row.user_id),
+                            local_allowed=lambda: local_allowed(self._repos, device_owner),
                         )
                     )
             tasks = TaskStore(self._repos.settings_repo)
