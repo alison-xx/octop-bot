@@ -59,7 +59,8 @@ import {
   releaseDesktopLocalAutoLogin,
   renewDesktopSession,
 } from "../../api/desktopSession";
-import { isDesktopShell } from "../../utils/desktopBridge";
+import { botBrand, isDesktopShell } from "../../utils/desktopBridge";
+import botMascot from "../../assets/avatars/octop-mascot.webp";
 
 // Per page load, not per mount: the point is to stop a renew/refuse cycle from
 // ping-ponging between /login and /chat.
@@ -263,6 +264,7 @@ export default function LoginPage() {
     if (notifySsoOpener({ ok: false, error: code })) return;
     message.error(
       t(`login.oidcError.${code}`, {
+        context: botBrand(),
         defaultValue: t("login.oidcError.generic"),
       }),
     );
@@ -280,6 +282,7 @@ export default function LoginPage() {
           const code = event.data.error || "generic";
           message.error(
             t(`login.oidcError.${code}`, {
+              context: botBrand(),
               defaultValue: t("login.oidcError.generic"),
             }),
           );
@@ -552,7 +555,22 @@ export default function LoginPage() {
     margin: "0 16px",
   };
 
-  const logo = (
+  // Octop Bot builds show their own mark; the Octop logo belongs to the Octop shell.
+  const logo = botBrand() ? (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        fontSize: 22,
+        fontWeight: 690,
+        color: "var(--fn-text-primary)",
+      }}
+    >
+      <img src={botMascot} alt="" style={{ height: 40, width: "auto" }} />
+      <span>Octop Bot</span>
+    </div>
+  ) : (
     <img
       src={
         isDark

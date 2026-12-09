@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Modal, Segmented, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
+import { botBrand } from "../../utils/desktopBridge";
 import styles from "./ForgotPasswordModal.module.less";
 
 type Platform = "linux" | "mac" | "windows" | "docker";
@@ -39,10 +40,11 @@ export default function ForgotPasswordModal({ open, onClose }: Props) {
     >
       <div className={styles.body} data-testid="login-forgot-password">
         <p className={styles.help}>
-          {t(
-            "login.forgotPasswordHelp",
-            "Ask an administrator to reset it under Users. If you manage this host, run the command below on the machine where Octop is installed, using the same OS account that runs the service.",
-          )}
+          {t("login.forgotPasswordHelp", {
+            context: botBrand(),
+            defaultValue:
+              "Ask an administrator to reset it under Users. If you manage this host, run the command below on the machine where Octop is installed, using the same OS account that runs the service.",
+          })}
         </p>
         <CopyCommand
           text={t(

@@ -222,6 +222,19 @@ describe("settings navigation", () => {
       else expect(button).toBeNull();
     },
   );
+  it("names a private deployment's account a company account, without Lynxce", () => {
+    mocks.edition = "web";
+    mocks.web = true;
+    mocks.license = true;
+    openSettings(undefined, "/octop-bot/settings/account");
+    expect(
+      screen.getByText("botClient.account.enterprise"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("botClient.account.lynxce")).toBeNull();
+    expect(screen.queryByText("botCredits.recharge")).toBeNull();
+    expect(screen.queryByText("botClient.account.centre")).toBeNull();
+    expect(screen.queryByText("botClient.menu.lynxceSignIn")).toBeNull();
+  });
   it("lists the sections and shows only the selected one", () => {
     openSettings(undefined, "/octop-bot/settings");
     const nav = screen.getByRole("navigation", {
