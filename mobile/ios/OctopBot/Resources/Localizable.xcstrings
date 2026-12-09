@@ -13863,6 +13863,22 @@
         }
       }
     },
+    "enterprise.quota": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company quota this month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月企业额度"
+          }
+        }
+      }
+    },
     "enterprise.form.footer": {
       "localizations": {
         "en": {
