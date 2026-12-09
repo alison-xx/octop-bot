@@ -48,6 +48,8 @@ export default function InvitePage() {
   const [code, setCode] = useState(initialCode);
   const [validating, setValidating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // The company approves accounts from this link before they can sign in.
+  const [pending, setPending] = useState(false);
   const [form] = Form.useForm<{
     username: string;
     password: string;
@@ -120,6 +122,11 @@ export default function InvitePage() {
         display_name: values.display_name?.trim() || null,
         email: values.email?.trim() || null,
       });
+      if ("status" in res) {
+        setPending(true);
+        setStep(2);
+        return;
+      }
       setAuthToken(res.access_token);
       await applyUserLocale(res.user.locale);
       void refreshServerLabels(res.user.locale);
@@ -324,9 +331,21 @@ export default function InvitePage() {
                 }}
               />
               <Title level={4} style={{ marginBottom: 8 }}>
-                {t("invite.successTitle")}
+                {t(pending ? "invite.pendingTitle" : "invite.successTitle")}
               </Title>
-              <Text type="secondary">{t("invite.successHint")}</Text>
+              <Text type="secondary">
+                {t(pending ? "invite.pendingHint" : "invite.successHint")}
+              </Text>
+              {pending ? (
+                <Button
+                  type="link"
+                  block
+                  style={{ marginTop: 8 }}
+                  onClick={() => navigate("/login", { replace: true })}
+                >
+                  {t("invite.backToLogin")}
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>

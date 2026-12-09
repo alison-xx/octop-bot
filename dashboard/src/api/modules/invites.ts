@@ -65,6 +65,10 @@ export interface InviteRedeemResponse {
   };
 }
 
+export interface InvitePending {
+  status: "pending";
+}
+
 /** Prefer the browser origin so copied links match how admins reach the UI. */
 export function localInviteUrl(code: string): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -95,13 +99,17 @@ export const invitesApi = {
     ),
 
   validate: (code: string) =>
-    request<{ ok: boolean; expires_at: number }>("/auth/invite/validate", {
-      method: "POST",
-      body: JSON.stringify({ code }),
-    }),
+    request<{ ok: boolean; expires_at: number; require_approval?: boolean }>(
+      "/auth/invite/validate",
+      {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      },
+    ),
 
+  /** An enterprise link that needs approval answers ``{status: "pending"}``: no sign-in yet. */
   redeem: (body: InviteRedeemBody) =>
-    request<InviteRedeemResponse>("/auth/invite/redeem", {
+    request<InviteRedeemResponse | InvitePending>("/auth/invite/redeem", {
       method: "POST",
       body: JSON.stringify(body),
     }),

@@ -6391,18 +6391,17 @@
       "dirty": "Pending refresh",
       "atomFailed": "Could not load memories.",
       "branchEmpty": "No memories in this topic yet.",
-      "openTopic": "Open this topic in the memory tree"
+      "openTopic": "Open this topic in the library"
     },
     "workspace": {
       "care": "Mood and care",
       "account": "Current account",
-      "library": "Memory tree",
+      "library": "Memory library",
       "all": "All memories",
       "pending": "Awaiting review",
-      "categoryLabel": "Settings category",
+      "scopeLabel": "Settings scope",
       "expert": "Current expert",
       "global": "Global defaults",
-      "globalScope": "Extraction model and memory rules",
       "sharing": "Sharing and access",
       "saveExpert": "Save expert settings",
       "saveGlobal": "Save global defaults"
@@ -7336,36 +7335,6 @@
       "compaction": "Context compaction",
       "manual": "Manual entry",
       "total": "Total {{n}}"
-    },
-    "care": {
-      "when": "Octop reaches out during care hours, once the conversation is quiet.",
-      "window": "Care hours",
-      "intensity": "Intensity {{count}}"
-    },
-    "topicBrowser": {
-      "open": "View full tree",
-      "top": "Top {{n}} of {{total}} topics by memory count",
-      "loaded": "{{n}} memories loaded",
-      "loadFailed": "Could not load topics.",
-      "empty": "No memory topics yet. Topics appear when long-term memories are created.",
-      "alias": "Also known as {{names}}",
-      "dirty": "Pending refresh",
-      "atomFailed": "Could not load memories.",
-      "branchEmpty": "No memories in this topic yet.",
-      "openTopic": "Open this topic in the library"
-    },
-    "workspace": {
-      "care": "Mood and care",
-      "account": "Current account",
-      "library": "Memory library",
-      "all": "All memories",
-      "pending": "Awaiting review",
-      "scopeLabel": "Settings scope",
-      "expert": "Current expert",
-      "global": "Global defaults",
-      "sharing": "Sharing and access",
-      "saveExpert": "Save expert settings",
-      "saveGlobal": "Save global defaults"
     }
   },
   "personalization": {
@@ -8405,7 +8374,9 @@
     "validateFailed": "Invalid invite code",
     "createFailed": "Could not create account",
     "successTitle": "You're in",
-    "successHint": "Signing you in…"
+    "successHint": "Signing you in…",
+    "pendingTitle": "Request sent",
+    "pendingHint": "Once an administrator approves it, sign in with the username and password you just chose."
   },
   "resourceVisibility": {
     "label": "Who can use this",
@@ -10997,8 +10968,9 @@
         "models": "Models",
         "bots": "Bots",
         "audit": "Audit",
-        "knowledge": "Knowledge bases",
-        "license": "License"
+        "license": "License",
+        "invites": "Invites",
+        "knowledge": "Knowledge bases"
       },
       "models": {
         "title": "Company models",
@@ -11113,6 +11085,50 @@
           "other": "Other"
         }
       },
+      "invites": {
+        "title": "Invites and approval",
+        "description": "Create a link to send to colleagues. Accounts from a link that needs approval wait for an administrator before they can sign in.",
+        "external": "Lynxce manages this company's members. Invite and approve people in the Lynxce company console.",
+        "waiting": "Waiting for approval",
+        "noneWaiting": "Nobody is waiting for approval.",
+        "approve": "Approve",
+        "reject": "Reject",
+        "approved": "Approved. They can sign in now.",
+        "rejected": "Rejected. The account was deleted.",
+        "decideFailed": "That didn't work",
+        "links": "Invite links",
+        "requireApproval": "Needs approval",
+        "department": "Department",
+        "noDepartment": "No department",
+        "expires": "Valid for",
+        "days": "days",
+        "create": "Create link",
+        "createFailed": "Couldn't create the invite link",
+        "copied": "Link copied",
+        "copy": "Copy link",
+        "stop": "Stop",
+        "noLinks": "No invite links yet.",
+        "needsApproval": "needs approval",
+        "open": "joins directly",
+        "used": "used: {{count}}",
+        "status": {
+          "active": "Active",
+          "expired": "Expired",
+          "disabled": "Stopped"
+        }
+      },
+      "switches": {
+        "saveFailed": "Could not save",
+        "action_recording": {
+          "title": "Record Bot actions",
+          "text": "Record which tools members' Bots call, on what (a file name, a site's domain or a command's name) and whether it worked, kept 90 days, under the Bot actions category. Arguments, output and conversations are not recorded, and keys in commands are masked."
+        },
+        "title": "Data and compliance",
+        "watermark": {
+          "title": "Watermark",
+          "text": "Show each member's name, account and the current time across the Bot window on web and desktop, so a screenshot or photo shows who and when."
+        }
+      },
       "knowledge": {
         "title": "Company knowledge bases",
         "description": "Shared knowledge bases. Choose who reads each one and who may also edit it. Required and default ones open in members' chats on their own.",
@@ -11131,18 +11147,6 @@
         "permissions": {
           "edit": "Edit",
           "manage": "Manage"
-        }
-      },
-      "switches": {
-        "saveFailed": "Could not save",
-        "action_recording": {
-          "title": "Record Bot actions",
-          "text": "Record which tools members' Bots call, on what (a file name, a site's domain or a command's name) and whether it worked, kept 90 days, under the Bot actions category. Arguments, output and conversations are not recorded, and keys in commands are masked."
-        },
-        "title": "Data and compliance",
-        "watermark": {
-          "title": "Watermark",
-          "text": "Show each member's name, account and the current time across the Bot window on web and desktop, so a screenshot or photo shows who and when."
         }
       }
     }

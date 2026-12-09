@@ -1115,6 +1115,11 @@ class UserManager:
         with seat_taken(self._services) if row.disabled else nullcontext():
             self._services.user_repo.set_disabled(row.id, False)
             self._services.settings_repo.delete(_DISABLED_REASON_KEY.format(row.id))
+            if row.employment_status == "pending":
+                # Enabling an account waiting to join (E2h) lets it in: it is no longer waiting.
+                self._services.user_repo.set_directory_fields(
+                    row.id, department_id=row.department_id, employment_status="active"
+                )
         user = User(
             id=row.id,
             username=row.username,

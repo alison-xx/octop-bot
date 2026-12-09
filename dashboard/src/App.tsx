@@ -301,6 +301,12 @@ function ThemedApp() {
               {isBotWebClient() && (
                 <Route path="/invite" element={<BotInviteRoute />} />
               )}
+              {/* Enterprise invite links. The Bot builds open them only on a private
+                  enterprise deployment, like /invite above. */}
+              <Route
+                path="/join"
+                element={botEdition ? <BotInviteRoute /> : <InvitePage />}
+              />
               <Route path="/share/:shareId" element={<SharePage />} />
               <Route
                 path="/*"

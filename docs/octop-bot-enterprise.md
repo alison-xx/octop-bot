@@ -566,7 +566,7 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 ### 13.6 E2f 动作记录（实现说明）
 
 - 默认关闭。持有 `org.policies` 的管理员在「企业 → 审计」页顶部打开（`PATCH /api/enterprise/settings`），开关的修改和这条 `enterprise.settings.update` 审计都在 `infra/enterprise/settings.py` 里一起完成，任何入口都绕不过审计。只有 `org.policies`、没有 `org.audit` 的成员进这个页面，只能看到开关，看不到日志。开关只通过 `infra/enterprise/action_recording.py` 的 `action_recording_enabled` 读取；策略引擎（E2a）上线后，由那一处改为读 `data.action_recording`。
-- 记录点在 `AgentManager.stream` 和 `resume_hitl`。网页聊天、IM、定时任务、团队对话都经过 `stream`，审批后继续执行的工具调用走 `resume_hitl`。外部 ACP runner 的回合不经过这两处，目前不记录。
+- 记录点在 `AgentManager.stream` 和 `resume_hitl`。网页聊天、IM、定时任务、团队对话都经过 `stream`，审批后继续执行的工具调用走 `resume_hitl`。外部 ACP runner 的回合不经过这两处，目前不记录。 审批暂停时，回合会把还没拿到结果的调用按 Bot 和对话暂存在本进程内（最多 256 个对话），恢复后的回合接着记录，耗时从恢复时算起；对话里来了新消息就丢弃暂存。
 - 每次工具调用写一行 `audit_log`：类别 `bot_action`，动作 `bot.tool`，操作者是发起这一回合的成员，`target` 是工具名。payload 只有 Bot、会话 id、工具名、一个目标、成功或失败、耗时。
 - 目标只取三种：文件路径、URL 的域名、命令的程序名。不存参数原文、输出和对话内容。已知前缀的密钥（如 `sk-` 开头的）、`token=` 一类的键值对，以及字母数字混排的长串，都会被遮盖。
 - 只记本回合流里发起过的调用，每个调用只记一次；harness 把整段历史工具结果再交回来时，历史调用不会被算进本回合。目标解析不出来（比如格式错误的 URL）就留空，记录逻辑出错也不会打断回合。一个回合结束时（包括被中途停止的回合）批量写入，在线程里执行，不阻塞事件循环。写入失败只打日志，不影响对话。
@@ -576,9 +576,20 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 
 - 默认关闭。在「企业 → 审计」页顶部和动作记录放在一起，改开关需要 `org.policies` 权限，每次改动都记入审计。开关只通过 `infra/enterprise/watermark.py` 的 `watermark_enabled` 读取，E2a 上线后由这一处改为读 `data.watermark`。
 - `GET /api/enterprise/me` 末尾新增两个字段：`watermark` 和 `watermark_label`。`watermark_label` 的内容是「姓名 · 账号」；没有姓名时只显示账号。不显示手机号。
-- 网页和桌面（同一套前端）在 Bot 窗口上铺一层不接收点击的水印：倾斜平铺的 SVG，内容是标签加服务器时区的当前时间，每分钟刷新，深浅色主题各用一种透明度。
+- 网页和桌面（同一套前端）在 Bot 窗口上铺一层不接收点击的水印：倾斜平铺的 SVG，标签和服务器时区的当前时间分两行居中，平铺块按文字宽度放大，长名字不会被截断；时间每分钟刷新，开关每 5 分钟以及窗口重新获得焦点时重新读取，深浅色主题各用一种透明度。
 - 手机原生客户端还没接；接的时候读 `/me` 的这两个字段即可。
 - 灵策自己的 `watermarkEnabled`（L7）只管灵策的客户端。Octop 实例不镜像这个值，因为它在灵策默认是开，镜像过来会让所有企业突然全开水印。
+
+### 13.8 E2h 邀请链接与审批加入（实现说明）
+
+- 只在私有化部署（本地目录、没有 `OCTOP_BOT_ENTERPRISE_ORG_ID`）上开放。灵策托管的企业由灵策管理成员，这些接口在托管实例上返回 404，设置页也不显示「邀请与审批」标签。灵策 L5（邀请码、加入申请、审批）上线后，托管实例改为用当事人自己的灵策会话转发，接口约定已和灵策侧对齐。
+- 迁移 042 给 `user_invites` 加两列：`require_approval` 和 `department_id`。记录版本已越过这次迁移的数据库，启动时也会补上这两列。
+- 管理员（`org.members`）在「企业 → 邀请与审批」生成链接 `<站点>/join?code=…`，可以选择是否需要审批、新成员加入哪个部门、有效期。链接指定的角色必须是创建者有权授予的（`may_manage_account`，非系统管理员不能给出系统管理员角色，也不能给出比自己更多的权限）。
+- 用需要审批的链接注册，账号会先停用，状态记为 `employment_status = 'pending'`。注册接口返回 `{"status": "pending"}`，不给登录令牌，也不创建 Bot。待审批的账号不占席位。
+- 管理员批准时，走 `UserManager.enable` 启用账号（席位已满会被拒绝，账号继续等待），把状态改为 active，然后创建第一个 Bot。拒绝时删除这个账号，用户名可以重新使用。两种操作分别记为 `user.join_approve` 和 `user.join_reject`，归入「成员」类别。
+- 灵策目录同步只处理灵策 SSO 账号，不会启用本地正在等待审批的账号（有测试覆盖）。
+- 接口：`GET/POST /api/enterprise/invites`、`POST /api/enterprise/invites/{id}/disable`、`GET /api/enterprise/join-requests`、`POST /api/enterprise/join-requests/{user_id}/approve|reject`。
+- 网页版和桌面版都新增 `/join` 页，沿用原有的邀请注册页；遇到需要审批的链接，页面显示「申请已提交」，管理员通过后再登录。
 
 ## 14. 风险
 
