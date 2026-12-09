@@ -984,6 +984,7 @@
   "apiErrors": {
     "BOT_CLOUD_ACCOUNT_REQUIRED": "请登录灵策云账号。切换账号后，请重新打开此操作。",
     "ENTERPRISE_NOT_MEMBER": "这个 Octop Bot 属于一家企业，请用该企业在职成员的灵策账号登录。",
+    "ENTERPRISE_DIRECTORY_UNAVAILABLE": "暂时读不到灵策的企业通讯录，请稍后再试。",
     "ENTERPRISE_MANAGED_LOCKED": "这部分由企业管理员管理，不能在这里修改。",
     "ENTERPRISE_HANDOVER_NOT_LEFT": "只能交接已离职成员的资料。",
     "ENTERPRISE_HANDOVER_DONE": "这位成员的资料已经交接过了。",
