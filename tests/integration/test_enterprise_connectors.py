@@ -204,3 +204,59 @@ async def test_maintainer_change_needs_a_manager(company):
         f"/api/enterprise/connectors/{instance_id}", headers=ops, json={"enabled": False}
     )
     assert paused.status_code == 200 and paused.json()["status"] == "disabled"
+
+
+async def test_company_policies_limit_members_own_connectors(company):
+    c, srv, ops, staff, _other, staff_id, inst = company
+    r = await c.put(
+        "/api/enterprise/policies",
+        headers=ops,
+        params={"scope_type": "org", "scope_id": ""},
+        json={
+            "policies": [
+                {"key": "connectors.allowlist", "value": ["github"]},
+                {"key": "connectors.custom_mcp", "value": False},
+            ]
+        },
+    )
+    assert r.status_code == 200, r.text
+    bad = await c.put(
+        "/api/enterprise/policies",
+        headers=ops,
+        params={"scope_type": "org", "scope_id": ""},
+        json={"policies": [{"key": "connectors.allowlist", "value": ["no-such-connector"]}]},
+    )
+    assert bad.status_code == 400
+
+    refused = await c.post(
+        "/api/connector-instances",
+        headers=staff,
+        json={"kind": "tencent-docs", "display_name": "我的文档", "credentials": {"token": "t"}},
+    )
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "ENTERPRISE_POLICY_DENIED"
+    custom = await c.put(
+        "/api/connectors/custom-mcp",
+        headers=staff,
+        json={
+            "servers": {"x": {"transport": "streamable_http", "url": "https://mcp.example.com/mcp"}}
+        },
+    )
+    assert custom.status_code == 403
+    assert custom.json()["error"]["code"] == "ENTERPRISE_POLICY_DENIED"
+
+    # The policies bind members, not company connectors: once given, staff still uses it.
+    await c.post(
+        "/api/enterprise/connectors", headers=ops, json={"instance_id": inst["instance_id"]}
+    )
+    await c.put(
+        f"/api/enterprise/connectors/{inst['instance_id']}/rules",
+        headers=ops,
+        json={
+            "rules": [{"subject_type": "user", "subject_id": str(staff_id), "mode": "available"}]
+        },
+    )
+    svc = _connector_service(srv)
+    assert inst["mcp_server_name"] in svc.list_active_mcp_server_names(staff_id)
+    me = (await c.get("/api/enterprise/me", headers=staff)).json()
+    assert me["effective_policies"]["connectors.allowlist"] == ["github"]

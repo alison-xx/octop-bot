@@ -491,6 +491,9 @@ class OctopServer:
             from octop.infra.enterprise.team_secrets import apply_at_boot  # noqa: PLC0415
 
             apply_at_boot(self.services.secret_repo)
+            from octop.infra.connectors.policy import ConnectorPolicy  # noqa: PLC0415
+
+            self.services.connector_repo.set_usage_policy(ConnectorPolicy(self.services.repos))
             from octop.infra.agents.settings.search import sync_search_settings_env  # noqa: PLC0415
             from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 

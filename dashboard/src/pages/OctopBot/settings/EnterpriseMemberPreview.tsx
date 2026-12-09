@@ -170,6 +170,11 @@ export default function EnterpriseMemberPreview({
             items={preview.knowledge}
             names={names}
           />
+          <Section
+            title={t("botSettings.enterprise.preview.connectors")}
+            items={preview.connectors ?? []}
+            names={names}
+          />
         </>
       )}
     </Modal>

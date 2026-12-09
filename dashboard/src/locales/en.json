@@ -9393,7 +9393,9 @@
     "weknoraFound": "Detected local WeKnora and filled in the URL",
     "weknoraNotFound": "WeKnora not found at 127.0.0.1:8080 on the Octop host",
     "weknoraStep1": "Open WeKnora and create an API Key",
-    "weknoraStep2": "Detect the local service or enter the deployment URL manually"
+    "weknoraStep2": "Detect the local service or enter the deployment URL manually",
+    "policyBlocked": "Not allowed by company",
+    "policyBlockedHint": "The company's policies keep this connector out of your Bots' conversations. You can still remove it."
   },
   "mbtiPage": {
     "pickAgent": "Select an Agent first"
@@ -11251,14 +11253,16 @@
         "hidden": "Hidden",
         "source": {
           "open": "No rules: everyone has it",
-          "not_named": "Has rules, none of them names this member"
+          "not_named": "Has rules, none of them names this member",
+          "unassigned": "No rule gives this company connector to anyone"
         },
         "rule": "{{subject}} · {{mode}}",
         "permission": {
           "edit": "Can edit",
           "manage": "Can manage"
         },
-        "loadFailed": "Couldn't load the preview"
+        "loadFailed": "Couldn't load the preview",
+        "connectors": "Company connectors"
       },
       "myQuota": "Company quota this month {{used}} / {{limit}}",
       "connectors": {
@@ -11321,6 +11325,19 @@
           "personal_own_keys_allowed": {
             "title": "Allow personal API keys",
             "text": "Off by default so company data does not go through members' private model accounts. When off, a saved personal key stops at its next request and the Bot uses the company's models."
+          },
+          "connectors_personal_oauth": {
+            "title": "Members may connect their own accounts",
+            "text": "When off, members cannot add connectors with their own accounts, and the ones they added are left out of conversations. Company connectors are not affected."
+          },
+          "connectors_allowlist": {
+            "title": "Connectors members may add",
+            "text": "Which connectors members may connect themselves, by connector id. A colleague's shared connector must be allowed for both of them. Company connectors are not affected.",
+            "placeholder": "e.g. github, notion"
+          },
+          "connectors_custom_mcp": {
+            "title": "Members may add custom MCP servers",
+            "text": "When off, members cannot add custom MCP servers, and theirs (and colleagues' shared ones) are left out of conversations."
           }
         }
       },

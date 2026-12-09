@@ -205,3 +205,26 @@ def test_maintainer_must_hold_org_connectors(repos: RepoBundle) -> None:
     private = _connector(repos, staff, "private")
     with pytest.raises(OctopError):
         company.set_maintainer(services, _user(repos, ops), private.instance_id, ops2)
+
+
+def test_member_preview_lists_company_connectors(repos: RepoBundle) -> None:
+    from octop.infra.enterprise.preview import preview  # noqa: PLC0415
+
+    depts = _departments(repos)
+    ops = _member(repos, "ops")
+    east = _member(repos, "east_staff", depts["east"])
+    other = _member(repos, "other")
+    given = _connector(repos, ops, "wiki")
+    idle = _connector(repos, ops, "crm")
+    _connector(repos, ops, "private")
+    for row in (given, idle):
+        company.adopt(_services(repos), _user(repos, ops), row.instance_id)
+    _rule(repos, given.instance_id, "department", depts["sales"], "default")
+
+    seen = {i.key: i for i in preview(repos, east).connectors}
+    assert set(seen) == {given.instance_id, idle.instance_id}
+    assert (seen[given.instance_id].visible, seen[given.instance_id].mode) == (True, "default")
+    assert (seen[idle.instance_id].visible, seen[idle.instance_id].source) == (False, "unassigned")
+    assert {i.key: i.source for i in preview(repos, other).connectors}[given.instance_id] == (
+        "not_named"
+    )
