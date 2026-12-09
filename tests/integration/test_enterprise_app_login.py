@@ -51,6 +51,7 @@ def company(env, monkeypatch):
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_ORG_ID", ORG)
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_CLIENT_ID", CLIENT_ID)
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_CLIENT_SECRET", "lcs_test")
+    monkeypatch.setenv("OCTOP_BOT_CLOUD", "1")
     monkeypatch.setattr(directory, "_last_sync", 0.0)
     seed_enterprise_roles(srv.services.db)
     state: dict[str, Any] = {
@@ -171,6 +172,7 @@ async def test_web_sign_in_admits_the_member_with_a_company_key(company):
 
     r = await c.post("/api/auth/oidc/exchange", json={"code": fragment["code"]})
     assert r.status_code == 200, r.text
+    assert r.json()["cloud"] is True  # the apps open wallet and cloud features on this
     user_id = r.json()["user"]["id"]
     row = srv.services.user_repo.get(user_id)
     assert row.sso_subject == "lx-ann" and row.role == "org_admin"

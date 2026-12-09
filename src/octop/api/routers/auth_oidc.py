@@ -21,6 +21,7 @@ from octop.api.deps import get_server, require_permission, sign_token
 from octop.api.routers.auth import _user_json, install_company_bots
 from octop.infra.auth.sso.service import SsoService
 from octop.infra.auth.tokens import PURPOSE_ACCESS
+from octop.infra.desktop import bot_cloud_enabled
 from octop.infra.enterprise import app_login
 from octop.infra.errors import ErrorCode, OctopError
 
@@ -89,6 +90,9 @@ async def exchange_login_code_response(code: str, server: Any) -> dict[str, Any]
         "token_type": "Bearer",
         "expires_in": ttl,
         "user": _user_json(user, locale=user.locale),
+        # As the Lynxce sign-ins do: this server keeps the Lynxce wallet and cloud features
+        # (a Lynxce-hosted company instance is a cloud server too).
+        **({"cloud": True} if bot_cloud_enabled() else {}),
     }
 
 
