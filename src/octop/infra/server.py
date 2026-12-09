@@ -779,6 +779,14 @@ class OctopServer:
                 enterprise_directory.install_reconcile_job(
                     cron_mgr, lambda: self.services, lambda: self.app_runtime
                 )
+            from octop.infra.enterprise.license import license_enforced  # noqa: PLC0415
+
+            if license_enforced():
+                from octop.infra.enterprise.ldap_directory import (  # noqa: PLC0415
+                    install_sync_job,
+                )
+
+                install_sync_job(cron_mgr, lambda: self.services, lambda: self.app_runtime)
         from octop.infra.knowledge.gate import (  # noqa: PLC0415
             warn_if_local_embedding_deps_missing,
         )

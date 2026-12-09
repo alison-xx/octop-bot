@@ -27,6 +27,8 @@ export interface EnterpriseDepartment {
   parent_id: string | null;
   /** Active members whose main department this is. */
   member_count: number;
+  /** The directory no longer lists it (kept so rules naming it stay). */
+  disabled?: boolean;
 }
 
 /** The signed-in member's place in the company (enterprise instance only). */
@@ -46,6 +48,8 @@ export interface MyEnterprise {
     string,
     boolean | number | string | string[] | null
   >;
+  /** Where departments and members come from: Lynxce, or LDAP on a private deployment. */
+  directory?: "lynxce" | "ldap";
 }
 
 export interface EnterpriseMember {
@@ -63,6 +67,9 @@ export interface EnterpriseSyncResult {
   organization_name: string | null;
   departments: number;
   members: number;
+  /** Members the directory no longer lists or has disabled (LDAP). */
+  left?: number;
+  disabled_departments?: number;
 }
 
 /** Enterprise instance: the company directory (``/api/enterprise``). */
@@ -70,10 +77,14 @@ export const enterpriseApi = {
   me: () => request<MyEnterprise>("/enterprise/me"),
   departments: () => request<EnterpriseDepartment[]>("/enterprise/departments"),
   members: () => request<EnterpriseMember[]>("/enterprise/members"),
-  sync: () =>
-    request<EnterpriseSyncResult>("/enterprise/directory/sync", {
-      method: "POST",
-    }),
+  /** ``force`` confirms a sync that would mark many members as left (LDAP). */
+  sync: (options: { force?: boolean } = {}) =>
+    request<EnterpriseSyncResult>(
+      options.force
+        ? "/enterprise/directory/sync?force=true"
+        : "/enterprise/directory/sync",
+      { method: "POST" },
+    ),
 };
 
 export type AssignmentSubject =

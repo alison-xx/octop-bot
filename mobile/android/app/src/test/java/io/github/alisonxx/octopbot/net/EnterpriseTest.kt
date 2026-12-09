@@ -37,6 +37,20 @@ class EnterpriseTest {
     }
 
     @Test
+    fun browserSignIn() {
+        fun signIn(text: String) = Http.parse(text).asObject()?.get("sign_in")
+        assertTrue(EnterpriseLogin.isBrowserSignIn(signIn("""{"sign_in":["lynxce_browser"]}""")))
+        assertFalse(EnterpriseLogin.isBrowserSignIn(signIn("""{"sign_in":["lynxce"]}""")))
+        assertFalse(EnterpriseLogin.isBrowserSignIn(signIn("""{}""")))
+        assertEquals("https://acme.bot.lynxce.cn/api/enterprise/login?client=app", EnterpriseLogin.startUrl("https://acme.bot.lynxce.cn"))
+        assertEquals(EnterpriseLogin.Outcome.Code("a-b_c"), EnterpriseLogin.outcome("octop-bot://enterprise-login#code=a-b_c"))
+        assertEquals(EnterpriseLogin.Outcome.Failed("not_member"), EnterpriseLogin.outcome("octop-bot://enterprise-login#error=not_member"))
+        assertEquals(EnterpriseLogin.Outcome.Failed("generic"), EnterpriseLogin.outcome("octop-bot://enterprise-login"))
+        assertNull(EnterpriseLogin.outcome("octop-bot://recharge/done"))
+        assertFalse(EnterpriseLogin.isReturn("octop-bot://recharge/done"))
+    }
+
+    @Test
     fun parsesCompanyInstance() {
         val sleeping = EnterpriseDiscovery.parse(
             Http.parse("""{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"sleeping"}"""),
