@@ -985,6 +985,10 @@
     "BOT_CLOUD_ACCOUNT_REQUIRED": "请登录灵策云账号。切换账号后，请重新打开此操作。",
     "ENTERPRISE_NOT_MEMBER": "这个 Octop Bot 属于一家企业，请用该企业在职成员的灵策账号登录。",
     "ENTERPRISE_MANAGED_LOCKED": "这部分由企业管理员管理，不能在这里修改。",
+    "ENTERPRISE_HANDOVER_NOT_LEFT": "只能交接已离职成员的资料。",
+    "ENTERPRISE_HANDOVER_DONE": "这位成员的资料已经交接过了。",
+    "ENTERPRISE_HANDOVER_RECIPIENT": "接收人必须是在职成员，且不能是离职者本人。",
+    "ENTERPRISE_HANDOVER_CONNECTOR_NAME": "你已有同名的连接器：{{names}}。离职成员维护的企业连接器要交给你，请先给其中一个改名再交接。",
     "BOT_COMPUTER_OPERATION_TIMEOUT": "云电脑响应超时，刚才的操作可能还在执行。请先查看云电脑，再决定是否重试。",
     "BOT_CLOUD_REVERIFY_REQUIRED": "请再验证一次灵策账号以开通云电脑。",
     "BOT_COMPUTER_TRANSFERS_BUSY": "已有两个文件正在传输，请等其中一个完成后重试。",
@@ -10980,6 +10984,7 @@
         "invites": "邀请与审批",
         "knowledge": "知识库",
         "usage": "用量与额度",
+        "handover": "离职交接",
         "secrets": "团队密钥"
       },
       "models": {
@@ -11220,6 +11225,28 @@
         "loadFailed": "预览读取失败"
       },
       "myQuota": "本月企业额度 {{used}} / {{limit}}",
+      "handover": {
+        "title": "离职交接",
+        "description": "成员离职后，可以把 TA 的 Bot、知识库和定时任务交给一位同事。接收人拿到的是 Bot 的副本（人设、技能和文件），不含 TA 的对话和记忆；对话留在归档里，{{days}} 天后删除。TA 维护的企业连接器交给你维护，个人连接器和授权会删除，IM 渠道会断开。",
+        "pending": "待交接",
+        "nonePending": "没有待交接的离职成员。",
+        "counts": "Bot {{bots}} · 知识库 {{kbs}} · 定时任务 {{tasks}}",
+        "recipient": "选择接收人",
+        "handOver": "交接",
+        "archive": "全部归档",
+        "archiveConfirm": "不交给任何人，全部归档？{{days}} 天后连同对话一起删除。",
+        "done": "已交接",
+        "archived": "已归档",
+        "failed": "交接失败",
+        "loadFailed": "读取离职交接失败",
+        "history": "交接记录",
+        "noHistory": "还没有交接记录。",
+        "toRow": "{{from}} → {{to}}",
+        "archivedRow": "{{from}} · 全部归档",
+        "purgeAt": "归档将于 {{date}} 删除",
+        "purged": "归档已删除",
+        "cancelled": "成员已回来，归档保留"
+      },
       "secrets": {
         "title": "团队密钥",
         "description": "公司级的环境变量和 API Key，只存在这台实例上。Bot 在实例上运行的脚本可以读到它们；任何人都无法在这里或接口里读回已保存的值。工具输出里出现的值会被替换成名称。Docker 沙箱、云电脑和成员自己的电脑拿不到。",
