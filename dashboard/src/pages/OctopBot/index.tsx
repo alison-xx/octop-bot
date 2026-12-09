@@ -84,6 +84,7 @@ import {
 } from "../Chat/hooks/chatStore";
 import ManagedDrawer from "../Experts/components/ManagedDrawer";
 import BotChat from "./BotChat";
+import { VoiceCallHost } from "./useVoiceCall";
 import { GroupForm, canInviteBot, type GroupSeed } from "./GroupForms";
 import GroupRoom from "./GroupRoom";
 import { roomDraft } from "./GroupRoomDraft";
@@ -137,6 +138,14 @@ const urlFor = (item: Item) =>
     : BOT_HOME + "/groups/" + encodeURIComponent(item.group!.group_id);
 
 export default function OctopBotPage() {
+  return (
+    <VoiceCallHost>
+      <Workspace />
+    </VoiceCallHost>
+  );
+}
+
+function Workspace() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();

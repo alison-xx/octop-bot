@@ -478,14 +478,13 @@ export default function BotChat({
     insertReference.current = insert;
     setPanel("reference");
   }, []);
-  const call = useVoiceCall({
+  const callEntry = useVoiceCall({
     agentId: bot.agent_id,
     botName: bot.name,
     botAvatar: <BotCharacter bot={bot} size={42} badges={false} />,
     threadId,
     enabled: isBotClient() && !bot.preparing,
   });
-  const callEntry = call.entry;
   const host = useMemo(
     () => ({
       call: callEntry,
@@ -720,7 +719,6 @@ export default function BotChat({
           />
         )}
       </div>
-      {call.element}
       {sharing && threadId && (
         <ShareConversationDialog
           open
