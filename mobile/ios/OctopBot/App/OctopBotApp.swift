@@ -106,6 +106,9 @@ struct RootView: View {
                 OnboardingView().transition(.opacity)
             case .ready:
                 HomeView().transition(.opacity)
+                    .overlay {
+                        if let server = model.server { EnterpriseWatermark(server: server) }
+                    }
                     .overlay(alignment: .top) {
                         if let notice = model.signupNotice {
                             Text(verbatim: notice)

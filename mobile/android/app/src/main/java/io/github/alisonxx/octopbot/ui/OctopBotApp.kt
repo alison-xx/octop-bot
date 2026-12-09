@@ -54,6 +54,7 @@ import io.github.alisonxx.octopbot.net.ServerBackend
 import io.github.alisonxx.octopbot.net.ServerProtocol
 import io.github.alisonxx.octopbot.call.CallManager
 import io.github.alisonxx.octopbot.call.CallPhase
+import io.github.alisonxx.octopbot.ui.common.EnterpriseWatermark
 import io.github.alisonxx.octopbot.ui.call.CallScreen
 import io.github.alisonxx.octopbot.ui.call.CallSettingsScreen
 import io.github.alisonxx.octopbot.ui.chat.ChatScreen
@@ -155,7 +156,12 @@ fun OctopBotApp(model: AppViewModel, openBot: MutableStateFlow<io.github.alisonx
                                         }
                                     }
                                 }
-                                CompositionLocalProvider(LocalUriHandler provides files) { SignedInNav(model, openBot) }
+                                CompositionLocalProvider(LocalUriHandler provides files) {
+                                    Box(Modifier.fillMaxSize()) {
+                                        SignedInNav(model, openBot)
+                                        (state.backend as? ServerBackend)?.let { EnterpriseWatermark(it) }
+                                    }
+                                }
                             }
                         }
                     }

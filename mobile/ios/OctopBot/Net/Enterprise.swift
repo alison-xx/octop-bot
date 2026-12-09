@@ -93,3 +93,20 @@ extension ServerBackend {
         return .standing(try? JSONDecoder().decode(EnterpriseDiscovery.self, from: data))
     }
 }
+
+extension ServerBackend {
+    /// Whether this server is a company's own space (`server-info.enterprise`); nil when unreadable.
+    func isEnterpriseSpace() async -> Bool? {
+        guard let info = try? await json(.get, "/api/octop-bot/server-info") as? [String: Any] else { return nil }
+        return info["enterprise"] as? Bool == true
+    }
+
+    /// The company watermark's「姓名 · 账号」when the company turned it on (`/api/enterprise/me`), nil
+    /// when off. Throws when it could not be read: the caller keeps what it shows.
+    func enterpriseWatermark() async throws -> String? {
+        let me = try await json(.get, "/api/enterprise/me") as? [String: Any]
+        guard me?["watermark"] as? Bool == true else { return nil }
+        let label = (me?["watermark_label"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return label.isEmpty ? nil : label
+    }
+}
