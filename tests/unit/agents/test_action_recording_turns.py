@@ -15,7 +15,7 @@ from octop.infra.agents.manager import AgentManager
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.services import build_shared_services
-from octop.infra.enterprise.action_recording import SETTING_KEY
+from octop.infra.enterprise.action_recording import set_action_recording
 from octop.infra.utils.audit_categories import BOT_ACTION
 from octop.infra.utils.paths import PathLayout
 
@@ -74,7 +74,7 @@ async def test_records_tool_metadata_only(
     manager: AgentManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
-    manager._repos.settings_repo.set(SETTING_KEY, "1")
+    set_action_recording(manager._repos, True)
     uid = manager._repos.user_repo.get_by_username("amy").id
     chunks = [c async for c in manager.stream("AGT", {"thread_id": "t1", "user": uid})]
     assert chunks == CHUNKS
@@ -94,6 +94,6 @@ async def test_not_on_a_personal_instance(
     manager: AgentManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("OCTOP_BOT_ENTERPRISE", raising=False)
-    manager._repos.settings_repo.set(SETTING_KEY, "1")
+    set_action_recording(manager._repos, True)
     [c async for c in manager.stream("AGT", {"thread_id": "t1", "user": 1})]
     assert _bot_actions(manager) == []

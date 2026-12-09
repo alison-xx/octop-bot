@@ -1250,7 +1250,8 @@
     "WEBAUTHN_LOGIN_DISABLED": "登录页的通行密钥登录已关闭。管理员可在「应用设置 → 通行密钥」中开启。",
     "GIT_NO_CHANGES": "没有可提交的更改。",
     "GIT_COMMIT_MESSAGE_INVALID": "模型没有返回可用的提交信息，请手动填写。",
-    "GIT_PUSH_DETACHED": "当前处于 detached HEAD，无法推送。"
+    "GIT_PUSH_DETACHED": "当前处于 detached HEAD，无法推送。",
+    "ENTERPRISE_POLICY_DENIED": "企业策略不允许这样做，请联系企业管理员。"
   },
   "nav": {
     "octopBot": "Octop Bot",
@@ -10997,6 +10998,7 @@
         "invites": "邀请与审批",
         "knowledge": "知识库",
         "usage": "用量与额度",
+        "policies": "策略",
         "handover": "离职交接",
         "secrets": "团队密钥"
       },
@@ -11238,6 +11240,49 @@
         "loadFailed": "预览读取失败"
       },
       "myQuota": "本月企业额度 {{used}} / {{limit}}",
+      "policies": {
+        "intro": "策略决定员工能做什么，由服务器执行，客户端隐藏只是提示。先选范围：全企业的设置对所有人生效，部门、分组、角色、成员可以在此基础上覆盖。带「上限」的策略往下只能更严；勾选「锁定」后，更小的范围不能再改。",
+        "scope": "范围",
+        "setHere": "在此设置",
+        "inherit": "沿用上级",
+        "lock": "锁定",
+        "unlimited": "不限",
+        "on": "开",
+        "off": "关",
+        "save": "保存",
+        "saved": "已保存",
+        "saveFailed": "保存失败",
+        "loadFailed": "策略读取失败",
+        "ceilingHint": "（上限：下级只能更严）",
+        "previewTitle": "以成员预览",
+        "previewPick": "选择一位成员",
+        "from": "来自：{{scope}}",
+        "fromDefault": "默认值",
+        "lockedBy": "被「{{scope}}」锁定",
+        "notBound": "这是系统管理员账号，企业策略不约束它。",
+        "keys": {
+          "data_watermark": {
+            "title": "水印",
+            "text": "在网页版和桌面版的 Bot 窗口上铺满员工姓名、账号和时间。只能对全企业设置。"
+          },
+          "data_action_recording": {
+            "title": "记录 Bot 动作",
+            "text": "记下 Bot 调用了哪些工具，保留 90 天，在审计的「Bot 动作」里查看。只能对全企业设置。"
+          },
+          "bots_self_create": {
+            "title": "允许员工自己建 Bot",
+            "text": "关掉后员工只能用企业下发的 Bot，新建、从市场安装、导入都会被拒绝。"
+          },
+          "bots_max": {
+            "title": "每人 Bot 数量上限",
+            "text": "员工自己拥有的 Bot 最多几个，企业下发的 Bot 不受限制。"
+          },
+          "personal_own_keys_allowed": {
+            "title": "允许使用个人 API Key",
+            "text": "默认关闭，避免企业数据经员工的私人模型账号流出。关闭后已存的个人 Key 在下一次请求时停用，回到企业模型。"
+          }
+        }
+      },
       "handover": {
         "title": "离职交接",
         "description": "成员离职后，可以把 TA 的 Bot、知识库和定时任务交给一位同事。接收人拿到的是 Bot 的副本（人设、技能和文件），不含 TA 的对话和记忆；对话留在归档里，{{days}} 天后删除。TA 维护的企业连接器交给你维护，个人连接器和授权会删除，IM 渠道会断开。",

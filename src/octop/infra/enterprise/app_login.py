@@ -18,7 +18,7 @@ back to ``/api/auth/oidc/callback``, and this module:
    the app (``octop-bot://enterprise-login``) exchanges for a session as for any SSO sign-in.
 
 Contract: Lynxce ``docs/integration/octop-enterprise.md`` §3, §4 and ``center-oidc.md``.
-Design: ``docs/octop-bot-enterprise.md`` §13.14.
+Design: ``docs/octop-bot-enterprise.md`` §13.15.
 """
 
 from __future__ import annotations

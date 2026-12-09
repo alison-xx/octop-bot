@@ -25,6 +25,7 @@ from octop.infra.enterprise.assignments import (
     viewer_for,
 )
 from octop.infra.enterprise.distribution import modes_for
+from octop.infra.enterprise.policies import company_action
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT_TEMPLATE, GroupAccess
 from octop.infra.users.permissions import user_has_permission
@@ -248,15 +249,16 @@ async def install_assigned(
                 if prior.removed and mode == MODE_DEFAULT:
                     continue
             try:
-                result = await install_published_expert(
-                    services=services,
-                    registry=registry,
-                    user=user,
-                    expert_id=key,
-                    options=PublishedExpertInstallOptions(
-                        name=_free_name(services, int(user.id), row.name)
-                    ),
-                )
+                with company_action():
+                    result = await install_published_expert(
+                        services=services,
+                        registry=registry,
+                        user=user,
+                        expert_id=key,
+                        options=PublishedExpertInstallOptions(
+                            name=_free_name(services, int(user.id), row.name)
+                        ),
+                    )
             except Exception:
                 logger.warning("company Bot %s not installed for user %s", key, user.id)
                 logger.debug("install failure", exc_info=True)

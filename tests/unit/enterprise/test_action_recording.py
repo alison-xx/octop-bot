@@ -126,13 +126,13 @@ def test_record_writes_bot_action_rows(repos: RepoBundle, monkeypatch, tmp_path)
 
 
 @pytest.mark.parametrize(
-    ("enterprise", "value", "expected"), [("1", "1", True), ("1", None, False), ("", "1", False)]
+    ("enterprise", "value", "expected"), [("1", True, True), ("1", None, False), ("", True, False)]
 )
 def test_off_unless_an_enterprise_turned_it_on(repos, monkeypatch, enterprise, value, expected):
     monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", enterprise)
     services = repos
     if value is not None:
-        repos.settings_repo.set(action_recording.SETTING_KEY, value)
+        action_recording.set_action_recording(repos, value)
     assert action_recording.action_recording_enabled(services) is expected
 
 

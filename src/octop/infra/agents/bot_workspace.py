@@ -161,19 +161,23 @@ async def ensure_chief(services: SharedServices, registry: AgentManager, user_id
             index += 1
             name = f"Chief ({index})"
         locale = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)
+        from octop.infra.enterprise.policies import company_action  # noqa: PLC0415
+
         try:
-            existing = await registry.create(
-                AgentCreateSpec(
-                    name=name,
-                    agent_id=chief_id,
-                    user_id=user_id,
-                    icon_name="compass",
-                    description=tr("octop_bot.chief_description", locale),
-                    system_prompt=tr("octop_bot.chief_prompt", locale),
-                    welcome_message=tr("octop_bot.chief_welcome", locale),
-                ),
-                defer_bootstrap=True,
-            )
+            # The Chief is the server's own Bot for every member, never one they make.
+            with company_action():
+                existing = await registry.create(
+                    AgentCreateSpec(
+                        name=name,
+                        agent_id=chief_id,
+                        user_id=user_id,
+                        icon_name="compass",
+                        description=tr("octop_bot.chief_description", locale),
+                        system_prompt=tr("octop_bot.chief_prompt", locale),
+                        welcome_message=tr("octop_bot.chief_welcome", locale),
+                    ),
+                    defer_bootstrap=True,
+                )
         except OctopError as exc:
             if exc.code not in {ErrorCode.AGENT_ID_TAKEN, ErrorCode.AGENT_NAME_TAKEN}:
                 raise

@@ -2697,6 +2697,20 @@ final class EnterpriseOfferTests: XCTestCase {
         XCTAssertNil(EnterpriseQuota(json: nil))
     }
 
+    func testEnterpriseBrowserSignIn() throws {
+        XCTAssertTrue(ServerBackend.isBrowserSignIn(["sign_in": ["lynxce_browser"]]))
+        XCTAssertFalse(ServerBackend.isBrowserSignIn(["sign_in": ["lynxce"]]))
+        XCTAssertFalse(ServerBackend.isBrowserSignIn([:]))
+        let base = URL(string: "https://acme.bot.lynxce.cn")!
+        XCTAssertEqual(EnterpriseLogin.startURL(base).absoluteString, "https://acme.bot.lynxce.cn/api/enterprise/login?client=app")
+        XCTAssertEqual(EnterpriseLogin.outcome(URL(string: "octop-bot://enterprise-login#code=a-b_c")!), .code("a-b_c"))
+        XCTAssertEqual(EnterpriseLogin.outcome(URL(string: "octop-bot://enterprise-login#error=not_member")!), .failed("not_member"))
+        XCTAssertEqual(EnterpriseLogin.outcome(URL(string: "octop-bot://enterprise-login")!), .failed("generic"))
+        XCTAssertNil(EnterpriseLogin.outcome(URL(string: "octop-bot://recharge/done")!))
+        XCTAssertEqual(EnterpriseLogin.message("not_member"), L("enterprise.login.error.notMember"))
+        XCTAssertEqual(EnterpriseLogin.message("exchange"), L("enterprise.login.error.generic"))
+    }
+
     func testDecodesCompanyInstance() throws {
         let sleeping = try decode(#"{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"sleeping"}"#)
         XCTAssertEqual(sleeping.instance?.url.absoluteString, "https://acme.bot.lynxce.cn")

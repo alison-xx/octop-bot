@@ -1,10 +1,12 @@
 package io.github.alisonxx.octopbot.ui.onboarding
 
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -31,12 +33,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.OctopApplication
 import io.github.alisonxx.octopbot.app.describe
+import io.github.alisonxx.octopbot.net.ApiException
+import io.github.alisonxx.octopbot.net.EnterpriseLogin
 import io.github.alisonxx.octopbot.net.ServerBackend
 import io.github.alisonxx.octopbot.net.ServerProtocol
 import io.github.alisonxx.octopbot.ui.common.BackButton
@@ -46,7 +51,7 @@ import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
 import kotlinx.coroutines.launch
 
-private enum class Step { Address, Lynxce, Unsupported }
+private enum class Step { Address, Lynxce, Unsupported, Browser }
 
 /** URL → probe (https, then http when no scheme was typed) → Lynxce sign-in, the only way in. */
 @Composable
@@ -74,7 +79,7 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
     }
     // After probing, the first field of the sign-in step takes focus.
     LaunchedEffect(step) {
-        if (step != Step.Address) runCatching { focus.requestFocus() }
+        if (step == Step.Lynxce) runCatching { focus.requestFocus() }
     }
 
     fun run(describe: (Throwable) -> String = { resources.describe(it) }, action: suspend () -> Unit) {
@@ -104,11 +109,17 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                     unclaimed = mode is ServerBackend.Companion.SignInMode.Lynxce && !mode.claimed
                     multiTenant = mode is ServerBackend.Companion.SignInMode.Lynxce && mode.cloud
                     legacy = mode == ServerBackend.Companion.SignInMode.Legacy
-                    step = if (mode == ServerBackend.Companion.SignInMode.Unsupported) Step.Unsupported else Step.Lynxce
+                    step = when (mode) {
+                        ServerBackend.Companion.SignInMode.Unsupported -> Step.Unsupported
+                        ServerBackend.Companion.SignInMode.Browser -> Step.Browser
+                        else -> Step.Lynxce
+                    }
                 }
             }
             // The server localizes its own errors (wrong code, owner mismatch, throttling), so its message wins.
             Step.Lynxce -> run({ failure ->
+                // An enterprise space the probe missed: its members sign in in the browser.
+                if ((failure as? ApiException)?.code == EnterpriseLogin.BROWSER_REQUIRED) step = Step.Browser
                 lynxce.signInFailed(failure)
                 resources.describeLynxce(failure, serverMessageFirst = true)
             }) {
@@ -122,6 +133,26 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                 onConnected(backend)
             }
             Step.Unsupported -> Unit
+            Step.Browser -> {
+                error = null
+                EnterpriseLogin.returns.value = null
+                runCatching {
+                    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(EnterpriseLogin.startUrl(base)))
+                }.onFailure { error = resources.getString(R.string.enterprise_login_error_generic) }
+            }
+        }
+    }
+
+    // The browser's return (EnterpriseLoginReturnActivity → MainActivity): exchange the one-time code.
+    LaunchedEffect(Unit) {
+        EnterpriseLogin.returns.collect { url ->
+            if (url == null || step != Step.Browser) return@collect
+            EnterpriseLogin.returns.value = null
+            when (val outcome = EnterpriseLogin.outcome(url)) {
+                is EnterpriseLogin.Outcome.Code -> run { onConnected(ServerBackend.signInWithEnterpriseCode(base, outcome.code, store)) }
+                is EnterpriseLogin.Outcome.Failed -> error = resources.getString(EnterpriseLogin.message(outcome.reason))
+                null -> Unit
+            }
         }
     }
 
@@ -129,6 +160,7 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
         Step.Address -> address.isNotBlank()
         Step.Lynxce -> lynxce.canSubmit && (!legacy || legacyPassword.isNotEmpty())
         Step.Unsupported -> false
+        Step.Browser -> true
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -191,6 +223,10 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                     Text(base, style = MaterialTheme.typography.titleMedium)
                     Hint(stringResource(R.string.server_unsupported))
                 }
+                Step.Browser -> {
+                    Text(base, style = MaterialTheme.typography.titleMedium)
+                    Hint(stringResource(R.string.enterprise_login_footer))
+                }
             }
             // The Lynxce fields show their own error line.
             if (step != Step.Lynxce) error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
@@ -202,16 +238,21 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .fillMaxWidth()
-                .height(52.dp),
+                .heightIn(min = 52.dp),
         ) {
             if (busy) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             } else {
                 Text(
                     stringResource(
-                        if (step == Step.Address) R.string.server_next else R.string.onboarding_sign_in,
+                        when (step) {
+                            Step.Address -> R.string.server_next
+                            Step.Browser -> R.string.enterprise_login_button
+                            else -> R.string.onboarding_sign_in
+                        },
                     ),
                     style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
                 )
             }
         }

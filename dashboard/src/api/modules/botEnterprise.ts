@@ -41,6 +41,11 @@ export interface MyEnterprise {
   watermark?: boolean;
   /** The watermark's name and account; the client adds the time. */
   watermark_label?: string | null;
+  /** Company policies as they apply to me, by key; the server enforces them. */
+  effective_policies?: Record<
+    string,
+    boolean | number | string | string[] | null
+  >;
 }
 
 export interface EnterpriseMember {

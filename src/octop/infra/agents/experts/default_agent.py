@@ -86,7 +86,11 @@ async def bootstrap_default_agent(
         locale=loc,
         config_extra={"backend": default_home_local_backend(root_dir=root_dir)},
     )
-    row = await registry.create(spec, defer_bootstrap=True)
+    from octop.infra.enterprise.policies import company_action  # noqa: PLC0415
+
+    # The member's first Bot is the server's doing, not a Bot the member makes.
+    with company_action():
+        row = await registry.create(spec, defer_bootstrap=True)
     await _install_supplements(registry, row)
     return row
 
