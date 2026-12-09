@@ -270,8 +270,8 @@ async def test_archive_is_deleted_after_90_days(company):
     assert services.agent_repo.get(made["agent"]) is None
     assert services.thread_repo.get("alice-thread") is None
     assert services.thread_message_repo.head("alice-thread") == 0
-    done = services.org_handover_repo.for_user(ids["alice"])
-    assert done is not None and done.purged_at is not None
+    assert services.org_handover_repo.for_user(ids["alice"]) is None
+    assert services.org_handover_repo.recent()[0].purged_at is not None
     assert await handover.purge_due(services, now=1_000_000 + 200 * 86_400, **purge) == 0
 
 
@@ -314,9 +314,18 @@ async def test_member_who_leaves_again_is_handed_over_again(company):
     body = {"from_user_id": ids["alice"], "to_user_id": ids["bob"]}
 
     await _leave(srv, ids["alice"])
-    r = await c.post("/api/enterprise/handovers", headers=auth["ops"], json=body)
-    assert r.status_code == 200, r.text
-    first = r.json()["purge_after"]
+    first = await handover.hand_over(
+        services,
+        registry=rt.agent_registry,
+        gateway=rt.gateway,
+        cron_manager=rt.cron_manager,
+        user_manager=rt.user_manager,
+        from_user_id=ids["alice"],
+        to_user_id=ids["bob"],
+        actor="ops",
+        actor_user_id=ids["ops"],
+        now=1_000_000,
+    )
 
     # Back in the directory: the sync marks the member active and re-enables the account,
     # which cancels the archive at once.
@@ -337,7 +346,7 @@ async def test_member_who_leaves_again_is_handed_over_again(company):
 
     # The first departure's 90 days end before the second's: nothing is deleted then.
     purge = {"registry": rt.agent_registry, "user_manager": rt.user_manager}
-    assert await handover.purge_due(services, now=first, **purge) == 0
+    assert await handover.purge_due(services, now=first.purge_after, **purge) == 0
     assert services.user_repo.get(ids["alice"]) is not None
     assert [h.cancelled_at is not None for h in services.org_handover_repo.recent()] == [
         False,
