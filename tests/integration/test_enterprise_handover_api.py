@@ -5,7 +5,6 @@ scheduled tasks, never their chats; the leaver's archive is deleted after 90 day
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -354,21 +353,7 @@ async def test_member_who_leaves_again_is_handed_over_again(company):
     ]
 
 
-def _company_connector(srv: Any, monkeypatch: pytest.MonkeyPatch, instance_id: str) -> None:
-    """Mark one connector as a company connector (E2d ``org_owned``) for this test."""
-    repo = srv.services.connector_repo
-    real = repo.list_by_user
-
-    def listed(user_id: int) -> list[Any]:
-        return [
-            SimpleNamespace(**vars(c), org_owned=int(c.instance_id == instance_id))
-            for c in real(user_id)
-        ]
-
-    monkeypatch.setattr(repo, "list_by_user", listed)
-
-
-async def test_company_connectors_go_to_the_acting_admin(company, monkeypatch):
+async def test_company_connectors_go_to_the_acting_admin(company):
     c, srv, auth, ids = company
     services = srv.services
     await _alices_bot(c, srv, auth["alice"], ids)
@@ -380,7 +365,7 @@ async def test_company_connectors_go_to_the_acting_admin(company, monkeypatch):
             display_name="Company CRM",
             mcp_server_name=f"crm_{owner}",
         )
-    _company_connector(srv, monkeypatch, "alice-crm")
+    assert services.connector_repo.set_org_owned("alice-crm", True, maintainer=ids["alice"])
     await _leave(srv, ids["alice"])
 
     # The admin already has a connector with that name: refused before anything changes.

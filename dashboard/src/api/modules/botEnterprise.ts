@@ -163,6 +163,55 @@ export interface EnterpriseKnowledgeBase {
   grants: KnowledgeGrant[];
 }
 
+/** A company connector. Its credentials never leave the instance. */
+export interface EnterpriseConnector {
+  instance_id: string;
+  kind: string;
+  display_name: string;
+  status: "active" | "disabled" | string;
+  has_credentials: boolean;
+  /** Re-authorizes it on their own connector page. */
+  maintainer_user_id: number;
+  maintainer_name: string | null;
+  /** Who gets it; nobody without an available, default or required rule. */
+  rules: AssignmentRule[];
+}
+
+export interface AdoptableConnector {
+  instance_id: string;
+  kind: string;
+  display_name: string;
+  status: string;
+  has_credentials: boolean;
+}
+
+export const enterpriseConnectorsApi = {
+  list: () =>
+    request<{ connectors: EnterpriseConnector[]; mine: AdoptableConnector[] }>(
+      "/enterprise/connectors",
+    ),
+  adopt: (instanceId: string) =>
+    request<EnterpriseConnector>("/enterprise/connectors", {
+      method: "POST",
+      body: JSON.stringify({ instance_id: instanceId }),
+    }),
+  setRules: (instanceId: string, rules: AssignmentRule[]) =>
+    request<EnterpriseConnector>(
+      `/enterprise/connectors/${encodeURIComponent(instanceId)}/rules`,
+      { method: "PUT", body: JSON.stringify({ rules }) },
+    ),
+  setEnabled: (instanceId: string, enabled: boolean) =>
+    request<EnterpriseConnector>(
+      `/enterprise/connectors/${encodeURIComponent(instanceId)}`,
+      { method: "PATCH", body: JSON.stringify({ enabled }) },
+    ),
+  release: (instanceId: string) =>
+    request<EnterpriseConnector>(
+      `/enterprise/connectors/${encodeURIComponent(instanceId)}`,
+      { method: "DELETE" },
+    ),
+};
+
 export const enterpriseDistributionApi = {
   models: () => request<EnterpriseModel[]>("/enterprise/models"),
   knowledge: () => request<EnterpriseKnowledgeBase[]>("/enterprise/knowledge"),

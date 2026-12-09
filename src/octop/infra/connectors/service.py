@@ -755,6 +755,7 @@ class ConnectorService:
                     # Only the owner sees which of their Bots it is off for.
                     **tool_policy_fields(config, owner=inst.user_id == user_id),
                     "shared": inst.shared,
+                    "enterprise": inst.org_owned,
                     "owner_user_id": inst.user_id,
                     "created_at": inst.created_at,
                     "updated_at": inst.updated_at,
@@ -1007,6 +1008,34 @@ class ConnectorService:
                 names.append(name)
         return names
 
+    def company_turn_modes(self, user_id: int) -> dict[str, str]:
+        """Company connectors the company attaches for *user_id*: name → default/required.
+
+        Empty off an enterprise instance: only the enterprise console marks a connector
+        ``org_owned``.
+        """
+        rows = [row for row in self._repo.list_visible(user_id) if row.org_owned]
+        if not rows:
+            return {}
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        from octop.infra.db.repos.org_assignments import OrgAssignmentRepo  # noqa: PLC0415
+        from octop.infra.db.repos.org_departments import OrgDepartmentRepo  # noqa: PLC0415
+        from octop.infra.db.repos.user_group_members import UserGroupMemberRepo  # noqa: PLC0415
+        from octop.infra.db.repos.user_groups import UserGroupRepo  # noqa: PLC0415
+        from octop.infra.db.repos.users import UserRepo  # noqa: PLC0415
+        from octop.infra.enterprise.connectors import turn_modes  # noqa: PLC0415
+
+        db = self._repo._db
+        repos = SimpleNamespace(
+            user_repo=UserRepo(db),
+            user_group_repo=UserGroupRepo(db),
+            user_group_member_repo=UserGroupMemberRepo(db),
+            org_department_repo=OrgDepartmentRepo(db),
+            org_assignment_repo=OrgAssignmentRepo(db),
+        )
+        return turn_modes(repos, user_id, rows)
+
     def mcp_server_names_off_for_agent(self, user_id: int, agent_id: str) -> set[str]:
         """Connectors visible to *user_id* that are switched off for *agent_id*."""
         if not self._repo.connector_feature_allows(user_id):
@@ -1037,6 +1066,10 @@ class ConnectorService:
         for name, spec in self.get_custom_servers(user_id).items():
             if isinstance(spec, dict) and server_enabled(spec):
                 names.append(name)
+        # Company connectors the company attaches (default or required) join every Bot.
+        for name in self.company_turn_modes(user_id):
+            if name not in names:
+                names.append(name)
         return names
 
     def merge_turn_mcp_servers(
@@ -1065,6 +1098,8 @@ class ConnectorService:
         if agent_owner_id is not None and agent_owner_id != user_id:
             aliases = self.shared_custom_harness_aliases(agent_owner_id)
         defaults = list(self.list_default_open_mcp_server_names(user_id))
+        company = self.company_turn_modes(user_id)
+        defaults.extend(name for name in company if name not in defaults)
         if extra_defaults:
             allowed = set(self.list_active_mcp_server_names(user_id))
             short_to_long = {short: long for long, short in aliases.items()}
@@ -1080,11 +1115,17 @@ class ConnectorService:
                         defaults.append(viewer_name)
                 elif text in allowed and text not in defaults:
                     defaults.append(text)
-        return merge_mcp_servers_with_defaults(
+        merged = merge_mcp_servers_with_defaults(
             explicit,
             defaults,
             apply_defaults=apply_defaults,
         )
+        # A required company connector joins the turn even when the member picked their own.
+        required = [name for name, mode in company.items() if mode == "required"]
+        if required:
+            merged = list(merged or [])
+            merged.extend(name for name in required if name not in merged)
+        return merged
 
     def validate_mcp_servers_for_user(self, user_id: int, names: list[str]) -> list[str]:
         allowed = set(self.list_active_mcp_server_names(user_id))
