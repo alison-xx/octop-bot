@@ -74,7 +74,11 @@ def license_install_cmd(source: str) -> None:
 
 @enterprise.group("code")
 def code_group() -> None:
-    """Enterprise codes kept by Octop Bot cloud (operators only)."""
+    """Enterprise codes kept by Octop Bot cloud (operators only).
+
+    These run inside a cloud slot, whose database role cannot change the schema, so they
+    open the database without migrating it.
+    """
 
 
 @code_group.command("list")
@@ -82,7 +86,7 @@ def code_list_cmd() -> None:
     from octop.cli.support.db import open_cli_services
     from octop.infra.enterprise.codes import format_code, list_codes
 
-    with open_cli_services() as services:
+    with open_cli_services(migrate=False) as services:
         rows = [
             {"code": format_code(c.code), "origin": c.origin, "name": c.name}
             for c in list_codes(services.settings_repo)
@@ -101,7 +105,7 @@ def code_add_cmd(origin: str, name: str, code: str | None) -> None:
     from octop.cli.support.db import open_cli_services
     from octop.infra.enterprise.codes import add_code, format_code
 
-    with open_cli_services() as services:
+    with open_cli_services(migrate=False) as services:
         try:
             entry = add_code(services.settings_repo, origin=origin, name=name, code=code)
         except OctopError as exc:
@@ -121,7 +125,7 @@ def code_remove_cmd(code: str) -> None:
     from octop.cli.support.db import open_cli_services
     from octop.infra.enterprise.codes import remove_code
 
-    with open_cli_services() as services:
+    with open_cli_services(migrate=False) as services:
         if not remove_code(services.settings_repo, code):
             click.echo("error: unknown code", err=True)
             raise SystemExit(1)
