@@ -178,6 +178,14 @@ def _ensure_invite_approval_schema(db: DatabasePool) -> None:
     _ensure_column(db, "user_invites", "department_id", "TEXT")
 
 
+def _ensure_org_connectors_schema(db: DatabasePool) -> None:
+    """Migration 046, idempotent on either dialect: the company-owned connector flag.
+    Also run when a recorded version skipped the file."""
+    if not _table_exists(db, "connectors"):
+        return
+    _ensure_column(db, "connectors", "org_owned", "INTEGER NOT NULL DEFAULT 0")
+
+
 def _ensure_org_policies_schema(db: DatabasePool) -> None:
     """Migration 044 on SQLite, idempotent: ``org_policies``, then the company data switches
     copied from ``settings`` when that table exists (a very old database may lack it)."""
@@ -2697,6 +2705,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_invite_approval_schema(db)
             if max_version >= 45:
                 _ensure_department_disabled_schema(db)
+            if max_version >= 46:
+                _ensure_org_connectors_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2756,6 +2766,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_invite_approval_schema(db)
     if max_version >= 45:
         _ensure_department_disabled_schema(db)
+    if max_version >= 46:
+        _ensure_org_connectors_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -2825,6 +2837,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 42:
         _ensure_invite_approval_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 46:
+        _ensure_org_connectors_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return

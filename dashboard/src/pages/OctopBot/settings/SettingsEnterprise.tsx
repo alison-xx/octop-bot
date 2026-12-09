@@ -4,6 +4,7 @@ import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCanKey } from "../../../utils/permissions";
 import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
+import SettingsEnterpriseConnectors from "./SettingsEnterpriseConnectors";
 import SettingsEnterpriseInvites from "./SettingsEnterpriseInvites";
 import SettingsEnterpriseHandover from "./SettingsEnterpriseHandover";
 import SettingsEnterpriseKnowledge from "./SettingsEnterpriseKnowledge";
@@ -24,6 +25,7 @@ type Tab =
   | "knowledge"
   | "policies"
   | "usage"
+  | "connectors"
   | "handover"
   | "secrets"
   | "license";
@@ -71,6 +73,11 @@ const TABS = [
     key: "usage",
     labelKey: "botSettings.enterprise.tabs.usage",
     permission: ["org.usage", "org.quota"],
+  },
+  {
+    key: "connectors",
+    labelKey: "botSettings.enterprise.tabs.connectors",
+    permission: "org.connectors",
   },
   {
     key: "handover",
@@ -135,6 +142,8 @@ export default function SettingsEnterprise({
         <SettingsEnterprisePolicies />
       ) : active === "usage" ? (
         <SettingsEnterpriseUsage quotas={!license} />
+      ) : active === "connectors" ? (
+        <SettingsEnterpriseConnectors />
       ) : active === "handover" ? (
         <SettingsEnterpriseHandover />
       ) : active === "secrets" ? (

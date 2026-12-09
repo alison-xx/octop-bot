@@ -413,6 +413,7 @@ def _instance_to_dict(inst: Any, *, access: GroupAccess | None = None) -> dict[s
         "default_open": read_default_open(config),
         **tool_policy_fields(config),
         "shared": shared,
+        "enterprise": bool(getattr(inst, "org_owned", False)),
         "owner_user_id": inst.user_id,
         "created_at": inst.created_at,
         "updated_at": inst.updated_at,
@@ -1095,6 +1096,8 @@ async def create_instance(
         raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{body.kind} not available")
 
     repo = server.services.repos.connector_repo
+    if repo.usage_policy is not None:
+        await asyncio.to_thread(repo.usage_policy.check_add, user.id, body.kind)
     svc = _connector_service(server)
     display_name = body.display_name.strip()
     if not display_name:
@@ -1214,6 +1217,9 @@ async def patch_instance(
     if inst is None:
         raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, f"instance {instance_id!r} not found")
     _assert_can_manage_connector(inst, user)
+    if inst.org_owned and (body.visibility is not None or body.shared is not None):
+        # Who gets a company connector is set in the enterprise console.
+        raise OctopError.localized(ErrorCode.ENTERPRISE_MANAGED_LOCKED)
     if is_custom_mcp_kind(inst.kind):
         raise OctopError(
             ErrorCode.CONNECTOR_KIND_UNSUPPORTED,
@@ -1395,6 +1401,9 @@ async def delete_instance(
     if inst is None:
         raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, f"instance {instance_id!r} not found")
     _assert_can_manage_connector(inst, user)
+    if inst.org_owned:
+        # Give it back from the enterprise console first; members may still depend on it.
+        raise OctopError.localized(ErrorCode.ENTERPRISE_MANAGED_LOCKED)
     user_id = inst.user_id
     cli_creds: dict[str, Any] | None = None
     if (

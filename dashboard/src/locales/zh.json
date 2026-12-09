@@ -9393,7 +9393,9 @@
     "weknoraFound": "已检测到本机 WeKnora 并填入地址",
     "weknoraNotFound": "未在 OCTOP 主机的 127.0.0.1:8080 检测到 WeKnora",
     "weknoraStep1": "打开 WeKnora 并创建 API Key",
-    "weknoraStep2": "检测本机服务，或手动填写部署地址"
+    "weknoraStep2": "检测本机服务，或手动填写部署地址",
+    "policyBlocked": "公司策略不允许",
+    "policyBlockedHint": "公司策略不允许这个连接器进入你的 Bot 对话，你仍然可以删除它。"
   },
   "mbtiPage": {
     "pickAgent": "请先选择一个专家"
@@ -11018,6 +11020,7 @@
         "invites": "邀请与审批",
         "knowledge": "知识库",
         "usage": "用量与额度",
+        "connectors": "连接器",
         "policies": "策略",
         "handover": "离职交接",
         "secrets": "团队密钥"
@@ -11250,16 +11253,38 @@
         "hidden": "看不到",
         "source": {
           "open": "没设规则，所有人都能用",
-          "not_named": "有规则，但没有一条包含 TA"
+          "not_named": "有规则，但没有一条包含 TA",
+          "unassigned": "这个企业连接器还没下发给任何人"
         },
         "rule": "{{subject}} · {{mode}}",
         "permission": {
           "edit": "可编辑",
           "manage": "可管理"
         },
-        "loadFailed": "预览读取失败"
+        "loadFailed": "预览读取失败",
+        "connectors": "企业连接器"
       },
       "myQuota": "本月企业额度 {{used}} / {{limit}}",
+      "connectors": {
+        "title": "企业连接器",
+        "description": "连接器归公司所有：管理员先在「连接器」页用公司的账号连好，再交给企业，并设置谁能用。员工的 Bot 可以调用它，但看不到它的凭据。",
+        "loadFailed": "企业连接器加载失败，请稍后再试。",
+        "none": "还没有企业连接器。",
+        "nobody": "还没有分给任何人",
+        "maintainer": "维护人：{{name}}",
+        "enabled": "启用",
+        "who": "谁能用",
+        "release": "退回",
+        "releaseConfirm": "退回后它变回维护人的个人连接器，所有成员立即失去它，下发规则一并删除。",
+        "addTitle": "从我的连接器添加",
+        "addHint": "只能添加你自己连接的连接器。交给企业后你仍是维护人，可以在「连接器」页重新授权；谁能用只能在这里改。自定义 MCP 暂不支持。",
+        "noneOfMine": "你还没有可以添加的连接器。请先在「连接器」页用公司的账号连接一个。",
+        "pick": "选择一个连接器",
+        "adopt": "交给企业",
+        "adopted": "已交给企业。设置谁能用之后成员才看得到它。",
+        "rulesTitle": "谁能用「{{name}}」",
+        "rulesHint": "没有「可用」「默认」「必选」规则的成员用不了它。「默认」：成员没自己选连接器时自动带上；「必选」：成员每个 Bot 的每次对话都带上；「禁用」优先级最高。"
+      },
       "policies": {
         "intro": "策略决定员工能做什么，由服务器执行，客户端隐藏只是提示。先选范围：全企业的设置对所有人生效，部门、分组、角色、成员可以在此基础上覆盖。带「上限」的策略往下只能更严；勾选「锁定」后，更小的范围不能再改。",
         "scope": "范围",
@@ -11314,6 +11339,19 @@
             "title": "可交给 Bot 的本机文件夹",
             "text": "员工连接电脑时只能选这些文件夹或它们的子文件夹，改了以后已连接的电脑在下一步生效。填绝对路径，或用 ~/ 表示员工的用户目录。不勾「不限」又一个都不填，等于不允许任何文件夹。",
             "placeholder": "例如 ~/Documents/工作，回车添加"
+          },
+          "connectors_personal_oauth": {
+            "title": "允许员工连接自己的账号",
+            "text": "关闭后员工不能用自己的账号添加连接器，已添加的也不会进入对话。企业连接器不受影响。"
+          },
+          "connectors_allowlist": {
+            "title": "员工可添加的连接器",
+            "text": "员工自己可以连接哪些连接器，填连接器 ID。同事共享的连接器要对双方都允许。企业连接器不受影响。",
+            "placeholder": "例如 github、notion"
+          },
+          "connectors_custom_mcp": {
+            "title": "允许员工添加自定义 MCP",
+            "text": "关闭后员工不能添加自定义 MCP 服务器，已有的（包括同事共享的）也不会进入对话。"
           }
         }
       },

@@ -9393,7 +9393,9 @@
     "weknoraFound": "Detected local WeKnora and filled in the URL",
     "weknoraNotFound": "WeKnora not found at 127.0.0.1:8080 on the Octop host",
     "weknoraStep1": "Open WeKnora and create an API Key",
-    "weknoraStep2": "Detect the local service or enter the deployment URL manually"
+    "weknoraStep2": "Detect the local service or enter the deployment URL manually",
+    "policyBlocked": "Not allowed by company",
+    "policyBlockedHint": "The company's policies keep this connector out of your Bots' conversations. You can still remove it."
   },
   "mbtiPage": {
     "pickAgent": "Select an Agent first"
@@ -11018,6 +11020,7 @@
         "invites": "Invites",
         "knowledge": "Knowledge bases",
         "usage": "Usage & quotas",
+        "connectors": "Connectors",
         "policies": "Policies",
         "handover": "Handover",
         "secrets": "Team secrets"
@@ -11250,16 +11253,38 @@
         "hidden": "Hidden",
         "source": {
           "open": "No rules: everyone has it",
-          "not_named": "Has rules, none of them names this member"
+          "not_named": "Has rules, none of them names this member",
+          "unassigned": "No rule gives this company connector to anyone"
         },
         "rule": "{{subject}} · {{mode}}",
         "permission": {
           "edit": "Can edit",
           "manage": "Can manage"
         },
-        "loadFailed": "Couldn't load the preview"
+        "loadFailed": "Couldn't load the preview",
+        "connectors": "Company connectors"
       },
       "myQuota": "Company quota this month {{used}} / {{limit}}",
+      "connectors": {
+        "title": "Company connectors",
+        "description": "Connectors the company owns. An administrator connects one with the company's account on the Connectors page, hands it to the company and sets who may use it. Members' Bots can call it, but members never see its credentials.",
+        "loadFailed": "Could not load company connectors. Try again later.",
+        "none": "No company connectors yet.",
+        "nobody": "Not given to anyone yet",
+        "maintainer": "Maintainer: {{name}}",
+        "enabled": "Enabled",
+        "who": "Who can use it",
+        "release": "Give back",
+        "releaseConfirm": "It becomes the maintainer's private connector again. Every member loses it at once and its rules are deleted.",
+        "addTitle": "Add one of my connectors",
+        "addHint": "You can only add connectors you connected yourself. You stay the maintainer and can re-authorize it on the Connectors page; who may use it is set only here. Custom MCP servers are not supported yet.",
+        "noneOfMine": "You have no connector to add. Connect one with the company's account on the Connectors page first.",
+        "pick": "Choose a connector",
+        "adopt": "Hand to the company",
+        "adopted": "Handed to the company. Members see it once you set who may use it.",
+        "rulesTitle": "Who can use “{{name}}”",
+        "rulesHint": "Members with no available, default or required rule cannot use it. Default: added when the member picks no connectors; Required: added to every conversation of every Bot of theirs; Denied always wins."
+      },
       "policies": {
         "intro": "Policies decide what members can do. The server enforces them; clients only hide what would be refused. Pick a scope: company-wide values apply to everyone, and departments, groups, roles and members can override them. Ceiling policies can only get stricter further down, and a locked value cannot be changed by narrower scopes.",
         "scope": "Scope",
@@ -11314,6 +11339,19 @@
             "title": "Folders members may share",
             "text": "When connecting a computer, members may only pick these folders or folders inside them; a change reaches connected computers at their next step. Use absolute paths, or ~/ for the member's home folder. With No limit unchecked and no folders listed, no folder is allowed.",
             "placeholder": "For example ~/Documents/Work, press Enter to add"
+          },
+          "connectors_personal_oauth": {
+            "title": "Members may connect their own accounts",
+            "text": "When off, members cannot add connectors with their own accounts, and the ones they added are left out of conversations. Company connectors are not affected."
+          },
+          "connectors_allowlist": {
+            "title": "Connectors members may add",
+            "text": "Which connectors members may connect themselves, by connector id. A colleague's shared connector must be allowed for both of them. Company connectors are not affected.",
+            "placeholder": "e.g. github, notion"
+          },
+          "connectors_custom_mcp": {
+            "title": "Members may add custom MCP servers",
+            "text": "When off, members cannot add custom MCP servers, and theirs (and colleagues' shared ones) are left out of conversations."
           }
         }
       },
