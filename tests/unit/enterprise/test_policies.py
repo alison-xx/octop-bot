@@ -246,7 +246,7 @@ def test_migration_moves_the_settings_switches(tmp_path: Path, monkeypatch) -> N
     assert policies.company_value(repos, policies.DATA_WATERMARK) is True
     assert policies.company_value(repos, policies.DATA_ACTION_RECORDING) is False
     with pool.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 44
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 45
 
 
 def test_list_policies_narrow_to_entries_inside_both(company) -> None:

@@ -1,8 +1,9 @@
 """Enterprise instance: the company's directory and who gets which resource.
 
-Only on an enterprise instance (``OCTOP_BOT_ENTERPRISE=1``); 404 elsewhere. The directory is
-Lynxce's: departments and members are read-only here and are edited in Lynxce's enterprise
-space (``docs/octop-bot-enterprise.md`` §9).
+Only on an enterprise instance (``OCTOP_BOT_ENTERPRISE=1``); 404 elsewhere. Departments and
+members are read-only here. On a Lynxce-hosted instance they are edited in Lynxce's enterprise
+space (``docs/octop-bot-enterprise.md`` §9); on a private deployment they come from LDAP
+(``docs/ldap.md``, enterprise directory sync).
 """
 
 from __future__ import annotations
@@ -26,10 +27,12 @@ from octop.infra.enterprise import (
     directory,
     distribution,
     expert_library,
+    ldap_directory,
     lynxce_app,
     policies,
     watermark,
 )
+from octop.infra.enterprise.license import license_enforced
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT_TEMPLATE, RESOURCE_MODEL, model_resource_key
 from octop.infra.users.identity import User
@@ -50,6 +53,9 @@ class Department(BaseModel):
     name: str
     parent_id: str | None = Field(None, description="Parent department; null for a root.")
     member_count: int = Field(description="Active members whose main department this is.")
+    disabled: bool = Field(
+        False, description="The directory no longer lists it (kept so rules naming it stay)."
+    )
 
 
 class MyEnterprise(BaseModel):
@@ -65,6 +71,9 @@ class MyEnterprise(BaseModel):
     )
     effective_policies: dict[str, Any] = Field(
         default_factory=dict, description="Company policies as they apply to me, by key."
+    )
+    directory: Literal["lynxce", "ldap"] = Field(
+        "lynxce", description="Where departments come from: Lynxce, or LDAP (private deployment)."
     )
 
 
@@ -82,7 +91,13 @@ class Member(BaseModel):
 class SyncResult(BaseModel):
     organization_name: str | None = None
     departments: int
-    members: int = Field(description="Members listed by Lynxce, signed in here or not.")
+    members: int = Field(
+        description="Lynxce: members listed, signed in here or not. LDAP: accounts checked."
+    )
+    left: int = Field(default=0, description="LDAP: accounts this sync marked as left.")
+    disabled_departments: int = Field(
+        default=0, description="LDAP: departments this sync disabled."
+    )
 
 
 def _department(row: Any, counts: dict[str, int]) -> Department:
@@ -91,6 +106,7 @@ def _department(row: Any, counts: dict[str, int]) -> Department:
         name=row.name,
         parent_id=row.parent_id,
         member_count=counts.get(row.department_id, 0),
+        disabled=row.disabled_at is not None,
     )
 
 
@@ -121,6 +137,7 @@ async def my_enterprise(
         watermark=watermark.watermark_enabled(services.repos),
         watermark_label=watermark.watermark_label(row.username, row.display_name),
         effective_policies=policies.member_values(services.repos, user.id),
+        directory="ldap" if license_enforced() else "lynxce",
     )
 
 
@@ -171,20 +188,35 @@ async def list_members(
 
 @router.post(
     "/directory/sync",
-    summary="Refresh departments and members from Lynxce",
+    summary="Refresh departments and members from the company directory",
     response_model=SyncResult,
     dependencies=[Depends(_enterprise_only)],
-    description="Reads the company directory and applies it: departments, roles, main "
-    "departments, and members who left are disabled and signed out. With the company's Lynxce "
-    "application configured it reads with the application secret; otherwise through the "
-    "caller's own Lynxce session, so the caller needs a Lynxce sign-in. Requires org.members.",
+    description="Lynxce-hosted instance: reads the company directory and applies it "
+    "(departments, roles, main departments; members who left are disabled and signed out), "
+    "with the company's Lynxce application when configured, otherwise through the caller's "
+    "own Lynxce session. Private deployment: reads the LDAP directory (departments from OUs "
+    "or groups; accounts gone or disabled there are marked left for handover). An LDAP sync "
+    "that would mark at least half of the active accounts as left answers 409 "
+    "`ENTERPRISE_DIRECTORY_MASS_LEAVE` without changing anything; repeat with `force=true` "
+    "to apply it. Requires org.members.",
 )
 async def sync_directory(
     response: Response,
+    force: bool = Query(False, description="LDAP: apply even a sync that offboards many."),
     user: User = Depends(require_permission("org.members")),
     server: Any = Depends(get_server),
 ) -> SyncResult:
     response.headers["Cache-Control"] = "no-store"
+    if license_enforced():
+        summary = await ldap_directory.sync(
+            server.services, server.user_manager, actor=user.username, force=force
+        )
+        return SyncResult(
+            departments=summary.departments,
+            members=summary.members,
+            left=summary.left,
+            disabled_departments=summary.disabled_departments,
+        )
     result = await directory.sync_now(server.services, server.user_manager, user.id)
     return SyncResult(
         organization_name=result.organization_name,

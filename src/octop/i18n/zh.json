@@ -586,6 +586,7 @@
     "ENTERPRISE_NOT_MEMBER": "这个 Octop Bot 属于一家企业，请用该企业在职成员的灵策账号登录。",
     "ENTERPRISE_DIRECTORY_UNAVAILABLE": "暂时读不到灵策的企业通讯录，请稍后再试。",
     "ENTERPRISE_BROWSER_SIGN_IN": "这是企业专属实例，请点「用灵策企业账号登录」，在浏览器里授权登录。",
+    "ENTERPRISE_DIRECTORY_MASS_LEAVE": "这次同步会把 {active} 个在职 LDAP 账号中的 {leaving} 个标为离职，已先停下，什么都没改。请检查 LDAP 的用户基准 DN 和筛选条件；确认无误后再选择「仍然同步」。",
     "ENTERPRISE_MANAGED_LOCKED": "这部分由企业管理员管理，不能在这里修改。",
     "ENTERPRISE_POLICY_DENIED": "企业策略不允许这样做，请联系企业管理员。",
     "ENTERPRISE_HANDOVER_NOT_LEFT": "只能交接已离职成员的资料。",

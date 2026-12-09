@@ -997,6 +997,7 @@
     "ENTERPRISE_NOT_MEMBER": "This Octop Bot belongs to one company. Sign in with a Lynxce account that is an active member of it.",
     "ENTERPRISE_DIRECTORY_UNAVAILABLE": "The company directory on Lynxce cannot be read right now. Try again in a moment.",
     "ENTERPRISE_BROWSER_SIGN_IN": "This is a company instance. Choose \"Sign in with your company's Lynxce account\" and authorize in the browser.",
+    "ENTERPRISE_DIRECTORY_MASS_LEAVE": "This sync would mark {{leaving}} of {{active}} active LDAP accounts as left, so it stopped without changing anything. Check the LDAP user base DN and filter, then choose Sync anyway if this is right.",
     "ENTERPRISE_MANAGED_LOCKED": "Your company's administrator manages this part of the Bot, so it cannot be changed here.",
     "ENTERPRISE_HANDOVER_NOT_LEFT": "Only a member who has left the company can be handed over.",
     "ENTERPRISE_HANDOVER_DONE": "This member has already been handed over.",
@@ -9018,7 +9019,21 @@
         "identity_key_is_dn": "No identity key attribute is set while automatic account creation is on, so new accounts are keyed on their entry DN — renaming or moving a user in the directory creates a second Octop account.",
         "cleartext_ldap": "This connection is plain ldap://. That is only allowed for a literal private or loopback address, and passwords travel in clear text."
       },
-      "subjectAttributeDetected": "Detected {{name}} on this directory — set it as the identity key so renames keep the same account."
+      "subjectAttributeDetected": "Detected {{name}} on this directory — set it as the identity key so renames keep the same account.",
+      "directorySync": {
+        "title": "Enterprise directory sync",
+        "hint": "Brings in departments from LDAP and each member's department. Only existing accounts are updated. A member who is deleted or disabled in the directory is marked as left, disabled and signed out, and goes to the handover list. No data is deleted.",
+        "source": "Department source",
+        "sourceOu": "Organizational units (OU)",
+        "sourceGroup": "Groups",
+        "baseDn": "Department base DN",
+        "baseDnHint": "For OUs, enter the company OU: each OU under it is a department, and members belong to the OU their entry is in. For groups, enter where the department groups live: nested groups are sub-departments, and a member's main department is their deepest group. Leave blank to skip departments.",
+        "baseDnPlaceholder": "ou=Company,dc=example,dc=com",
+        "hours": "Automatic sync interval (hours)",
+        "hoursHint": "0 turns automatic sync off. Members also update their own department each time they sign in.",
+        "last": "Last sync: {{time}}. {{departments}} departments, {{members}} members, {{left}} left.",
+        "never": "Not synced yet. After saving, select Sync from directory under Enterprise · Members."
+      }
     }
   },
   "adminAudit": {
@@ -10934,7 +10949,12 @@
           "active": "Active",
           "suspended": "Suspended",
           "left": "Left"
-        }
+        },
+        "descriptionLdap": "Departments and members come from the company's LDAP directory and are read-only here. After a change in the directory, select Sync from directory, or wait for the member's next sign-in.",
+        "syncLdap": "Sync from directory",
+        "departmentDisabled": "Disabled",
+        "massLeaveTitle": "Mark many members as left?",
+        "massLeaveConfirm": "Sync anyway"
       },
       "manageTitle": "Organization",
       "license": {

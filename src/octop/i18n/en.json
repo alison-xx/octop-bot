@@ -586,6 +586,7 @@
     "ENTERPRISE_NOT_MEMBER": "This Octop Bot belongs to one company. Sign in with a Lynxce account that is an active member of it.",
     "ENTERPRISE_DIRECTORY_UNAVAILABLE": "The company directory on Lynxce cannot be read right now. Try again in a moment.",
     "ENTERPRISE_BROWSER_SIGN_IN": "This is a company instance. Choose \"Sign in with your company's Lynxce account\" and authorize in the browser.",
+    "ENTERPRISE_DIRECTORY_MASS_LEAVE": "This sync would mark {leaving} of {active} active LDAP accounts as left, so it stopped without changing anything. Check the LDAP user base DN and filter, then choose Sync anyway if this is right.",
     "ENTERPRISE_MANAGED_LOCKED": "Your company's administrator manages this part of the Bot, so it cannot be changed here.",
     "ENTERPRISE_POLICY_DENIED": "Your company's policy does not allow this. Contact your company administrator.",
     "ENTERPRISE_HANDOVER_NOT_LEFT": "Only a member who has left the company can be handed over.",

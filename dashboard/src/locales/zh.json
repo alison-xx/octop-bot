@@ -997,6 +997,7 @@
     "ENTERPRISE_NOT_MEMBER": "这个 Octop Bot 属于一家企业，请用该企业在职成员的灵策账号登录。",
     "ENTERPRISE_DIRECTORY_UNAVAILABLE": "暂时读不到灵策的企业通讯录，请稍后再试。",
     "ENTERPRISE_BROWSER_SIGN_IN": "这是企业专属实例，请点「用灵策企业账号登录」，在浏览器里授权登录。",
+    "ENTERPRISE_DIRECTORY_MASS_LEAVE": "这次同步会把 {{active}} 个在职 LDAP 账号中的 {{leaving}} 个标为离职，已先停下，什么都没改。请检查 LDAP 的用户基准 DN 和筛选条件；确认无误后再选择「仍然同步」。",
     "ENTERPRISE_MANAGED_LOCKED": "这部分由企业管理员管理，不能在这里修改。",
     "ENTERPRISE_HANDOVER_NOT_LEFT": "只能交接已离职成员的资料。",
     "ENTERPRISE_HANDOVER_DONE": "这位成员的资料已经交接过了。",
@@ -9018,7 +9019,21 @@
         "identity_key_is_dn": "开启了自动创建账号但未设置身份主键：新账号会绑定到条目 DN，目录里改名或换 OU 会产生第二个 Octop 账号。",
         "cleartext_ldap": "当前连接是未加密的 ldap://。仅适用于字面量内网或回环地址；口令会以明文在网上传输。"
       },
-      "subjectAttributeDetected": "检测到该目录提供 {{name}}，建议设为身份主键，这样用户改名后仍对应同一账号。"
+      "subjectAttributeDetected": "检测到该目录提供 {{name}}，建议设为身份主键，这样用户改名后仍对应同一账号。",
+      "directorySync": {
+        "title": "企业目录同步",
+        "hint": "把 LDAP 里的部门和员工所在部门同步进来，只更新已有账号。员工在目录里被删除或禁用后，会标为「已离开」、停用账号并退出登录，进入离职交接列表，数据不会删除。",
+        "source": "部门来源",
+        "sourceOu": "按 OU（组织单位）",
+        "sourceGroup": "按组",
+        "baseDn": "部门根 DN",
+        "baseDnHint": "按 OU 时填公司 OU，它下面的每个 OU 是一个部门，员工归入自己所在的 OU。按组时填存放部门组的位置，嵌套组是子部门，员工的主部门取所在的最深一层组。留空则不同步部门。",
+        "baseDnPlaceholder": "ou=Company,dc=example,dc=com",
+        "hours": "自动同步间隔（小时）",
+        "hoursHint": "填 0 关闭自动同步。员工每次登录时也会更新自己的部门。",
+        "last": "上次同步：{{time}}，{{departments}} 个部门、{{members}} 名成员，{{left}} 人离开。",
+        "never": "还没有同步过。保存后可以在「企业管理 · 成员」里点「从目录同步」。"
+      }
     }
   },
   "adminAudit": {
@@ -10934,7 +10949,12 @@
           "active": "在职",
           "suspended": "已停用",
           "left": "已离开"
-        }
+        },
+        "descriptionLdap": "部门和成员来自公司的 LDAP 目录，这里只读。在目录里调整后，点「从目录同步」或等成员下次登录即可生效。",
+        "syncLdap": "从目录同步",
+        "departmentDisabled": "已停用",
+        "massLeaveTitle": "确认大量成员离开？",
+        "massLeaveConfirm": "仍然同步"
       },
       "manageTitle": "企业管理",
       "license": {
