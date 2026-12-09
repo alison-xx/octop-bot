@@ -72,7 +72,11 @@ export const enterpriseApi = {
 };
 
 export type AssignmentSubject =
-  "org" | "department" | "group" | "role" | "user";
+  | "org"
+  | "department"
+  | "group"
+  | "role"
+  | "user";
 export type AssignmentMode = "available" | "default" | "required" | "denied";
 
 /** One distribution rule: who gets a resource, and how. */
@@ -181,4 +185,100 @@ export const enterpriseDistributionApi = {
       method: "POST",
       body: JSON.stringify({ resource_type: resourceType, rules }),
     }),
+};
+
+export type UsageGroupBy = "member" | "department" | "bot" | "model";
+
+export interface EnterpriseUsageGroup {
+  /** Member id, department id, Bot id or model; null for usage without one. */
+  key: string | null;
+  name: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  model_calls: number;
+  chat_turns: number;
+  members: number;
+}
+
+export interface EnterpriseUsageReport {
+  group_by: UsageGroupBy;
+  start: number;
+  end: number;
+  groups: EnterpriseUsageGroup[];
+}
+
+export interface EnterpriseMemberQuota {
+  /** The member's Lynxce account; quotas are set by it. */
+  account_id: string;
+  user_id: number | null;
+  name: string | null;
+  department_id: string | null;
+  /** Lynxce role: owner, admin or member. Owners have no quota. */
+  role: string;
+  /** null shares the company credits; 0 blocks the member. */
+  monthly_credits: number | null;
+  used_credits: number;
+  period_credits: number;
+  calls: number;
+}
+
+export interface EnterpriseQuotaReport {
+  period_start: string | null;
+  members: EnterpriseMemberQuota[];
+}
+
+export interface MyEnterpriseQuota {
+  limited: boolean;
+  monthly_credits: number | null;
+  used_credits: number | null;
+  remaining_credits: number | null;
+}
+
+export type PreviewSource = "rules" | "open" | "not_named";
+
+export interface MemberPreviewItem {
+  key: string;
+  name: string;
+  visible: boolean;
+  mode: AssignmentMode | null;
+  source: PreviewSource;
+  rules: AssignmentRule[];
+  knowledge_permission: KnowledgePermission | null;
+}
+
+export interface MemberPreview {
+  member: {
+    user_id: number;
+    username: string;
+    display_name: string | null;
+    role: string | null;
+    department_id: string | null;
+    group_ids: string[];
+  };
+  default_model: string | null;
+  models: MemberPreviewItem[];
+  bots: MemberPreviewItem[];
+  knowledge: MemberPreviewItem[];
+}
+
+export const enterpriseUsageApi = {
+  usage: (groupBy: UsageGroupBy, window: string) =>
+    request<EnterpriseUsageReport>(
+      `/enterprise/usage?group_by=${groupBy}&window=${encodeURIComponent(
+        window,
+      )}`,
+    ),
+  quota: () => request<EnterpriseQuotaReport>("/enterprise/quota"),
+  setQuota: (accountIds: string[], monthlyCredits: number | null) =>
+    request<{ updated: string[]; refused: string[] }>("/enterprise/quota", {
+      method: "PUT",
+      body: JSON.stringify({
+        account_ids: accountIds,
+        monthly_credits: monthlyCredits,
+      }),
+    }),
+  myQuota: () => request<MyEnterpriseQuota>("/enterprise/me/quota"),
+  preview: (userId: number) =>
+    request<MemberPreview>(`/enterprise/preview/${userId}`),
 };

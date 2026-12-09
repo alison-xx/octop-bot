@@ -1202,6 +1202,7 @@
     "ENTERPRISE_SEATS_FULL": "Every seat on this company's license is taken ({{used}}/{{seats}}). Ask an administrator to free a seat or add seats.",
     "ENTERPRISE_LICENSE_EXPIRED": "This company's Octop Bot license has expired or can't be verified. Ask an administrator to install a new license.",
     "ENTERPRISE_LICENSE_INVALID": "This license can't be used: {{reason}}.",
+    "ENTERPRISE_QUOTA_EXHAUSTED": "Your company quota for this month is used up. Please contact your administrator.",
     "BOT_COUNT_LIMIT": "This account can have up to {{limit}} Bots and has reached that. Delete Bots you no longer use, then try again.",
     "BOT_GROUP_COUNT_LIMIT": "This account can have up to {{limit}} group chats and has reached that. Delete group chats you no longer use, then try again.",
     "BOT_GROUP_OWNER_ONLY": "Only the group owner can do this.",
@@ -10977,7 +10978,8 @@
         "audit": "Audit",
         "license": "License",
         "invites": "Invites",
-        "knowledge": "Knowledge bases"
+        "knowledge": "Knowledge bases",
+        "usage": "Usage & quotas"
       },
       "models": {
         "title": "Company models",
@@ -11155,7 +11157,68 @@
           "edit": "Edit",
           "manage": "Manage"
         }
-      }
+      },
+      "usage": {
+        "title": "Usage",
+        "description": "Model usage on this company instance by member, department, Bot or model. Departments are the ones members are in now.",
+        "groupBy": {
+          "member": "Member",
+          "department": "Department",
+          "bot": "Bot",
+          "model": "Model"
+        },
+        "windows": {
+          "today": "Today",
+          "last_7d": "Last 7 days",
+          "last_30d": "Last 30 days"
+        },
+        "row": "{{turns}} chats · {{calls}} model calls",
+        "tokens": "{{tokens}} tokens",
+        "none": "Unassigned",
+        "empty": "No usage in this period yet.",
+        "loadFailed": "Couldn't load usage. Try again later."
+      },
+      "quota": {
+        "title": "Monthly member quotas",
+        "description": "Lynxce enforces quotas each month, for model calls and cloud computers alike. A member who runs out is told to contact an administrator.",
+        "shared": "Shares company credits",
+        "blocked": "Blocked this month",
+        "used": "{{used}} / {{limit}} credits used",
+        "spent": "{{used}} credits used this month",
+        "owner": "Owners have no quota",
+        "notSignedIn": "Not signed in yet ({{id}})",
+        "credits": "Credits per month",
+        "apply": "Set this quota",
+        "share": "Share company credits",
+        "selected": "{{count}} selected",
+        "saved": "Updated {{count}}",
+        "refused": "{{count}} unchanged: only owners can set admins' quotas, and admins can't set their own.",
+        "loadFailed": "Couldn't load quotas. Only owners and admins of the Lynxce enterprise can see them.",
+        "saveFailed": "Couldn't set the quota"
+      },
+      "preview": {
+        "open": "Preview as member",
+        "title": "What {{name}} gets",
+        "defaultModel": "Default model: {{model}}",
+        "noDefault": "The company sets no default model for them",
+        "models": "Models",
+        "bots": "Company Bots",
+        "knowledge": "Knowledge",
+        "empty": "None",
+        "visible": "Visible",
+        "hidden": "Hidden",
+        "source": {
+          "open": "No rules: everyone has it",
+          "not_named": "Has rules, none of them names this member"
+        },
+        "rule": "{{subject}} · {{mode}}",
+        "permission": {
+          "edit": "Can edit",
+          "manage": "Can manage"
+        },
+        "loadFailed": "Couldn't load the preview"
+      },
+      "myQuota": "Company quota this month {{used}} / {{limit}}"
     }
   },
   "botFriends": {

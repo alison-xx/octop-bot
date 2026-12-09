@@ -67,12 +67,14 @@ _READS = {
     "/api/user/quota": set(),
     "/api/user/my-enterprise": set(),
     "/api/user/enterprise/departments": set(),
+    "/api/user/enterprise/member-usage": set(),
     "/api/user/cloud-work/capabilities": set(),
     "/api/user/cloud-work/tasks": {"sessionId"},
     "/api/user/web-chat-sessions": {"limit", "cursor"},
     "/api/user/scheduled-tasks": set(),
 }
 _READ_DETAIL = re.compile(rf"/api/user/(?:web-chat-sessions/{_WEB_ID}|scheduled-tasks/{_ID})")
+_MEMBER_QUOTA = re.compile(rf"/api/user/enterprise/members/{_ID}/quota")
 _WRITES = re.compile(
     rf"/api/user/(?:cloud-work/tasks(?:/{_ID}/actions)?|scheduled-tasks(?:/{_ID}/enabled)?|web-chat-sessions/{_WEB_ID}/items)"
 )
@@ -673,6 +675,8 @@ def _allowed(method: str, path: str, params: Mapping[str, str | int]) -> bool:
         return not params and (
             path in (CHECKOUT_PATH, _WEBSITE_CODE_PATH) or _WRITES.fullmatch(path) is not None
         )
+    if method == "PATCH":
+        return not params and _MEMBER_QUOTA.fullmatch(path) is not None
     if method != "GET":
         return False
     if path in _READS:
@@ -698,6 +702,13 @@ def _allowed_action(payload: dict[str, Any]) -> bool:
     )
 
 
+def _quota_body(payload: dict[str, Any] | None) -> bool:
+    if payload is None or set(payload) != {"periodQuotaUnits"}:
+        return False
+    value = payload["periodQuotaUnits"]
+    return value is None or (isinstance(value, (int, float)) and not isinstance(value, bool))
+
+
 async def request_cloud(
     services: SharedServices,
     user_id: int,
@@ -719,6 +730,7 @@ async def request_cloud(
             and (not expected_account_id or json not in _WEBSITE_CODE_BODIES.values())
         )
         or (path.endswith("/actions") and not _allowed_action(json or {}))
+        or (method == "PATCH" and not _quota_body(json))
     ):
         raise OctopError.localized(ErrorCode.FORBIDDEN)
     initial = await asyncio.to_thread(_load, services, user_id)

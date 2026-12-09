@@ -598,6 +598,17 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - `instance_status` 四种：`active` 可以登录；`sleeping` 首次访问约一分钟唤醒；`suspended` 企业空间已暂停；`preparing` 还没对成员开放。只接受 https 地址和这四种状态；没配索引、文件缺失或格式不对时两项都是 `null`。灵策企业 id 只在服务端用，不出现在响应里。
 - 网页和桌面的「设置 → 企业」页在有实例时显示「进入企业空间」（`active`、`sleeping`）或原因说明（`suspended`、`preparing`）。手机端按同一组字段做切换。
 
+### 13.10 E1e 用量、额度和以员工身份预览（实现说明）
+
+- `GET /api/enterprise/usage?group_by=member|department|bot|model&window=…`（`org.usage`）：本实例 `usage_log` 的 token 用量，窗口别名和 `/api/usage` 一样，按服务器时区算。部门按成员现在所在的部门算；已删的 Bot 和成员沿用用量记录里的名字。
+- `GET /api/enterprise/quota` 和 `PUT /api/enterprise/quota`（`org.quota`）：用管理员本人的灵策登录读灵策 `enterprise/member-usage`、写 `enterprise/members/:userId/quota`，所以只有在灵策企业空间里是所有者或管理员的人才能看和改。`PUT` 收 `{account_ids, monthly_credits}`，`monthly_credits: null` 表示共享企业积分，`0` 表示本月禁止使用。灵策拒绝的成员（所有者；管理员给其他管理员或给自己设）放在 `refused` 里返回，其余照常生效。每次设置写一条审计 `enterprise.quota.set`。
+- 灵策代调白名单只多放了这一个 GET 和这一个 PATCH，PATCH 的请求体只能是 `{"periodQuotaUnits": 数字或 null}`。
+- `GET /api/enterprise/me/quota`：成员自己的月额度，来自灵策 `/api/user/quota` 的 `effectiveCredits*`；没设个人额度（共享企业积分）时 `limited=false`。单独成一个接口，不放进 `/me`，免得灵策慢或出错拖住 `/me` 和水印。账户菜单在托管企业实例上显示「本月企业额度 已用 / 总额」。
+- 超额：企业实例上，用灵策积分的对话遇到 402（成员额度用完或企业积分不足）时，错误码是 `ENTERPRISE_QUOTA_EXHAUSTED`，提示「本月企业额度已用完，请联系管理员。」，不再引导充值。
+- `GET /api/enterprise/preview/{user_id}`（`org.members`）：列出这个成员看到的模型、企业 Bot 模板、有规则或授权的知识库，以及公司给 TA 设的默认模型。每项带 `source`：`rules`（附上命中的规则）、`open`（没设规则，所有人都有）、`not_named`（有规则但没有一条包含 TA）。不改任何东西；运营者的 `admin` 账号不是企业成员，返回 404。
+- 后台「用量与额度」页（`org.usage` 或 `org.quota`）：上半部分按四个维度看用量，下半部分勾选成员批量设额度；私有化部署没有灵策，不显示额度部分。「成员与部门」页每个成员后面有「以员工身份预览」。
+- 没有新迁移。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。
