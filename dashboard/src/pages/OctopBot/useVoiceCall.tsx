@@ -131,6 +131,8 @@ export function useVoiceCall({
     (again = false) => {
       if (view && view.kind !== "mic" && !again) return;
       const ticket = ++attempt.current;
+      // Without the catalog the call has no voice portrait, only a letter.
+      if (!voices.data) voices.reload();
       const problem = micPrecheck({
         isSecureContext: window.isSecureContext,
         hasMediaDevices: !!navigator.mediaDevices?.getUserMedia,
@@ -190,7 +192,7 @@ export function useVoiceCall({
         await begin(ctx, ticket);
       })();
     },
-    [view, settings, agentId, begin, t],
+    [view, settings, agentId, begin, t, voices],
   );
 
   const close = useCallback(() => {
