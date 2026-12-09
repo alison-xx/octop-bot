@@ -23,6 +23,7 @@ from octop.infra.enterprise import (
     distribution,
     expert_library,
     lynxce_app,
+    policies,
     watermark,
 )
 from octop.infra.errors import ErrorCode, OctopError
@@ -57,6 +58,9 @@ class MyEnterprise(BaseModel):
     watermark: bool = Field(False, description="Draw the watermark over the chat area.")
     watermark_label: str | None = Field(
         None, description="The watermark's name and account; clients add the time."
+    )
+    effective_policies: dict[str, Any] = Field(
+        default_factory=dict, description="Company policies as they apply to me, by key."
     )
 
 
@@ -112,6 +116,7 @@ async def my_enterprise(
         manages=any(user_has_permission(user, key) for key in ORG_PERMISSION_KEYS),
         watermark=watermark.watermark_enabled(services.repos),
         watermark_label=watermark.watermark_label(row.username, row.display_name),
+        effective_policies=policies.member_values(services.repos, user.id),
     )
 
 

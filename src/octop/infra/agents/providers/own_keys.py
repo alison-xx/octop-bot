@@ -301,7 +301,7 @@ class OwnKeyModel(AccountModel):
 
         async def key_for_request() -> str:
             own = (
-                await asyncio.to_thread(get_key, services, self.user_id, self.key_id)
+                await asyncio.to_thread(_allowed_key, services, self.user_id, self.key_id)
                 if services is not None
                 else None
             )
@@ -318,6 +318,16 @@ class OwnKeyModel(AccountModel):
             api_key=cast("str", key_for_request),
             models=[ModelConfig(id=self.model_id, name=self.model_id)],
         )
+
+
+def _allowed_key(services: SharedServices, user_id: int, key_id: str) -> OwnKey | None:
+    """The key for one request, unless the company policy ``personal.own_keys_allowed``
+    stops it (a running Bot built before the policy changed stops at its next request)."""
+    from octop.infra.enterprise import policies  # noqa: PLC0415
+
+    if not policies.enforced(services.repos, user_id, policies.PERSONAL_OWN_KEYS):
+        return None
+    return get_key(services, user_id, key_id)
 
 
 def own_selection(

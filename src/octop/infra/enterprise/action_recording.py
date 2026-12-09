@@ -23,12 +23,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from octop.infra.db.services import RepoBundle
-from octop.infra.desktop import bot_enterprise_enabled
+from octop.infra.enterprise import policies
 from octop.infra.utils.audit_categories import BOT_ACTION
 
 logger = logging.getLogger(__name__)
 
-SETTING_KEY = "enterprise.action_recording"
 ACTION = "bot.tool"
 RETENTION_DAYS = 90
 _PRUNE_EVERY = 6 * 3600.0
@@ -59,16 +58,13 @@ _LONG_TOKEN = re.compile(r"[A-Za-z0-9+_-]{32,}={0,2}")
 def action_recording_enabled(repos: RepoBundle) -> bool:
     """Whether this instance records Bot actions: an enterprise instance that turned it on.
 
-    The one place that reads the switch: the policy engine (E2a) moves it to
-    ``data.action_recording`` here."""
-    if not bot_enterprise_enabled():
-        return False
-    return repos.settings_repo.get(SETTING_KEY) == "1"
+    The one place that reads the switch, the company-wide policy ``data.action_recording``."""
+    return bool(policies.company_value(repos, policies.DATA_ACTION_RECORDING))
 
 
-def set_action_recording(repos: RepoBundle, on: bool) -> None:
+def set_action_recording(repos: RepoBundle, on: bool, *, by: int | None = None) -> None:
     """Turn recording on or off (moves with :func:`action_recording_enabled`)."""
-    repos.settings_repo.set(SETTING_KEY, "1" if on else "0")
+    policies.set_company_value(repos, policies.DATA_ACTION_RECORDING, on, by=by)
 
 
 def start_turn(

@@ -639,6 +639,28 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - Webhook：`POST /api/enterprise/directory/webhook`，不走登录，只认签名：`X-Lynxce-Signature: t=<秒>,v1=<hex>`，HMAC-SHA256 覆盖 `<t>.<原始请求体>`，任一 `v1` 匹配即可（轮换宽限期内会带两个），时间差超过 5 分钟拒绝，用常量时间比较。签名不对返回 401；还没配 webhook 密钥返回 502，让灵策稍后重试；非企业实例 404。
 - 签名对了就回 202，在后台处理。成员事件不用事件里的快照，而是按 §5.2 回读这个人现在的状态再应用，所以乱序、重投都不会多改；成员换到本地还没有的部门，或收到 `org.departments.changed`，就重拉全量。事件的企业 id 或应用 id 不是本实例的，回 202 并忽略（`received: false`），免得灵策一直重试。后台处理失败只记日志，15 分钟对账会补上。没有本地账号的成员不处理，等他第一次登录时再建号。
 
+### 13.14 E2a 策略引擎（实现说明）
+
+- 迁移 044：新表 `org_policies(scope_type, scope_id, policy_key, value_json, locked)`，`(scope_type, scope_id, policy_key)` 唯一，写入一律 upsert。`settings` 里原来的两个开关 `enterprise.watermark`、`enterprise.action_recording` 迁成全企业范围的 `data.watermark`、`data.action_recording`，读写接口（`/api/enterprise/settings`、`/me` 的 `watermark`）形状不变。
+- 解析在 `infra/enterprise/policies.py`。范围从宽到窄：全企业 → 主部门路径上的每一级部门（从根开始）→ 本人所在的已启用分组 → 角色 → 本人。窄范围覆盖宽范围，有两个例外：「上限」类键往下只能更严；带 `locked` 的值，更窄的范围都改不了。同一层有多个分组时取更严的值。没有任何行设置的键取默认值。
+- 只约束企业实例上的成员。运营者的 `admin` 账号和非企业实例取每个键的「宽松值」，也就是没有策略时服务器原来的行为。库里存的值校验不过时按最严的值处理；执行点读策略出错时也按最严的值处理（收窄，不放开）。
+- 第一批键（都在服务端执行，客户端只用 `/me` 的 `effective_policies` 隐藏入口）：
+
+  | 键 | 类型 | 默认 | 执行点 |
+  |---|---|---|---|
+  | `data.watermark` | 开关，只能全企业设 | 关 | `/me` 的 `watermark` |
+  | `data.action_recording` | 开关，只能全企业设 | 关 | 每回合的动作记录 |
+  | `bots.self_create` | 开关，上限 | 开 | `AgentManager.create`：新建、市场安装、导入、Bot 在对话里建 Bot 都经过这里 |
+  | `bots.max` | 整数或不限，上限 | 不限 | 同上；和原有的 `user_policies.max_agents` 同时生效 |
+  | `personal.own_keys_allowed` | 开关，上限 | 关 | 加个人 Key、选个人 Key 模型的接口返回 `ENTERPRISE_POLICY_DENIED`（403）；每回合选模型时跳过个人 Key，每次请求取 Key 时再查一次，所以正在用的个人 Key 在下一次请求就停 |
+
+- 首个 Bot（服务器替新成员建）和企业下发的 Bot（E1c 安装）不受 `bots.self_create`、`bots.max` 约束，用 `policies.company_action()` 标出。
+- `user_policies`（Token 配额、Bot 上限、后端类型）这一期没有搬进 `org_policies`，原接口照旧；`bots.max` 和它取更严的一个。
+- 接口（都要 `org.policies`，只在企业实例开放）：`GET /api/enterprise/policies/catalog`（键、类型、默认值、是否上限、是否只能全企业设）、`GET /api/enterprise/policies/scopes`、`GET/PUT /api/enterprise/policies?scope_type=&scope_id=`（整组替换，没列出的键清除；范围对象必须存在；写审计 `enterprise.policies.update`，类别 `security`）、`GET /api/enterprise/policies/effective/{user_id}`（每个键的最终值、决定它的范围、锁定它的范围）。
+- `GET /api/enterprise/me` 新增 `effective_policies`（`{键: 值}`）。
+- 设置 → 企业新增「策略」标签：选范围，逐键勾「在此设置」、填值、勾「锁定」；下方「以成员预览」显示某位成员每个键的最终值和来源。
+- 新的键在 `policies.register(PolicySpec(...))` 注册，接口、页面和预览自动带上；E2b（`exec.*`）、E2c（`computer.*`）和连接器白名单（`connectors.*`）都走这条路。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。
