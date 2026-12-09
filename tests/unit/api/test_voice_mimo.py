@@ -92,7 +92,7 @@ class TestNormalizeMimoVoice:
 class TestWavHeader:
     def test_header_is_pcm16_mono_24k(self) -> None:
         header = _wav_header(8)
-        assert len(header) == 45
+        assert len(header) == 44
         assert header[0:4] == b"RIFF"
         assert header[8:12] == b"WAVE"
         assert header[36:40] == b"data"
@@ -104,7 +104,7 @@ class TestWavHeader:
 
     def test_streaming_sentinel_does_not_overflow(self) -> None:
         header = _wav_header(0xFFFF_FFFF)
-        assert len(header) == 45
+        assert len(header) == 44
         assert int.from_bytes(header[40:44], "little") == 0xFFFF_FFFF
 
 
