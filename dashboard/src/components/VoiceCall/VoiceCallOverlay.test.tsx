@@ -234,3 +234,66 @@ describe("VoiceCallOverlay status", () => {
     expect(fireEvent.mouseDown(dialog)).toBe(true);
   });
 });
+
+describe("VoiceCallOverlay without Picture-in-Picture", () => {
+  function renderCall() {
+    const engine = fakeEngine();
+    render(
+      <VoiceCallOverlay
+        view={{ kind: "engine", engine: engine as unknown as VoiceCallEngine }}
+        botName="Bot"
+        botAvatar={null}
+        findVoice={() => undefined}
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    return engine;
+  }
+
+  it("minimizes into a small window in the page", () => {
+    delete window.documentPictureInPicture;
+    const engine = renderCall();
+    fireEvent.click(screen.getByTestId("voice-call-pip"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const restore = screen.getByRole("button", {
+      name: "voiceCall.pip.restore",
+    });
+    expect(restore).toHaveFocus();
+    expect(screen.getByText("0:12")).toBeInTheDocument();
+
+    fireEvent.click(restore);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "voiceCall.pip.restore" }),
+    ).toBeNull();
+    expect(engine.hangup).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the page when the browser refuses the window", async () => {
+    window.documentPictureInPicture = {
+      requestWindow: () => Promise.reject(new Error("no gesture")),
+    };
+    renderCall();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("voice-call-pip"));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "voiceCall.pip.restore" }),
+    ).toBeInTheDocument();
+  });
+
+  it("brings the panel back when the call ends while minimized", () => {
+    delete window.documentPictureInPicture;
+    const engine = renderCall();
+    fireEvent.click(screen.getByTestId("voice-call-pip"));
+    fireEvent.click(screen.getByRole("button", { name: "voiceCall.hangup" }));
+    expect(engine.hangup).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-phase", "ended");
+    expect(
+      screen.queryByRole("button", { name: "voiceCall.pip.restore" }),
+    ).toBeNull();
+  });
+});

@@ -44,6 +44,7 @@ import {
 } from "../../utils/voiceCall/errors";
 import { floatingWindowEnabled } from "../../utils/voiceCall/floatPref";
 import type { CallSnapshot, CallTask, VoiceCallEngine } from "./callEngine";
+import CallDock from "./CallDock";
 import CallMini from "./CallMini";
 import { useDesktopCallFloat } from "./useDesktopCallFloat";
 import { pipSupported, usePictureInPicture } from "./usePictureInPicture";
@@ -339,11 +340,30 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
     };
   }, [engine, floatOn, desktopFloat, openPip]);
   const closePip = pip.close;
+  // Where the browser has no Picture-in-Picture (or refuses it), the small
+  // window lives in the page instead.
+  const [docked, setDocked] = useState(false);
   useEffect(() => {
-    if (finished) closePip();
+    if (!finished) return;
+    closePip();
+    setDocked(false);
   }, [finished, closePip]);
+  const minimize = () => {
+    if (!canPip) {
+      setDocked(true);
+      return;
+    }
+    void openPip().then((opened) => {
+      if (!opened) setDocked(true);
+    });
+  };
+  const restore = () => {
+    window.focus();
+    closePip();
+    setDocked(false);
+  };
   // The small window stands in for the panel; back from it, focus returns here.
-  const minimized = !!pip.win;
+  const minimized = !!pip.win || docked;
   useEffect(() => {
     if (!minimized) hangupButton.current?.focus();
   }, [minimized]);
@@ -382,6 +402,22 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   const lastFinal = [...captions].reverse().find((c) => c.final);
   const errorCode = snapshot?.error?.code;
   const errorAction = callErrorAction(errorCode);
+
+  const mini = (
+    <CallMini
+      voice={voice}
+      botName={botName}
+      state={miniState}
+      statusText={miniStatus}
+      clock={clock}
+      muted={muted}
+      canMute={phase === "live" && !ending}
+      ending={ending}
+      onMute={toggleMute}
+      onHangup={() => engine?.hangup()}
+      onRestore={restore}
+    />
+  );
 
   const content = (
     <div
@@ -430,11 +466,11 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
             </p>
           </div>
           <span className={styles.topEnd}>
-            {canPip && !pip.win && (
+            {active && (
               <button
                 type="button"
                 className={styles.iconButton}
-                onClick={() => void pip.open()}
+                onClick={minimize}
                 aria-label={t("voiceCall.pip.open")}
                 title={t("voiceCall.pip.open")}
                 data-testid="voice-call-pip"
@@ -711,26 +747,9 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   return (
     <>
       {!minimized && createPortal(content, document.body)}
-      {pip.win &&
-        createPortal(
-          <CallMini
-            voice={voice}
-            botName={botName}
-            state={miniState}
-            statusText={miniStatus}
-            clock={clock}
-            muted={muted}
-            canMute={phase === "live" && !ending}
-            ending={ending}
-            onMute={toggleMute}
-            onHangup={() => engine?.hangup()}
-            onRestore={() => {
-              window.focus();
-              pip.close();
-            }}
-          />,
-          pip.win.document.body,
-        )}
+      {pip.win
+        ? createPortal(mini, pip.win.document.body)
+        : docked && createPortal(<CallDock>{mini}</CallDock>, document.body)}
     </>
   );
 }
