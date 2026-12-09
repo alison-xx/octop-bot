@@ -899,6 +899,17 @@
     <string name="enterprise_active_hint">The enterprise space is being prepared; you\'ll enter it from here.</string>
     <string name="enterprise_view_plans">See enterprise plans</string>
     <string name="enterprise_footnote">Pick a plan and book activation on the Octop Bot website.</string>
+    <string name="enterprise_instance_open">Open the enterprise space</string>
+    <string name="enterprise_instance_active">Your company\'s space is ready. Open it and sign in with this Lynxce account.</string>
+    <string name="enterprise_instance_sleeping">Your company\'s space is asleep; opening it wakes it in about a minute.</string>
+    <string name="enterprise_instance_suspended">Your company\'s space is paused. Contact your administrator.</string>
+    <string name="enterprise_instance_preparing">Your administrator is still setting up the company\'s space. You can enter it once it opens.</string>
+    <string name="enterprise_instance_confirm">Open the enterprise space?</string>
+    <string name="enterprise_instance_confirm_message">This phone signs out of your personal space, then you sign in to your company\'s space with your Lynxce account. To come back, use Switch account or server in Settings.</string>
+    <string name="enterprise_space">Enterprise space</string>
+    <string name="enterprise_space_named">%1$s · Enterprise space</string>
+    <string name="enterprise_quota">Company quota this month</string>
+    <string name="enterprise_form_footer">Your company\'s enterprise space. Sign in with the Lynxce account your administrator added.</string>
     <string name="enterprise_benefit_configure_title">Central setup</string>
     <string name="enterprise_benefit_configure_text">Admins set up models, expert Bots and knowledge bases once, for everyone.</string>
     <string name="enterprise_benefit_permissions_title">Access by person</string>

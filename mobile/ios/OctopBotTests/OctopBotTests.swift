@@ -2683,5 +2683,31 @@ final class EnterpriseOfferTests: XCTestCase {
         XCTAssertFalse(EnterpriseOffer.standing(d).isActive)
         XCTAssertTrue(EnterpriseOffer.standing(try decode(#"{"offer":false,"is_enterprise":true,"active":true}"#)).isActive)
         XCTAssertFalse(EnterpriseOffer.standing(nil).isActive)
+        XCTAssertNil(d.instance)
+    }
+
+    func testDecodesMemberQuota() throws {
+        func body(_ text: String) throws -> Any { try JSONSerialization.jsonObject(with: Data(text.utf8)) }
+        let quota = EnterpriseQuota(json: try body(#"{"limited":true,"monthly_credits":100,"used_credits":37.5,"remaining_credits":62.5}"#))
+        XCTAssertEqual(quota?.monthly, 100)
+        XCTAssertEqual(quota?.used, 37.5)
+        // Sharing the company credits, or no limit to show, is no quota line at all.
+        XCTAssertNil(EnterpriseQuota(json: try body(#"{"limited":false}"#)))
+        XCTAssertNil(EnterpriseQuota(json: try body(#"{"limited":true,"monthly_credits":null}"#)))
+        XCTAssertNil(EnterpriseQuota(json: nil))
+    }
+
+    func testDecodesCompanyInstance() throws {
+        let sleeping = try decode(#"{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"sleeping"}"#)
+        XCTAssertEqual(sleeping.instance?.url.absoluteString, "https://acme.bot.lynxce.cn")
+        XCTAssertEqual(sleeping.instance?.status, .sleeping)
+        XCTAssertTrue(sleeping.instance?.canEnter == true)
+        let paused = try decode(#"{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"suspended"}"#)
+        XCTAssertFalse(paused.instance?.canEnter == true)
+        XCTAssertNotNil(paused.instance)
+        // Plain http, an unknown status or a missing half is no way in at all.
+        XCTAssertNil(try decode(#"{"instance_url":"http://acme.bot.lynxce.cn","instance_status":"active"}"#).instance)
+        XCTAssertNil(try decode(#"{"instance_url":"https://acme.bot.lynxce.cn","instance_status":"ready"}"#).instance)
+        XCTAssertNil(try decode(#"{"instance_url":null,"instance_status":null}"#).instance)
     }
 }

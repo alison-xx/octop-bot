@@ -168,6 +168,22 @@ Grok-style: dark-first, chat-first, one big character.
     (`can_manage`) or for members; an active plan shows its status only. The copy mirrors the web's
     `botSettings.enterprise.*`. iOS has no plans button and no footnote: it describes the plans only
     and never mentions the website (App Store 3.1.1).
+    Once discover names the company's own space (`instance_url` + `instance_status`), both apps show
+    its state (`botSettings.enterprise.instance.*`); for `active` and `sleeping` they add "进入企业空间" /
+    "Open the enterprise space". After a confirmation it signs out of the personal space and opens the
+    server form filled in with `instance_url`, where the member signs in with their Lynxce account
+    (code or password); a non-member gets the server's `ENTERPRISE_NOT_MEMBER` message there. "Switch
+    account or server" leads back to the personal space.
+  - *Enterprise space* (signed in to a company's own instance, server-info `enterprise: true`): the
+    enterprise row becomes "A 公司 · 企业空间" / "A · Enterprise space", named by
+    `GET /api/enterprise/me` (`organization_name`).
+    When the company turned the watermark on (`/me` `watermark`), the chat screens carry
+    `watermark_label` (「姓名 · 账号」) and the phone's time, tiled at -22° like the web's, faint and
+    untouchable. `/me` is read again every five minutes and whenever the app comes back to the
+    foreground, so an administrator's switch reaches open phones; a failed read keeps what is shown.
+    On a hosted company instance (not a private deployment, server-info `capabilities.enterprise_license`)
+    a member with a monthly quota also sees "本月企业额度 37.50 / 100" / "Company quota this month",
+    from `GET /api/enterprise/me/quota`; sharing the company credits (`limited: false`) shows nothing.
   - *General*: language (follow system / 简体中文 / English — switches live, also drives
     `Accept-Language` and speech recognition), appearance (follow system / dark / light), chat text
     size (small / standard / large = 0.9 / 1.0 / 1.15 × body), haptics (on by default).

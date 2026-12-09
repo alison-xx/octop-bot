@@ -10980,7 +10980,8 @@
         "invites": "Invites",
         "knowledge": "Knowledge bases",
         "usage": "Usage & quotas",
-        "connectors": "Connectors"
+        "connectors": "Connectors",
+        "secrets": "Team secrets"
       },
       "models": {
         "title": "Company models",
@@ -11239,6 +11240,21 @@
         "adopted": "Handed to the company. Members see it once you set who may use it.",
         "rulesTitle": "Who can use “{{name}}”",
         "rulesHint": "Members with no available, default or required rule cannot use it. Default: added when the member picks no connectors; Required: added to every conversation of every Bot of theirs; Denied always wins."
+      },
+      "secrets": {
+        "title": "Team secrets",
+        "description": "Company environment variables and API keys that stay on this instance. Scripts a Bot runs on the instance can read them; nobody can read a saved value back here or over the API. A value that shows up in tool output is replaced with its name. Docker sandboxes, cloud computers and members' own computers never get them.",
+        "loadFailed": "Could not load team secrets",
+        "none": "No team secrets yet",
+        "updated": "Updated {{time}}",
+        "replace": "Replace",
+        "delete": "Delete",
+        "deleteConfirm": "Delete {{name}}? Bots' scripts will no longer see it.",
+        "name": "Name, e.g. CRM_API_KEY",
+        "value": "Value (hidden once saved)",
+        "save": "Save",
+        "saved": "Saved {{name}}",
+        "saveFailed": "Could not save"
       }
     }
   },

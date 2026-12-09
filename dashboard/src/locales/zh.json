@@ -10980,7 +10980,8 @@
         "invites": "邀请与审批",
         "knowledge": "知识库",
         "usage": "用量与额度",
-        "connectors": "连接器"
+        "connectors": "连接器",
+        "secrets": "团队密钥"
       },
       "models": {
         "title": "企业模型",
@@ -11239,6 +11240,21 @@
         "adopted": "已交给企业。设置谁能用之后成员才看得到它。",
         "rulesTitle": "谁能用「{{name}}」",
         "rulesHint": "没有「可用」「默认」「必选」规则的成员用不了它。「默认」：成员没自己选连接器时自动带上；「必选」：成员每个 Bot 的每次对话都带上；「禁用」优先级最高。"
+      },
+      "secrets": {
+        "title": "团队密钥",
+        "description": "公司级的环境变量和 API Key，只存在这台实例上。Bot 在实例上运行的脚本可以读到它们；任何人都无法在这里或接口里读回已保存的值。工具输出里出现的值会被替换成名称。Docker 沙箱、云电脑和成员自己的电脑拿不到。",
+        "loadFailed": "团队密钥加载失败",
+        "none": "还没有团队密钥",
+        "updated": "更新于 {{time}}",
+        "replace": "替换",
+        "delete": "删除",
+        "deleteConfirm": "删除 {{name}}？之后 Bot 的脚本再也读不到它。",
+        "name": "名称，如 CRM_API_KEY",
+        "value": "值（保存后无法查看）",
+        "save": "保存",
+        "saved": "已保存 {{name}}",
+        "saveFailed": "保存失败"
       }
     }
   },

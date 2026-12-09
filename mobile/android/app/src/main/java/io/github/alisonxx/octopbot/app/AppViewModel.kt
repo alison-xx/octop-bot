@@ -75,8 +75,15 @@ import java.util.UUID
 
 sealed interface SessionState {
     data object Loading : SessionState
-    /** [reopenServer]: "Switch account or server" from a server; the server form opens with its address. */
-    data class SignedOut(val notice: String? = null, val reopenServer: Boolean = false) : SessionState
+    /**
+     * [reopenServer]: "Switch account or server" from a server; the server form opens with its address.
+     * [enterpriseSpace]: that form is the company's enterprise space (Settings → Enterprise → enter).
+     */
+    data class SignedOut(
+        val notice: String? = null,
+        val reopenServer: Boolean = false,
+        val enterpriseSpace: Boolean = false,
+    ) : SessionState
     data class Ready(val backend: ChatBackend) : SessionState
 }
 
@@ -443,7 +450,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _enterprise.value = EnterpriseOffer.Off
     }
 
-    fun signOut(notice: String? = null, reopenServer: Boolean = false) {
+    /** [nextServer]: open the server form at this address instead (Settings → Enterprise → enter the company's space). */
+    fun signOut(notice: String? = null, reopenServer: Boolean = false, nextServer: String? = null) {
         val backend = (session.value as? SessionState.Ready)?.backend ?: return
         stopHistoryRecovery()
         pollJob?.cancel()
@@ -456,13 +464,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         // Leaving phone-only use keeps its keys and chats for next time.
         if (backend is DeviceBackend) app.phoneModels.phoneOnly = false
         // Octop Bot cloud is a Lynxce sign-in, not a server the user typed: it goes back to the sign-in screen.
-        val reopen = reopenServer && backend is ServerBackend && !backend.isCloud
+        val reopen = nextServer != null || (reopenServer && backend is ServerBackend && !backend.isCloud)
         // Expose the next login only after this account has finished clearing its own credentials.
         _session.value = SessionState.Loading
         viewModelScope.launch {
             if (reopen) {
                 // "Switch account or server": the server form opens with this server's full address.
-                store.setLastServer(backend.baseUrl)
+                (nextServer ?: (backend as? ServerBackend)?.baseUrl)?.let { store.setLastServer(it) }
             }
             store.selectBackend(SavedBackend.SignedOut)
             // Health check-ins: delete the uploaded days while the token still works (best effort).
@@ -471,9 +479,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             app.pushToken.value?.let { token -> withTimeoutOrNull(5_000) { backend.unregisterPush(token) } }
             backend.signOut()
             store.clearCaches()
-            _session.value = SessionState.SignedOut(notice, reopenServer = reopen)
+            _session.value = SessionState.SignedOut(notice, reopenServer = reopen, enterpriseSpace = nextServer != null)
         }
     }
+
+    /** Leave the personal space and sign in on the company's own instance, its address already filled in. */
+    fun enterEnterpriseSpace(url: String) = signOut(nextServer = url)
 
     /** Sign out and return to the first screen; from a self-hosted server, straight to the server form. */
     fun switchAccount() {

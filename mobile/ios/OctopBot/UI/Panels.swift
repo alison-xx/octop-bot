@@ -344,10 +344,37 @@ struct SettingsView: View {
                 }
 
                 // Octop Bot cloud invites accounts without an active plan to open one (web: account menu).
-                if case .standing(let discovery) = enterprise {
+                if case .space(let organization, let quota) = enterprise {
+                    // Signed in to the company's own space (web: account menu「A 公司 · 企业空间」).
+                    Section {
+                        Label {
+                            Text(verbatim: organization.isEmpty ? L("enterprise.space") : L("enterprise.space.named %@", organization))
+                                .lineLimit(1)
+                        } icon: {
+                            SettingsIcon(symbol: "building.2.fill", color: .blue)
+                        }
+                        .accessibilityIdentifier("enterpriseSpace")
+                        // Lynxce's monthly quota for this member (web: account menu「本月企业额度」).
+                        if let quota {
+                            LabeledContent {
+                                Text(verbatim: "\(LynxceBackend.formatCredits(quota.used)) / \(LynxceBackend.formatCredits(quota.monthly))")
+                            } label: {
+                                Label {
+                                    Text("enterprise.quota")
+                                } icon: {
+                                    SettingsIcon(symbol: "gauge.with.dots.needle.33percent", color: .orange)
+                                }
+                            }
+                            .accessibilityIdentifier("enterpriseQuota")
+                        }
+                    }
+                } else if case .standing(let discovery) = enterprise {
                     Section {
                         NavigationLink {
-                            EnterpriseView(discovery: discovery)
+                            EnterpriseView(discovery: discovery) { url in
+                                dismiss()
+                                Task { await model.enterEnterpriseSpace(url) }
+                            }
                         } label: {
                             LabeledContent {
                                 if let organization = discovery?.organizationName, !organization.isEmpty {

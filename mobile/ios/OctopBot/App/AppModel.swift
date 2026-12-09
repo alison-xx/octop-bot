@@ -65,6 +65,8 @@ final class AppModel {
     private var onScreen: [String: Int] = [:]
     /// Set by "Switch account or server" so the first screen reopens the server sheet.
     var reopenServerSheet = false
+    /// The reopened sheet is the company's enterprise space, not the user's own server.
+    var reopenEnterpriseSpace = false
     private var sessions: [String: ChatSession] = [:]
 
     var selectedModel: String? {
@@ -607,6 +609,16 @@ final class AppModel {
         // Set first: the first screen reads it as it appears. Cloud users start over at the Lynxce
         // sign-in, not in the own-server sheet filled with the cloud's address.
         reopenServerSheet = server != nil && !isCloud
+        reopenEnterpriseSpace = false
+        await signOut()
+    }
+
+    /// Settings → Enterprise → "Open the enterprise space": leave the personal space and sign in on
+    /// the company's own instance, the server form already filled in with its address.
+    func enterEnterpriseSpace(_ url: URL) async {
+        UserDefaults.standard.set(url.absoluteString, forKey: "server.lastAddress")
+        reopenServerSheet = true
+        reopenEnterpriseSpace = true
         await signOut()
     }
 
