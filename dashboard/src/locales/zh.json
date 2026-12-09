@@ -982,6 +982,7 @@
   "apiErrors": {
     "BOT_CLOUD_ACCOUNT_REQUIRED": "请登录灵策云账号。切换账号后，请重新打开此操作。",
     "ENTERPRISE_NOT_MEMBER": "这个 Octop Bot 属于一家企业，请用该企业在职成员的灵策账号登录。",
+    "ENTERPRISE_MANAGED_LOCKED": "这部分由企业管理员管理，不能在这里修改。",
     "BOT_COMPUTER_OPERATION_TIMEOUT": "云电脑响应超时，刚才的操作可能还在执行。请先查看云电脑，再决定是否重试。",
     "BOT_CLOUD_REVERIFY_REQUIRED": "请再验证一次灵策账号以开通云电脑。",
     "BOT_COMPUTER_TRANSFERS_BUSY": "已有两个文件正在传输，请等其中一个完成后重试。",
@@ -10962,6 +10963,7 @@
       "tabs": {
         "members": "成员与部门",
         "models": "模型",
+        "bots": "Bot",
         "audit": "审计",
         "license": "许可证",
         "invites": "邀请与审批"
@@ -10980,6 +10982,27 @@
         "edit": "谁能用",
         "editTitle": "谁能用「{{name}}」",
         "editHint": "按全企业、部门、分组、角色或个人设置。同一个人命中多条规则时，「禁用」优先，其余取最高一档：必选 > 默认 > 可用。"
+      },
+      "bots": {
+        "title": "企业 Bot",
+        "description": "在这里发布的 Bot 是企业的模板。规则决定谁能在 Bot 库里看到它；「默认」和「必选」会在成员下次登录（或你推送）时自动为他们创建。成员删掉「默认」Bot 后不会再补发；「必选」Bot 会补回来，且不能删除。",
+        "loadFailed": "企业 Bot 加载失败，请稍后再试。",
+        "none": "还没有发布过 Bot。先在某个 Bot 的菜单里发布，再回来分发。",
+        "version": "第 {{version}} 版",
+        "installs": "{{installed}} 位成员中 {{current}} 位已是最新版",
+        "edit": "分发给谁",
+        "editTitle": "「{{name}}」分发给谁",
+        "editHint": "可用：出现在 Bot 库。默认：自动创建一次。必选：始终保留。禁用：看不到。",
+        "locks": "锁定内容",
+        "lock": {
+          "persona": "人设",
+          "skills": "技能"
+        },
+        "lockHint": "成员不能修改自己副本里被锁定的部分；推送后会更新到最新版。",
+        "locksSaved": "锁定设置已保存",
+        "push": "立即推送",
+        "pushed": "已更新 {{updated}} 个 Bot，新建 {{installed}} 个",
+        "pushFailed": "推送失败"
       },
       "rules": {
         "empty": "还没有规则：所有成员都能用。",

@@ -8,7 +8,8 @@ space (``docs/octop-bot-enterprise.md`` §9).
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+import json
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
@@ -16,9 +17,9 @@ from pydantic import BaseModel, Field
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.providers.resolved import list_resolved_models
 from octop.infra.desktop import bot_enterprise_enabled
-from octop.infra.enterprise import directory, distribution, watermark
+from octop.infra.enterprise import directory, distribution, expert_library, watermark
 from octop.infra.errors import ErrorCode, OctopError
-from octop.infra.users.groups import RESOURCE_MODEL, model_resource_key
+from octop.infra.users.groups import RESOURCE_EXPERT_TEMPLATE, RESOURCE_MODEL, model_resource_key
 from octop.infra.users.identity import User
 from octop.infra.users.permissions import ORG_PERMISSION_KEYS, user_has_permission
 
@@ -341,3 +342,131 @@ async def list_enterprise_models(
         return out
 
     return await asyncio.to_thread(run)
+
+
+class EnterpriseExpert(BaseModel):
+    id: str = Field(description="published_expert_id, the key its rules use.")
+    name: str
+    description: str
+    version: int = Field(description="Bumped each time the template is republished.")
+    locked_fields: list[str] = Field(
+        description="Parts of a Bot made from it that its member cannot change: persona, skills."
+    )
+    rules: list[AssignmentRule]
+    installed: int = Field(description="Members' Bots made from this template that still exist.")
+    current: int = Field(description="Of those, how many carry the current version.")
+
+
+class LocksBody(BaseModel):
+    locked_fields: list[Literal["persona", "skills"]] = Field(max_length=2)
+
+
+class PushResult(BaseModel):
+    updated: int = Field(description="Bots that took the locked parts of the current version.")
+    installed: int = Field(description="Bots made for members who should have one but did not.")
+
+
+def _expert(services: Any, row: Any, rules: list[Any]) -> EnterpriseExpert:
+    kept = [
+        i
+        for i in services.org_install_repo.for_resource(RESOURCE_EXPERT_TEMPLATE, row.id)
+        if not i.removed and i.agent_id
+    ]
+    return EnterpriseExpert(
+        id=row.id,
+        name=row.name,
+        description=row.description,
+        version=row.version,
+        locked_fields=sorted(row.locked_fields),
+        rules=_out(distribution.rules_of(rules)),
+        installed=len(kept),
+        current=sum(1 for i in kept if i.version >= row.version),
+    )
+
+
+def _template(services: Any, expert_id: str) -> Any:
+    row = services.published_expert_repo.get(expert_id)
+    if row is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"published expert {expert_id!r} not found")
+    return row
+
+
+@router.get(
+    "/experts",
+    summary="List company Bot templates with their distribution",
+    response_model=list[EnterpriseExpert],
+    dependencies=[Depends(_enterprise_only)],
+    description="Every published Bot template, who gets it, what is locked, and how many "
+    "members' Bots carry its current version. Requires org.bots.",
+)
+async def list_enterprise_experts(
+    _: Any = Depends(require_permission("org.bots")), server: Any = Depends(get_server)
+) -> list[EnterpriseExpert]:
+    services = server.services
+
+    def run() -> list[EnterpriseExpert]:
+        rules = services.org_assignment_repo.by_resource(RESOURCE_EXPERT_TEMPLATE)
+        return [
+            _expert(services, row, rules.get(row.id, []))
+            for row in services.published_expert_repo.list_all()
+        ]
+
+    return await asyncio.to_thread(run)
+
+
+@router.put(
+    "/experts/{expert_id}/locks",
+    summary="Choose what members cannot change in a company Bot",
+    response_model=EnterpriseExpert,
+    dependencies=[Depends(_enterprise_only)],
+    description="Locked parts of Bots made from this template refuse member edits; a push "
+    "brings them up to the template's current version. Requires org.bots.",
+)
+async def set_enterprise_expert_locks(
+    expert_id: str,
+    body: LocksBody,
+    user: User = Depends(require_permission("org.bots")),
+    server: Any = Depends(get_server),
+) -> EnterpriseExpert:
+    services = server.services
+    row = _template(services, expert_id)
+    services.published_expert_repo.set_locked_fields(row.id, list(body.locked_fields))
+    services.audit_repo.write(
+        actor=user.username,
+        action="enterprise.expert.locks",
+        target=row.id,
+        payload=json.dumps({"locked_fields": sorted(set(body.locked_fields))}),
+    )
+    rules = services.org_assignment_repo.for_resource(RESOURCE_EXPERT_TEMPLATE, row.id)
+    return _expert(services, _template(services, row.id), rules)
+
+
+@router.post(
+    "/experts/{expert_id}/push",
+    summary="Push a company Bot template to members now",
+    response_model=PushResult,
+    dependencies=[Depends(_enterprise_only)],
+    description="Brings the template's locked parts into members' Bots that carry an older "
+    "version, and makes the Bot for members whose rules give it to them by default but who "
+    "do not have it yet. Requires org.bots.",
+)
+async def push_enterprise_expert(
+    expert_id: str,
+    user: User = Depends(require_permission("org.bots")),
+    server: Any = Depends(get_server),
+) -> PushResult:
+    services = server.services
+    assert server.app_runtime is not None
+    registry = server.app_runtime.agent_registry
+    row = _template(services, expert_id)
+    updated = await expert_library.push_template(services, registry, row.id)
+    installed = await expert_library.install_for_members(
+        services, registry, server.user_manager, only=row.id
+    )
+    services.audit_repo.write(
+        actor=user.username,
+        action="enterprise.expert.push",
+        target=row.id,
+        payload=json.dumps({"version": row.version, "updated": updated, "installed": installed}),
+    )
+    return PushResult(updated=updated, installed=installed)

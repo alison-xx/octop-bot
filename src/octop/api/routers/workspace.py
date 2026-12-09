@@ -37,6 +37,7 @@ from octop.infra.backup.workspace_archive import export_workspace_zip, import_wo
 from octop.infra.cloud.bot_cloud import files as cloud_files
 from octop.infra.cloud.computers.backend import computer_off, left_on_computer
 from octop.infra.desktop import bot_cloud_enabled
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.backend_files import (
     backend_workspace_path,
@@ -67,8 +68,11 @@ def _reject_parent_segments(path: str) -> None:
         raise OctopError(ErrorCode.FORBIDDEN, "path escapes workspace")
 
 
-def _assert_workspace_mutable(path: str) -> str:
-    """Mutating ops always treat paths as workspace-relative (``from_workspace=true``)."""
+def _assert_workspace_mutable(path: str, server: Any, agent_id: str) -> str:
+    """Mutating ops always treat paths as workspace-relative (``from_workspace=true``).
+
+    A company Bot's locked parts (persona files, skills) cannot be changed by its member.
+    """
     rel = _workspace_io_path(path, from_workspace=True)
     if is_host_absolute_path(rel):
         raise OctopError(ErrorCode.FORBIDDEN, "host path not allowed")
@@ -83,6 +87,7 @@ def _assert_workspace_mutable(path: str) -> str:
         or posix.startswith(f".octop/{_PROTECTED_PREFIX}/")
     ):
         raise OctopError(ErrorCode.FORBIDDEN, f"cannot modify {_PROTECTED_PREFIX!r} paths")
+    expert_library.assert_paths_unlocked(server.services, agent_id, [posix])
     return rel
 
 
@@ -579,7 +584,7 @@ async def write_file(
 ) -> dict[str, Any]:
     """Overwrite ``path`` with ``body.content`` (text). Paths stay inside the workspace."""
     _ = from_workspace
-    io_path = _assert_workspace_mutable(path)
+    io_path = _assert_workspace_mutable(path, server, agent_id)
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
@@ -641,7 +646,7 @@ async def mkdir_workspace_dir(
 ) -> dict[str, Any]:
     """Create a directory (and parents) under the agent workspace."""
     _ = from_workspace  # API surface; mutations always use workspace-relative paths.
-    rel = _assert_workspace_mutable(path)
+    rel = _assert_workspace_mutable(path, server, agent_id)
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
@@ -676,7 +681,7 @@ async def delete_workspace_file(
 ) -> Response:
     """Remove a file or directory tree from the agent workspace."""
     _ = from_workspace
-    rel = _assert_workspace_mutable(path)
+    rel = _assert_workspace_mutable(path, server, agent_id)
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
@@ -726,8 +731,8 @@ async def move_workspace_file(
 ) -> dict[str, Any]:
     """Move ``path`` to ``body.destination`` (rename when the parent directory is unchanged)."""
     _ = from_workspace
-    src = _assert_workspace_mutable(path)
-    dest = _assert_workspace_mutable(body.destination)
+    src = _assert_workspace_mutable(path, server, agent_id)
+    dest = _assert_workspace_mutable(body.destination, server, agent_id)
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
@@ -763,7 +768,7 @@ async def upload_file(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     target = path or f"/{file.filename or 'upload.bin'}"
-    io_path = _assert_workspace_mutable(target)
+    io_path = _assert_workspace_mutable(target, server, agent_id)
     _guard_workspace_target(
         io_path, server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
@@ -1021,7 +1026,7 @@ async def write_doc(
 ) -> dict[str, Any]:
     """Convert Markdown *content* back to the document format and overwrite *path*."""
     _ = from_workspace  # Mutations always use workspace-relative paths.
-    rel = _assert_workspace_mutable(path)
+    rel = _assert_workspace_mutable(path, server, agent_id)
     converter = _ensure_editable_doc(path)
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
@@ -1348,6 +1353,9 @@ async def import_workspace_archive(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Import a zip archive into the workspace (merge or replace)."""
+    # An archive may carry any path, so a company Bot with locked parts refuses it whole.
+    if expert_library.locked_parts(server.services, agent_id):
+        raise OctopError.localized(ErrorCode.ENTERPRISE_MANAGED_LOCKED, status=403)
     raw = await file.read()
     if len(raw) > _MAX_WORKSPACE_ARCHIVE_BYTES:
         raise OctopError(ErrorCode.SLASH_BAD_ARGS, "workspace archive too large (max 200MB)")

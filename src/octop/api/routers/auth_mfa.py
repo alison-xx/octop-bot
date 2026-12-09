@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.client_ip import resolve_client_ip
 from octop.api.deps import current_user, get_server
-from octop.api.routers.auth import _user_json, me_payload
+from octop.api.routers.auth import _user_json, install_company_bots, me_payload
 from octop.infra.auth.mfa import MfaService
 from octop.infra.auth.mfa import reauth as reauth_mod
 from octop.infra.auth.mfa.settings import passkey_block_reason, passwordless_login_enabled
@@ -140,6 +140,7 @@ async def mfa_verify(
     user = server.user_manager.get_by_id(int(result["user"]["id"]))
     if user is not None:
         result["user"] = _user_json(user, locale=user.locale)
+        install_company_bots(server, user)
     return result
 
 
@@ -191,6 +192,7 @@ async def passkey_login_verify(
     user = server.user_manager.get_by_id(int(result["user"]["id"]))
     if user is not None:
         result["user"] = _user_json(user, locale=user.locale)
+        install_company_bots(server, user)
     return result
 
 

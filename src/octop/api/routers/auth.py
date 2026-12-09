@@ -15,6 +15,7 @@ from octop.api.common.client_ip import resolve_client_ip
 from octop.api.deps import ACCESS_TOKEN_RESPONSE_HEADER, current_user, get_server
 from octop.infra.auth.captcha import current_env, ensure_captcha, load_effective, public_config
 from octop.infra.auth.mfa import MfaService
+from octop.infra.enterprise import expert_library
 from octop.infra.enterprise.license import ensure_member_access
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.email import normalize_email
@@ -203,6 +204,14 @@ def _raise_if_throttled(retry_after: int) -> None:
     )
 
 
+def install_company_bots(server: Any, user: Any) -> None:
+    """After any sign-in: start making the Bots the company gives this member."""
+    runtime = getattr(server, "app_runtime", None)
+    expert_library.install_assigned_soon(
+        server.services, getattr(runtime, "agent_registry", None), user
+    )
+
+
 @router.post("/login", summary="Sign in")
 async def login(
     body: LoginBody, request: Request, server: Any = Depends(get_server)
@@ -240,6 +249,7 @@ async def login(
     if mfa.has_verified_factor(user.id):
         return mfa.issue_mfa_challenge(user, amr=amr)
     token, ttl = mfa.mint_access_token(user)
+    install_company_bots(server, user)
     return {
         "access_token": token,
         "token_type": "Bearer",

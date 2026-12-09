@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
@@ -21,6 +22,10 @@ class PublishedExpertRow:
     color: str
     created_at: int
     updated_at: int
+    version: int = 1
+    """Bumped on every republish; a managed Bot remembers the version it carries."""
+    locked_fields: tuple[str, ...] = field(default_factory=tuple)
+    """Parts of a Bot installed from this expert that its member cannot change."""
 
     @classmethod
     def from_row(cls, r: DbRow) -> PublishedExpertRow:
@@ -36,7 +41,17 @@ class PublishedExpertRow:
             color=r["color"],
             created_at=int(r["created_at"]),
             updated_at=int(r["updated_at"]),
+            version=int(r["version"]),
+            locked_fields=_locked(r["locked_fields"]),
         )
+
+
+def _locked(raw: object) -> tuple[str, ...]:
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else []
+    except ValueError:
+        return ()
+    return tuple(str(v) for v in value) if isinstance(value, list) else ()
 
 
 class PublishedExpertRepo:
@@ -144,6 +159,20 @@ class PublishedExpertRepo:
         if row is None:
             raise RuntimeError(f"published expert update failed: {expert_id}")
         return row
+
+    def set_locked_fields(self, expert_id: str, locked: list[str]) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE published_experts SET locked_fields = ? WHERE published_expert_id = ?",
+                (json.dumps(sorted(set(locked))), expert_id),
+            )
+
+    def bump_version(self, expert_id: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE published_experts SET version = version + 1 WHERE published_expert_id = ?",
+                (expert_id,),
+            )
 
     def delete(self, expert_id: str) -> None:
         with self._db.transaction() as conn:

@@ -106,8 +106,35 @@ export interface EnterpriseModel {
 }
 
 /** Enterprise instance: distribution rules (``/api/enterprise/assignments``). */
+export type LockablePart = "persona" | "skills";
+
+export interface EnterpriseExpert {
+  /** published_expert_id, the key its rules use. */
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  locked_fields: LockablePart[];
+  rules: AssignmentRule[];
+  /** Members' Bots made from it that still exist. */
+  installed: number;
+  /** Of those, how many carry the current version. */
+  current: number;
+}
+
 export const enterpriseDistributionApi = {
   models: () => request<EnterpriseModel[]>("/enterprise/models"),
+  experts: () => request<EnterpriseExpert[]>("/enterprise/experts"),
+  setLocks: (expertId: string, locked: LockablePart[]) =>
+    request<EnterpriseExpert>(
+      `/enterprise/experts/${encodeURIComponent(expertId)}/locks`,
+      { method: "PUT", body: JSON.stringify({ locked_fields: locked }) },
+    ),
+  push: (expertId: string) =>
+    request<{ updated: number; installed: number }>(
+      `/enterprise/experts/${encodeURIComponent(expertId)}/push`,
+      { method: "POST" },
+    ),
   save: (resourceType: string, resourceKey: string, rules: AssignmentRule[]) =>
     request<AssignmentRule[]>("/enterprise/assignments", {
       method: "PUT",

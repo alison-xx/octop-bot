@@ -32,6 +32,7 @@ from octop.infra.users.groups import (
     RESOURCE_BRIDGE,
     RESOURCE_CONNECTOR,
     RESOURCE_EXPERT,
+    RESOURCE_EXPERT_TEMPLATE,
     RESOURCE_KNOWLEDGE_BASE,
     RESOURCE_MODEL,
     RESOURCE_PLUGIN,
@@ -42,6 +43,7 @@ from octop.infra.users.groups import (
 PERMISSION_FOR_TYPE = {
     RESOURCE_MODEL: "org.models",
     RESOURCE_EXPERT: "org.bots",
+    RESOURCE_EXPERT_TEMPLATE: "org.bots",
     RESOURCE_BRIDGE: "org.bots",
     RESOURCE_KNOWLEDGE_BASE: "org.knowledge",
     RESOURCE_SKILL_PACKAGE: "org.skills",
