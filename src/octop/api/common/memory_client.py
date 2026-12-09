@@ -148,6 +148,11 @@ def _open_memory_for_agent(server: Any, agent_id: str) -> tuple[Any, Any]:
     )
 
 
+def open_agent_memory(server: Any, agent_id: str) -> Any:
+    """The cached ``Memory`` for *agent_id* (callers check ownership first)."""
+    return _open_memory_for_agent(server, agent_id)[0]
+
+
 def call_memory_rpc(
     *,
     agent_id: str,

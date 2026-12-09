@@ -633,3 +633,55 @@ async def test_extract_config_limits_match_harness_validation(env_with_main_agen
     assert data["extract_max_tokens"] == 128
     assert data["extract_light_timeout_s"] == 3600
     assert data["extract_heavy_timeout_s"] == 30
+
+
+@pytest.mark.asyncio
+async def test_extraction_reports_pending_and_runs_on_demand(env_with_main_agent) -> None:
+    client, srv, auth, aid = env_with_main_agent
+    _seed_memory(srv, aid)
+    registry = srv.app_runtime.agent_registry
+    distilled: list[str] = []
+
+    async def open_agent(_row: Any) -> Any:
+        class Agent:
+            def end_session(self, session_id: str, *, background: bool = True) -> None:
+                distilled.append(session_id)
+
+        async def close() -> None:
+            return None
+
+        return Agent(), close
+
+    registry._open_extraction_agent = open_agent
+
+    r = await client.get(f"/api/agents/{aid}/memory/extraction", headers=auth)
+    assert r.status_code == 200, r.text
+    assert r.json() == {
+        "pending_events": 2,
+        "pending_sessions": 1,
+        "latest_pending_at": r.json()["latest_pending_at"],
+        "job": None,
+    }
+
+    r = await client.post(f"/api/agents/{aid}/memory/extraction", headers=auth)
+    assert r.status_code == 200, r.text
+    assert r.json()["job"]["phase"] in ("running", "done")
+    assert r.json()["job"]["total_sessions"] == 1
+    await registry._extraction_jobs._tasks[aid]
+    assert distilled == ["sess-1"]
+
+    r = await client.get(f"/api/agents/{aid}/memory/extraction", headers=auth)
+    assert r.json()["job"]["phase"] == "done"
+    assert r.json()["job"]["done_sessions"] == 1
+
+
+@pytest.mark.asyncio
+async def test_extraction_refused_while_memory_is_off(env_with_main_agent) -> None:
+    client, _srv, auth, aid = env_with_main_agent
+    r = await client.put(
+        f"/api/agents/{aid}/memory/extract-config", headers=auth, json={"memory_enabled": False}
+    )
+    assert r.status_code == 200, r.text
+    r = await client.post(f"/api/agents/{aid}/memory/extraction", headers=auth)
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["code"] == "MEMORY_DISABLED"

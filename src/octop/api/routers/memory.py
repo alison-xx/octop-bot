@@ -34,6 +34,7 @@ Surface (mirrors the design doc §6.2):
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any, Literal, cast
@@ -42,10 +43,11 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_owner, require_agent_owner_row
-from octop.api.common.memory_client import call_memory_rpc
+from octop.api.common.memory_client import call_memory_rpc, open_agent_memory
 from octop.api.common.memory_model import validate_memory_model_ref
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.manager import memory_extract_supported_options
+from octop.infra.agents.memory.turn_extraction import pending_extraction
 from octop.infra.agents.settings.memory_defaults import (
     MAX_EXTRACT_RULE_CHARS,
     GlobalMemoryDefaults,
@@ -1149,3 +1151,97 @@ async def put_extract_config(
 
 
 __all__ = ["router"]
+
+
+# ---------------------------------------------------------------------------
+# On-demand extraction
+# ---------------------------------------------------------------------------
+
+
+class MemoryExtractionJobView(BaseModel):
+    """Progress of the latest on-demand extraction started on this server process."""
+
+    phase: Literal["running", "done", "failed"]
+    total_sessions: int = Field(description="Conversations this run distills.")
+    done_sessions: int = Field(description="Conversations distilled so far.")
+    total_events: int = Field(description="Captured events waiting when the run started.")
+    remaining_sessions: int = Field(
+        description="Pending conversations left for a later run (one run takes at most 50)."
+    )
+    error: str | None = Field(default=None, description="Why the run stopped, when it failed.")
+    started_at: float = Field(description="Unix time the run started.")
+    finished_at: float | None = Field(default=None, description="Unix time the run ended.")
+
+
+class MemoryExtractionStatus(BaseModel):
+    """Captured conversation memory that has not been distilled yet, plus run progress."""
+
+    pending_events: int = Field(description="Captured events not yet distilled.")
+    pending_sessions: int = Field(description="Conversations holding those events.")
+    latest_pending_at: str | None = Field(
+        default=None, description="ISO time of the newest event still waiting."
+    )
+    job: MemoryExtractionJobView | None = Field(
+        default=None, description="Latest on-demand run on this process, if any."
+    )
+
+
+def _extraction_status(server: Any, agent_id: str) -> tuple[MemoryExtractionStatus, Any]:
+    pending = pending_extraction(open_agent_memory(server, agent_id))
+    job = server.app_runtime.agent_registry.memory_extraction_job(agent_id)
+    status = MemoryExtractionStatus(
+        pending_events=pending.events,
+        pending_sessions=len(pending.sessions),
+        latest_pending_at=pending.latest_at,
+        job=MemoryExtractionJobView(**job.to_dict()) if job is not None else None,
+    )
+    return status, pending
+
+
+@router.get(
+    "/agents/{agent_id}/memory/extraction",
+    summary="Memory waiting to be distilled",
+    description=(
+        "Counts captured conversation events that extraction has not distilled yet, and reports "
+        "the latest on-demand run. Run progress lives in the serving process."
+    ),
+    response_model=MemoryExtractionStatus,
+)
+async def get_memory_extraction(
+    agent_id: str,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> MemoryExtractionStatus:
+    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    status, _pending = await asyncio.to_thread(_extraction_status, server, agent_id)
+    return status
+
+
+@router.post(
+    "/agents/{agent_id}/memory/extraction",
+    summary="Distill captured memory now",
+    description=(
+        "Starts distilling the oldest pending conversations (at most 50 per run) with the "
+        "expert's extraction model, instead of waiting for the conversation to go quiet. "
+        "Returns immediately; poll the GET route for progress. A run already in progress is "
+        "returned as is. This calls the extraction model and uses its quota."
+    ),
+    response_model=MemoryExtractionStatus,
+)
+async def start_memory_extraction(
+    agent_id: str,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> MemoryExtractionStatus:
+    require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
+    registry = server.app_runtime.agent_registry
+    row = registry.get_row(agent_id)
+    if _read_extract_config(row).get("memory_enabled") is False:
+        raise OctopError.localized(ErrorCode.MEMORY_DISABLED)
+    status, pending = await asyncio.to_thread(_extraction_status, server, agent_id)
+    if pending.sessions:
+        job = registry.start_memory_extraction(agent_id, pending)
+        status.job = MemoryExtractionJobView(**job.to_dict())
+    return status
