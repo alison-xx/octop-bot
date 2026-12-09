@@ -8,6 +8,7 @@ import {
   invalidateAuthStatusCache,
   type AuthStatus,
 } from "../../api/modules/auth";
+import { botCloudComputerApi } from "../../api/modules/botCloudComputer";
 import { ApiResponseError } from "../../api/responseError";
 import {
   desktopLocalAutoLoginHeld,
@@ -81,10 +82,18 @@ export default function BotClientSetup() {
   const locale = i18n.language.startsWith("zh") ? "zh" : "en";
   useEffect(() => {
     let mounted = true;
-    authApi
-      .getAuthStatus()
-      .then(async (s) => {
+    Promise.all([
+      authApi.getAuthStatus(),
+      botCloudComputerApi.serverInfo().catch(() => null),
+    ])
+      .then(async ([s, info]) => {
         if (!mounted) return;
+        // A Lynxce-hosted company instance: even its first member authorizes in the
+        // browser, which the sign-in page offers.
+        if (info?.sign_in.includes("lynxce_browser")) {
+          navigate("/login", { replace: true });
+          return;
+        }
         const jwt = wizardSession.loadSetupJwt();
         if (desktop && !s.setup_required && !jwt) {
           // Signed out, or the device credential is gone: this page is the way back in.

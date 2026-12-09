@@ -3,6 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authApi, type AuthStatus } from "../../api/modules/auth";
+import {
+  botCloudComputerApi,
+  type BotServerInfo,
+} from "../../api/modules/botCloudComputer";
 
 import { renewDesktopSession } from "../../api/desktopSession";
 import { getAuthToken } from "../../api/request";
@@ -53,6 +57,7 @@ function openSetup(path = "/setup") {
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
+        <Route path="/login" element={<h1>Sign-in page</h1>} />
         <Route path="/login/local" element={<h1>Verify local</h1>} />
         <Route path="/setup/local" element={<h1>Local setup wizard</h1>} />
         <Route path="/setup" element={<BotClientSetup />} />
@@ -73,6 +78,9 @@ beforeEach(() => {
   desktopShell.useLynxceCloud.mockResolvedValue(true);
   vi.unstubAllEnvs();
   vi.spyOn(authApi, "getAuthStatus").mockResolvedValue(fresh);
+  vi.spyOn(botCloudComputerApi, "serverInfo").mockResolvedValue({
+    sign_in: ["lynxce"],
+  } as BotServerInfo);
   vi.spyOn(wizardApi, "applyDatabase").mockResolvedValue({
     ok: true,
     adopted: false,
@@ -311,6 +319,29 @@ describe("standalone onboarding", () => {
     expect(wizardApi.createAdmin).not.toHaveBeenCalled();
     expect(getAuthToken()).toBe("lynxce-session");
   });
+
+  it.each([
+    ["web", false],
+    ["desktop", true],
+  ])(
+    "sends the first member of a company instance to browser sign-in (%s)",
+    async (_shell, desktop) => {
+      desktopShell.on = desktop;
+      vi.mocked(authApi.getAuthStatus).mockResolvedValue({
+        ...fresh,
+        lynxce_login: true,
+      });
+      vi.mocked(botCloudComputerApi.serverInfo).mockResolvedValue({
+        sign_in: ["lynxce_browser"],
+      } as BotServerInfo);
+      openSetup();
+      expect(
+        await screen.findByRole("heading", { name: "Sign-in page" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("botStart.lynxceAccount")).toBeNull();
+      expect(screen.queryByText("botOnboarding.useLocal")).toBeNull();
+    },
+  );
 
   it("offers web owners only the Lynxce account, never a local password", async () => {
     desktopShell.on = false;
