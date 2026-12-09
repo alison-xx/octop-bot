@@ -29,6 +29,7 @@ from octop.infra.desktop import (
     bot_cloud_session_login_enabled,
     bot_web_enabled,
 )
+from octop.infra.enterprise import expert_library
 from octop.infra.enterprise.license import license_enforced
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import Role
@@ -604,6 +605,10 @@ async def _complete_cloud_sign_in(
 ) -> dict[str, Any]:
     locale = normalize_locale(requested_locale or resolve_request_locale(request))
     user = await cloud_accounts.provision(server.services, server.user_manager, session, locale)
+    runtime = getattr(server, "app_runtime", None)
+    expert_library.install_assigned_soon(
+        server.services, getattr(runtime, "agent_registry", None), user
+    )
     # Tells clients this server also keeps the Lynxce wallet for the account.
     return {
         **_issue(server, user, "auth.lynxce_cloud_login"),

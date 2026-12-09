@@ -528,6 +528,18 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - `GET /api/providers/resolved` 在企业实例上给每个模型加 `enterprise_mode`（`default`、`required` 或 `null`），客户端的模型选择器用它标「企业默认」。
 - 设置 → 企业里按权限分「成员与部门」「模型」两个标签；模型页每个模型一行，「谁能用」打开规则编辑器。编辑器是通用组件，E1c 的专家、知识库沿用。
 
+### 13.3 E1c 企业 Bot 库与托管 Bot（实现说明）
+
+- 迁移 040：`published_experts` 加 `version`（每次重新发布加一）和 `locked_fields`；新表 `org_installs` 记录「哪位成员的哪个 Bot 是从哪个模板、哪个版本装的」，成员删掉后保留一行（`removed`），用来区分「默认」和「必选」。
+- 企业实例上已发布的 Bot 就是企业模板，资源类型 `expert_template`，按 `published_expert_id` 写规则，归 `org.bots` 管。规则决定谁在 Bot 库里看得到（列表、详情、安装都按规则过滤，看不到的返回 404）；有 `org.bots` 的人看得到全部。
+- 「默认」和「必选」：成员登录后在后台自动装好；管理员点「立即推送」也会给缺的成员装。成员删掉「默认」Bot 后不再补发；「必选」会补回来，成员删除时返回 `ENTERPRISE_MANAGED_LOCKED`。
+- 锁定内容 E1c 只有两项：人设（`SOUL.md`、`IDENTITY.md`、`AGENTS.md`、`TOOLS.md`、`HEARTBEAT.md`、`PROACTIVE.md` 和 `agents/*.md`，以及系统提示词和 MBTI）、技能（`skills/`、`.octop/skills/`、技能包选择和技能接口）。锁住的部分成员改不了，工作区写入、改名、删除、上传都会被拒；`USER.md`、成员自己的文件和名字等仍可改。模型走 E1b 的模型规则，知识库放 E1d。
+- 推送：管理员重新发布模板后版本加一，「立即推送」把新版本里被锁定的那几部分写进还在旧版本的托管 Bot，没锁的部分不动。模板里删掉的技能目前不会从成员的 Bot 里删掉。
+- 锁定只拦成员走的接口（工作区读写、压缩包导入、子 Agent 安装、技能、人设）。对话里 Bot 自己用文件工具改人设或技能，走的是 octop-harness 的工具，这一期没拦；下次推送会改回模板版本。要在工具层拦，需要 harness 提供按路径拒写的钩子，单独提。
+- `/api/agents` 每行多出 `managed_by`（`enterprise` 或 `null`）、`managed_template_id`、`locked_fields`、`enterprise_mode`。
+- 发布、重新发布、下架模板：运营者 admin 之外，企业实例上有 `org.bots` 的人也可以。下架后已装的 Bot 留给成员，变成普通 Bot，规则和安装记录一起清掉。
+- 设置 → 企业多一个「Bot」标签：每个模板一行，显示版本、规则摘要、多少成员已是最新版，可以改「分发给谁」、勾选锁定内容、立即推送。
+
 ### 13.5 E2e 审计分类与导出（实现说明）
 
 - 不新建表。迁移给 `audit_log` 加两列：`category`、`department_id`。旧记录按动作名回填类别，并按操作者回填当时的部门。记录版本已越过这次迁移的数据库，启动时也会补上这两列。

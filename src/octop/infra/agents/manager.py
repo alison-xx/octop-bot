@@ -1634,6 +1634,8 @@ class AgentManager:
         except OSError:
             logger.exception("rmtree failed for %s; agent removed from DB anyway", workspace_dir)
         self._repos.agent_repo.delete(agent_id)
+        # A company Bot the member deleted stays deleted (unless the company requires it).
+        self._repos.org_install_repo.mark_removed(agent_id)
         self._desktop_computer_bindings.pop(agent_id, None)
         if row.user_id is not None:
             from octop.infra.cloud.computers.remote import clean_deleted_shadows

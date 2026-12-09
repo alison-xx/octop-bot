@@ -2,13 +2,14 @@ import { useState } from "react";
 import TabBar from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { userCanKey } from "../../../utils/permissions";
+import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
 
-type Tab = "members" | "models" | "audit" | "license";
+type Tab = "members" | "models" | "bots" | "audit" | "license";
 
 const TABS = [
   {
@@ -20,6 +21,11 @@ const TABS = [
     key: "models",
     labelKey: "botSettings.enterprise.tabs.models",
     permission: "org.models",
+  },
+  {
+    key: "bots",
+    labelKey: "botSettings.enterprise.tabs.bots",
+    permission: "org.bots",
   },
   {
     // The log needs org.audit; the data switches on the same page need only org.policies.
@@ -67,6 +73,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseAudit />
       ) : active === "models" ? (
         <SettingsEnterpriseModels />
+      ) : active === "bots" ? (
+        <SettingsEnterpriseBots />
       ) : active === "license" ? (
         <SettingsEnterpriseLicense />
       ) : (

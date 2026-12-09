@@ -43,7 +43,8 @@ from octop.infra.agents.experts.snapshot_store import (
 )
 from octop.infra.agents.manager import AgentCreateSpec
 from octop.infra.db.repos.published_experts import PublishedExpertRow
-from octop.infra.desktop import bot_cloud_enabled
+from octop.infra.desktop import bot_cloud_enabled, bot_enterprise_enabled
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.history.trajectory.settings import apply_enable_trajectory
 from octop.infra.users.identity import User
@@ -218,6 +219,13 @@ def _snapshot_meta(
     )
 
 
+def _assert_can_mutate(row: PublishedExpertRow, user: User) -> None:
+    """The creator or an admin; on an enterprise instance also whoever manages its Bots."""
+    if bot_enterprise_enabled() and expert_library.can_manage_templates(user):
+        return
+    assert_can_mutate_published(row, user)
+
+
 def require_published_expert(services: Any, expert_id: str) -> PublishedExpertRow:
     row = services.published_expert_repo.get(expert_id)
     if row is None:
@@ -250,7 +258,7 @@ async def publish_agent_expert(
     task_examples: dict[str, list[str]] | None = None,
 ) -> PublishedExpertRow:
     """Snapshot an owned agent workspace into a globally installable expert template."""
-    if bot_cloud_enabled() and not user.is_admin:
+    if bot_cloud_enabled() and not expert_library.can_manage_templates(user):
         raise OctopError.localized(ErrorCode.FORBIDDEN)
     repo = services.published_expert_repo
     existing = repo.get_by_source_agent_id(source.agent_id)
@@ -331,10 +339,10 @@ async def refresh_published_expert(
     task_examples: dict[str, list[str]] | None = None,
 ) -> PublishedExpertRow:
     """Replace a published snapshot using its still-owned source agent workspace."""
-    if bot_cloud_enabled() and not user.is_admin:
+    if bot_cloud_enabled() and not expert_library.can_manage_templates(user):
         raise OctopError.localized(ErrorCode.FORBIDDEN)
     row = require_published_expert(services, expert_id)
-    assert_can_mutate_published(row, user)
+    _assert_can_mutate(row, user)
     if row.source_agent_id is None:
         raise OctopError(ErrorCode.NOT_FOUND, "published expert source agent not found")
 
@@ -379,22 +387,22 @@ async def refresh_published_expert(
         ),
         row.slug,
     )
-    return cast(
-        PublishedExpertRow,
-        services.published_expert_repo.update_snapshot_meta(
-            row.id,
-            icon_name=icon_name,
-            color=color,
-            name=resolved_name,
-            description=resolved_description,
-        ),
+    services.published_expert_repo.update_snapshot_meta(
+        row.id,
+        icon_name=icon_name,
+        color=color,
+        name=resolved_name,
+        description=resolved_description,
     )
+    services.published_expert_repo.bump_version(row.id)
+    return require_published_expert(services, row.id)
 
 
 async def unpublish_expert(*, services: Any, user: User, expert_id: str) -> None:
     """Remove a published expert's listing and snapshot without deleting installed forks."""
     row = require_published_expert(services, expert_id)
-    assert_can_mutate_published(row, user)
+    _assert_can_mutate(row, user)
+    expert_library.forget_template(services, row.id)
     services.published_expert_repo.delete(row.id)
     await asyncio.to_thread(_discard_snapshot, services, row.id)
 
@@ -421,6 +429,7 @@ async def install_published_expert(
             author = None
         if author is None or author.role != "admin":
             raise OctopError.localized(ErrorCode.FORBIDDEN)
+    expert_library.assert_template_visible(services.repos, row, user)
     repo = _control_files(services)
     staging: Path | None = None
     if repo is not None:

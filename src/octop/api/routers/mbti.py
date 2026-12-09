@@ -21,6 +21,7 @@ from octop.infra.agents.persona.mbti_profiles import (
     get_all_profiles,
     get_profile,
 )
+from octop.infra.enterprise import expert_library
 from octop.infra.errors import ErrorCode, OctopError
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,7 @@ def _parse_config(row: Any) -> dict[str, Any]:
 async def _persist_persona(server: Any, agent_id: str, row: Any, code: str) -> None:
     """Persist MBTI on the agent row and reload so ``SOUL.md`` is regenerated."""
     assert server.app_runtime is not None
+    expert_library.assert_unlocked(server.services, agent_id, expert_library.PART_PERSONA)
     await server.app_runtime.agent_registry.apply_persona_mbti(agent_id, code)
 
 

@@ -129,6 +129,18 @@ def _ensure_org_departments_schema(db: DatabasePool) -> None:
         _ensure_column(db, "users", "employment_status", "TEXT NOT NULL DEFAULT 'active'")
 
 
+def _ensure_org_expert_library_schema(db: DatabasePool) -> None:
+    """Migration 040 on SQLite, idempotent: ``org_installs``, then two expert columns."""
+    path = next(p for version, p in _discover(db.dialect) if version == 40)
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("CREATE TABLE")
+    with db.connect() as conn:
+        conn.executescript(sql[start : sql.index("ALTER TABLE", start)])
+    if _table_exists(db, "published_experts"):
+        _ensure_column(db, "published_experts", "version", "INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(db, "published_experts", "locked_fields", "TEXT NOT NULL DEFAULT '[]'")
+
+
 def _ensure_audit_categories_schema(db: DatabasePool) -> None:
     """Migration 039, idempotent on either dialect: the two ``audit_log`` columns, backfill
     of rows still without them, index. Also run when a recorded version skipped the file."""
@@ -2739,6 +2751,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
     if version == 28:
         if _table_exists(db, "users"):
             _ensure_column(db, "users", "session_version", "INTEGER NOT NULL DEFAULT 0")
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 40:
+        _ensure_org_expert_library_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
