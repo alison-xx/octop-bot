@@ -889,6 +889,13 @@
     <string name="enterprise_space">企业空间</string>
     <string name="enterprise_space_named">%1$s · 企业空间</string>
     <string name="enterprise_quota">本月企业额度</string>
+    <string name="enterprise_login_button">用灵策企业账号登录</string>
+    <string name="enterprise_login_footer">在浏览器里登录灵策并确认授权，完成后会自动回到 App。</string>
+    <string name="enterprise_login_error_state">登录已过期，请再点一次登录。</string>
+    <string name="enterprise_login_error_denied">你在灵策页面取消了授权。</string>
+    <string name="enterprise_login_error_not_member">这个灵策账号不是本企业的成员，或已离职。如有疑问请联系管理员。</string>
+    <string name="enterprise_login_error_disabled">你的账号已被管理员停用。</string>
+    <string name="enterprise_login_error_generic">灵策登录没有完成，请稍后再试。</string>
     <string name="enterprise_form_footer">公司的企业空间地址。用管理员添加的灵策账号登录。</string>
     <string name="enterprise_benefit_configure_title">统一配置</string>
     <string name="enterprise_benefit_configure_text">管理员一次配好模型、专家 Bot 和知识库，全员自动同步。</string>

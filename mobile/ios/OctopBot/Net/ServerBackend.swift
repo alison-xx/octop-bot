@@ -93,6 +93,8 @@ final class ServerBackend: ChatBackend {
         case legacy
         /// No Lynxce sign-in (a plain Octop server, or an Octop Bot too old to have it).
         case unsupported
+        /// A company's enterprise space: members authorize with Lynxce in a browser.
+        case browser
     }
 
     /// Accepts "nas.local:8080" as well as a full URL.
@@ -119,6 +121,8 @@ final class ServerBackend: ChatBackend {
     }
 
     static func probe(_ base: URL) async throws -> SignInMode {
+        // Older servers have no server-info, or no `sign_in` in it.
+        if let info = try? await anonymous(base, .get, "/api/octop-bot/server-info"), isBrowserSignIn(info) { return .browser }
         let status = try await anonymous(base, .get, "/api/setup/status")
         guard status["lynxce_login"] as? Bool == true else { return .unsupported }
         let identity = try? await anonymous(base, .get, "/api/auth/lynxce/status")
@@ -189,6 +193,16 @@ final class ServerBackend: ChatBackend {
         var json = lynxceCodeBody(target: target, code: code, chinese: chinese)
         if let localPassword, !localPassword.isEmpty { json["local_password"] = localPassword }
         let body = try await anonymous(base, .post, "/api/auth/lynxce/code-login", json: json)
+        return try finish(base, body)
+    }
+
+    static func isBrowserSignIn(_ info: [String: Any]) -> Bool {
+        info["sign_in"] as? [String] == ["lynxce_browser"]
+    }
+
+    /// The one-time code the browser sign-in returned (valid 2 minutes, once).
+    static func signInWithEnterpriseCode(_ base: URL, code: String) async throws -> ServerBackend {
+        let body = try await anonymous(base, .post, "/api/auth/oidc/exchange", json: ["code": code])
         return try finish(base, body)
     }
 
