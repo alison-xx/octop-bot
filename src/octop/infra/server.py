@@ -507,7 +507,7 @@ class OctopServer:
 
     async def _boot_runtime(self, config: OctopConfig) -> None:
         assert self.services is not None
-        from octop.infra.desktop import bot_cloud_enabled  # noqa: PLC0415
+        from octop.infra.desktop import bot_cloud_enabled, bot_enterprise_enabled  # noqa: PLC0415
 
         if bot_cloud_enabled():
             # Octop Bot cloud: agent fetches reach public addresses only.
@@ -760,6 +760,12 @@ class OctopServer:
                 )
 
                 install_purge_job(cron_mgr, lambda: self.services, lambda: self.app_runtime)
+            if bot_enterprise_enabled():
+                from octop.infra.enterprise import handover  # noqa: PLC0415
+
+                handover.install_purge_job(
+                    cron_mgr, lambda: self.services, lambda: self.app_runtime
+                )
         from octop.infra.knowledge.gate import (  # noqa: PLC0415
             warn_if_local_embedding_deps_missing,
         )
