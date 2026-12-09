@@ -42,7 +42,9 @@ vi.mock("../../utils/desktopBridge", async (original) => {
   };
 });
 vi.mock("react-i18next", () => {
-  const t = (key: string) => key;
+  // A context picks the "_<context>" variant, as i18next does.
+  const t = (key: string, options?: { context?: string }) =>
+    options?.context ? key + "_" + options.context : key;
   return { useTranslation: () => ({ t }) };
 });
 vi.mock("../../hooks/useCurrentUser", () => ({
@@ -234,6 +236,20 @@ describe("settings navigation", () => {
     expect(screen.queryByText("botCredits.recharge")).toBeNull();
     expect(screen.queryByText("botClient.account.centre")).toBeNull();
     expect(screen.queryByText("botClient.menu.lynxceSignIn")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "botClient.nav.account_enterprise" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("botClient.settingsDescriptions.account_enterprise"),
+    ).toBeInTheDocument();
+  });
+  it("keeps the account and credits heading off private deployments", () => {
+    mocks.edition = "web";
+    mocks.web = true;
+    openSettings(undefined, "/octop-bot/settings/account");
+    expect(
+      screen.getByRole("heading", { name: "botClient.nav.account" }),
+    ).toBeInTheDocument();
   });
   it("lists the sections and shows only the selected one", () => {
     openSettings(undefined, "/octop-bot/settings");

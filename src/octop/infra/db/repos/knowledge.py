@@ -37,6 +37,8 @@ class KnowledgeBaseRow:
     max_documents: int
     created_at: int
     updated_at: int
+    member_file_access: str = "download"
+    """``download`` or ``cite_only`` (schema v39): what readers who cannot edit may open."""
 
     @classmethod
     def from_row(cls, r: DbRow) -> KnowledgeBaseRow:
@@ -61,6 +63,9 @@ class KnowledgeBaseRow:
             max_documents=max_doc,
             created_at=r["created_at"],
             updated_at=r["updated_at"],
+            member_file_access=str(r["member_file_access"] or "download")
+            if "member_file_access" in keys
+            else "download",
         )
 
 
@@ -227,6 +232,7 @@ class KnowledgeRepo:
         embedding_dim: int | None = None,
         doc_count: int | None = None,
         max_documents: int | None = None,
+        member_file_access: str | None = None,
     ) -> None:
         fields, params = partial_updates(
             [
@@ -240,6 +246,7 @@ class KnowledgeRepo:
                 ("embedding_dim", embedding_dim),
                 ("doc_count", doc_count),
                 ("max_documents", max_documents),
+                ("member_file_access", member_file_access),
             ]
         )
         if not fields:

@@ -233,13 +233,33 @@ function fileMatchesAccept(file: File, acceptCsv: string): boolean {
   );
 }
 
-function canManageKnowledgeBase(
+function canDeleteKnowledgeBase(
   base: Pick<KnowledgeBase, "owner_user_id">,
   user: OctopUser | null,
 ): boolean {
   return Boolean(
     user && (user.role === "admin" || base.owner_user_id === user.id),
   );
+}
+
+/** Settings and portrait: the owner, an admin, or a company "manage" grant. */
+function canManageKnowledgeBase(
+  base: Pick<KnowledgeBase, "owner_user_id" | "my_access">,
+  user: OctopUser | null,
+): boolean {
+  return base.my_access
+    ? base.my_access === "manage"
+    : canDeleteKnowledgeBase(base, user);
+}
+
+/** Documents (upload, rename, folders): managers plus a company "edit" grant. */
+function canWriteKnowledgeBase(
+  base: Pick<KnowledgeBase, "owner_user_id" | "my_access">,
+  user: OctopUser | null,
+): boolean {
+  return base.my_access
+    ? base.my_access !== "read"
+    : canDeleteKnowledgeBase(base, user);
 }
 
 function isKnowledgeOwner(
@@ -785,10 +805,15 @@ export default function KnowledgeBasesPage() {
       storageKey: "octop:knowledge-bases:doc-tree-width",
     });
 
-  const canManageSelected = Boolean(
-    selected && canManageKnowledgeBase(selected, user),
+  const canWriteSelected = Boolean(
+    selected && canWriteKnowledgeBase(selected, user),
   );
-  const canWriteSelected = canManageSelected;
+  // Cite-only: readers get search passages and sources, never the files themselves.
+  const originalsHidden = Boolean(
+    selected &&
+      !canWriteSelected &&
+      selected.member_file_access === "cite_only",
+  );
   const usable = Boolean(capability?.usable);
   const supportedDocumentTypes = capability?.ocr?.usable
     ? `${BASE_DOCUMENT_TYPES},${OCR_DOCUMENT_TYPES}`
@@ -869,7 +894,7 @@ export default function KnowledgeBasesPage() {
 
   /** Bases the user can write to, in list order: the places an entry can move to. */
   const moveBases = useMemo(
-    () => bases.filter((base) => canManageKnowledgeBase(base, user)),
+    () => bases.filter((base) => canWriteKnowledgeBase(base, user)),
     [bases, user],
   );
 
@@ -1389,27 +1414,27 @@ export default function KnowledgeBasesPage() {
       if (items.length > 0) {
         items.push({ type: "divider" });
       }
-      items.push(
-        {
-          key: "edit",
-          icon: <Pencil size={14} />,
-          label: t("common.edit"),
-          onClick: ({ domEvent }) => {
-            domEvent.stopPropagation();
-            openEdit(base);
-          },
+      items.push({
+        key: "edit",
+        icon: <Pencil size={14} />,
+        label: t("common.edit"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          openEdit(base);
         },
-        {
-          key: "delete",
-          icon: <Trash2 size={14} />,
-          label: t("common.delete"),
-          danger: true,
-          onClick: ({ domEvent }) => {
-            domEvent.stopPropagation();
-            confirmDeleteBase(base);
-          },
+      });
+    }
+    if (canDeleteKnowledgeBase(base, user)) {
+      items.push({
+        key: "delete",
+        icon: <Trash2 size={14} />,
+        label: t("common.delete"),
+        danger: true,
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          confirmDeleteBase(base);
         },
-      );
+      });
     }
     return items;
   };
@@ -2299,8 +2324,10 @@ export default function KnowledgeBasesPage() {
     document: KnowledgeDocument,
     slot: "start" | "end" | "all" = "all",
   ) => {
-    const canPreview = canPreviewKnowledgeDocument(document);
-    const canDownload = canDownloadKnowledgeOriginal(document);
+    const canPreview =
+      !originalsHidden && canPreviewKnowledgeDocument(document);
+    const canDownload =
+      !originalsHidden && canDownloadKnowledgeOriginal(document);
     const canEdit =
       canWriteSelected &&
       !document.is_dir &&
@@ -3512,7 +3539,7 @@ export default function KnowledgeBasesPage() {
                                   />
                                 </Tooltip>
                               ) : null}
-                              {canManageKnowledgeBase(base, user) ? (
+                              {canDeleteKnowledgeBase(base, user) ? (
                                 <Tooltip title={t("common.delete")}>
                                   <Button
                                     type="text"

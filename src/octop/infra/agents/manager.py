@@ -4706,7 +4706,14 @@ class AgentManager:
         normalized = skill_package_ids_list({"skill_package_ids": knowledge_base_ids})
         if not normalized:
             return []
-        visible = {base.id for base in self._repos.knowledge_repo.list_visible(user_id)}
+        from octop.infra.enterprise.knowledge import with_granted  # noqa: PLC0415
+
+        visible = {
+            base.id
+            for base in with_granted(
+                self._repos, user_id, self._repos.knowledge_repo.list_visible(user_id)
+            )
+        }
         unknown = [kb_id for kb_id in normalized if kb_id not in visible]
         if unknown:
             raise OctopError(

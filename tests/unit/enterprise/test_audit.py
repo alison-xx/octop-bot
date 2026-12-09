@@ -208,7 +208,7 @@ def test_old_sqlite_database_gains_the_columns(tmp_path: Path) -> None:
         conn.execute("UPDATE _schema_version SET version = 38")
     run_migrations(pool)  # 039 again on a database that already has the columns
     with pool.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 41
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 42
 
 
 def test_paging_follows_write_order_when_clocks_disagree(repos: RepoBundle) -> None:

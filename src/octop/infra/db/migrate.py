@@ -164,12 +164,24 @@ def _ensure_audit_categories_schema(db: DatabasePool) -> None:
 
 
 def _ensure_invite_approval_schema(db: DatabasePool) -> None:
-    """Migration 041, idempotent on either dialect: invites that need approval to join, and
+    """Migration 042, idempotent on either dialect: invites that need approval to join, and
     the department new members join. Also run when a recorded version skipped the file."""
     if not _table_exists(db, "user_invites"):
         return
     _ensure_column(db, "user_invites", "require_approval", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(db, "user_invites", "department_id", "TEXT")
+
+
+def _ensure_knowledge_acl_schema(db: DatabasePool) -> None:
+    """Migration 041 on SQLite, idempotent: ``knowledge_base_acl``, then the file-access column."""
+    if not _table_exists(db, "knowledge_bases"):
+        return
+    path = next(p for version, p in _discover(db.dialect) if version == 41)
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("CREATE TABLE")
+    with db.connect() as conn:
+        conn.executescript(sql[start : sql.index("ALTER TABLE", start)])
+    _ensure_column(db, "knowledge_bases", "member_file_access", "TEXT NOT NULL DEFAULT 'download'")
 
 
 def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
@@ -2661,7 +2673,7 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_invite_redemptions_schema(db)
             if max_version >= 39:
                 _ensure_audit_categories_schema(db)
-            if max_version >= 41:
+            if max_version >= 42:
                 _ensure_invite_approval_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
@@ -2718,7 +2730,7 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_invite_redemptions_schema(db)
     if max_version >= 39:
         _ensure_audit_categories_schema(db)
-    if max_version >= 41:
+    if max_version >= 42:
         _ensure_invite_approval_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
@@ -2767,6 +2779,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
+    if version == 41:
+        _ensure_knowledge_acl_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
     if version == 40:
         _ensure_org_expert_library_schema(db)
         with db.connect() as conn:
@@ -2777,7 +2794,7 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
-    if version == 41:
+    if version == 42:
         _ensure_invite_approval_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))

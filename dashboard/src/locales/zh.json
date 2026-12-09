@@ -538,6 +538,7 @@
     "nav": {
       "models": "模型",
       "account": "账号与积分",
+      "account_enterprise": "账号",
       "floatingButton": "悬浮球",
       "floatingButtonHint": "桌面上的小章鱼，随时快速对话。",
       "manage": "管理",
@@ -603,6 +604,7 @@
     },
     "settingsDescriptions": {
       "account": "管理账号、积分和用量。",
+      "account_enterprise": "管理账号和登录。",
       "models": "选择和管理用于对话的模型。",
       "notifications": "选择接收通知和提示音的方式。",
       "privacy": "管理桌面功能、隐私和本机导入。",
@@ -1161,6 +1163,7 @@
     "KNOWLEDGE_PREREQUISITES_FAILED": "知识库的向量模型或依赖尚未就绪。",
     "KNOWLEDGE_NOT_FOUND": "未找到知识库或文档。",
     "KNOWLEDGE_FORBIDDEN": "您没有此知识库的访问权限。",
+    "KNOWLEDGE_CITE_ONLY": "这个知识库只能引用：可以检索并查看出处，但不能打开或下载原文件。",
     "KNOWLEDGE_DOC_LIMIT": "每个知识库最多可包含 100 个文档。",
     "KNOWLEDGE_DOC_TOO_LARGE": "文档超过 {{max_mb}} MB 大小限制。",
     "KNOWLEDGE_BASE_LIMIT": "每个用户最多可创建 20 个知识库。",
@@ -10966,7 +10969,8 @@
         "bots": "Bot",
         "audit": "审计",
         "license": "许可证",
-        "invites": "邀请与审批"
+        "invites": "邀请与审批",
+        "knowledge": "知识库"
       },
       "models": {
         "title": "企业模型",
@@ -11123,6 +11127,26 @@
         "watermark": {
           "title": "水印",
           "text": "在网页版和桌面版的 Bot 窗口上铺满员工的姓名、账号和当前时间，截图或拍屏后能看出是谁、什么时候。"
+        }
+      },
+      "knowledge": {
+        "title": "企业知识库",
+        "description": "已共享的知识库。为每个知识库设置谁能看、谁还能编辑。设为「必选」和「默认」的会自动在员工的对话里打开。",
+        "loadFailed": "知识库加载失败。",
+        "none": "还没有共享的知识库。请先在「知识库」页面共享一个。",
+        "docs": "{{count}} 个文档",
+        "editors": "{{count}} 条编辑授权",
+        "readers": "谁能看",
+        "editorsButton": "谁能编辑",
+        "citeOnly": "只能引用",
+        "citeOnlyHint": "只能引用：不能编辑这个知识库的员工可以检索并看到出处，但不能打开、预览或下载其中的文件。",
+        "rulesTitle": "谁能看「{{name}}」",
+        "rulesHint": "「默认」：员工没选知识库时在对话里自动打开；「必选」：每次对话都打开。",
+        "grantsTitle": "谁能编辑「{{name}}」",
+        "grantsHint": "编辑：上传、改名、整理文档。管理：另外还能改知识库设置。部门包含其下级部门。",
+        "permissions": {
+          "edit": "编辑",
+          "manage": "管理"
         }
       }
     }

@@ -5,12 +5,20 @@ import { userCanKey } from "../../../utils/permissions";
 import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
 import SettingsEnterpriseInvites from "./SettingsEnterpriseInvites";
+import SettingsEnterpriseKnowledge from "./SettingsEnterpriseKnowledge";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
 
-type Tab = "members" | "invites" | "models" | "bots" | "audit" | "license";
+type Tab =
+  | "members"
+  | "invites"
+  | "models"
+  | "bots"
+  | "audit"
+  | "knowledge"
+  | "license";
 
 const TABS = [
   {
@@ -39,6 +47,11 @@ const TABS = [
     key: "audit",
     labelKey: "botSettings.enterprise.tabs.audit",
     permission: ["org.audit", "org.policies"],
+  },
+  {
+    key: "knowledge",
+    labelKey: "botSettings.enterprise.tabs.knowledge",
+    permission: "org.knowledge",
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -86,6 +99,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseModels />
       ) : active === "bots" ? (
         <SettingsEnterpriseBots />
+      ) : active === "knowledge" ? (
+        <SettingsEnterpriseKnowledge />
       ) : active === "license" ? (
         <SettingsEnterpriseLicense />
       ) : (
