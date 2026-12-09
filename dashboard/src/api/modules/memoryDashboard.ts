@@ -369,6 +369,25 @@ export interface StatsCounts {
   last_codex_review?: CodexReviewRun | null;
 }
 
+export interface MemoryExtractionJob {
+  phase: "running" | "done" | "failed";
+  total_sessions: number;
+  done_sessions: number;
+  total_events: number;
+  remaining_sessions: number;
+  error?: string | null;
+  started_at: number;
+  finished_at?: number | null;
+}
+
+/** Captured conversation memory not distilled yet, and the latest on-demand run. */
+export interface MemoryExtractionStatus {
+  pending_events: number;
+  pending_sessions: number;
+  latest_pending_at?: string | null;
+  job?: MemoryExtractionJob | null;
+}
+
 export interface StatsAtomKindsResponse {
   series: Array<{ kind: string; count: number }>;
 }
@@ -798,6 +817,15 @@ export const memoryDashboardApi = {
     request<TerminalEntityResponse>(
       `${base(aid)}/terminal/entities?limit=${limit}`,
     ),
+
+  // pending distillation + on-demand run
+  extractionStatus: (aid: string) =>
+    request<MemoryExtractionStatus>(`${base(aid)}/extraction`),
+
+  startExtraction: (aid: string) =>
+    request<MemoryExtractionStatus>(`${base(aid)}/extraction`, {
+      method: "POST",
+    }),
 
   // extraction-trigger config
   getExtractConfig: (aid: string) =>

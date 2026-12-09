@@ -12,7 +12,7 @@
  * defensive pattern in LineageStrip.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Empty, Skeleton } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -20,15 +20,19 @@ import {
   memoryDashboardApi,
   type StatsCounts,
 } from "../../../../api/modules/memoryDashboard";
+import ExtractionPanel from "./ExtractionPanel";
 
 interface Props {
   agentId: string;
+  /** Reload the surrounding view after an on-demand distillation ends. */
+  onExtracted?: () => void;
 }
 
-export default function MemoryPipelineEmpty({ agentId }: Props) {
+export default function MemoryPipelineEmpty({ agentId, onExtracted }: Props) {
   const { t } = useTranslation();
   const [counts, setCounts] = useState<StatsCounts | null>(null);
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +54,12 @@ export default function MemoryPipelineEmpty({ agentId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [agentId]);
+  }, [agentId, revision]);
+
+  const handleExtracted = useCallback(() => {
+    setRevision((value) => value + 1);
+    onExtracted?.();
+  }, [onExtracted]);
 
   if (loading) {
     return <Skeleton active paragraph={{ rows: 2 }} title={false} />;
@@ -74,7 +83,7 @@ export default function MemoryPipelineEmpty({ agentId }: Props) {
   return (
     <Empty
       image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={t("memory.pipeline.emptyTitle", "记忆还在提炼中")}
+      description={t("memory.pipeline.emptyTitle", "还没有长期记忆")}
     >
       <div
         style={{
@@ -87,7 +96,7 @@ export default function MemoryPipelineEmpty({ agentId }: Props) {
       >
         {t(
           "memory.pipeline.emptyWithRaw",
-          "已捕获 {{n}} 条对话记忆。记忆提炼会在会话空闲后自动运行，首批记忆通常在几轮对话后出现。",
+          "已记下 {{n}} 条对话记忆，提炼成长期记忆后会显示在这里。",
           { n: rawCount },
         )}
         {pendingCount > 0 ? (
@@ -95,12 +104,17 @@ export default function MemoryPipelineEmpty({ agentId }: Props) {
             {" "}
             {t(
               "memory.pipeline.emptyPendingSuffix",
-              "另有 {{n}} 条候选记忆待确认，请前往「记忆沉淀」查看。",
+              "另有 {{n}} 条记忆草稿等你确认。",
               { n: pendingCount },
             )}
           </>
         ) : null}
       </div>
+      <ExtractionPanel
+        agentId={agentId}
+        centered
+        onExtracted={handleExtracted}
+      />
     </Empty>
   );
 }

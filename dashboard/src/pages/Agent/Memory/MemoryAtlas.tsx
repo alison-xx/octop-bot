@@ -62,6 +62,7 @@ import {
   evidenceCount,
 } from "./AtlasRecordInfo";
 import styles from "./MemoryAtlas.module.less";
+import ExtractionPanel from "./shared/ExtractionPanel";
 
 type Camera = Point & { k: number };
 type Data = { atoms: AtlasAtomIndex[]; topics: EntityItem[] };
@@ -466,6 +467,7 @@ export default function MemoryAtlas(props: Props) {
         data={result.data}
         candidates={(drafts?.key === key && drafts.items) || noCandidates}
         candidatesLoading={drafts?.key !== key}
+        onReload={() => setRetry((n) => n + 1)}
       />
       {drafts?.key === key && !drafts.items && (
         <div role="alert" className={styles.status}>
@@ -492,6 +494,7 @@ function AtlasBoard({
   data,
   candidates,
   candidatesLoading,
+  onReload,
   query = "",
   type = "",
   topicFilter,
@@ -503,6 +506,7 @@ function AtlasBoard({
   data: Data;
   candidates: AtlasDraftIndex[];
   candidatesLoading: boolean;
+  onReload: () => void;
 }) {
   const { t } = useTranslation();
   const [scope, setScope] = useState<AtlasScope>("memory");
@@ -1096,7 +1100,17 @@ function AtlasBoard({
             ) : query.trim() || type || lens ? (
               label("noMatches", "当前筛选下没有匹配的卡片。")
             ) : scope === "memory" ? (
-              label("noFormed", "记忆树里暂时没有记忆。")
+              <>
+                {label(
+                  "noFormed",
+                  "还没有长期记忆。对话记忆提炼后会出现在这里，也可以点「新建记忆」手动添加。",
+                )}
+                <ExtractionPanel
+                  agentId={agentId}
+                  centered
+                  onExtracted={onReload}
+                />
+              </>
             ) : scope === "candidate" ? (
               label("noCandidates", "当前没有待处理的记忆草稿。")
             ) : scope === "conflict" ? (

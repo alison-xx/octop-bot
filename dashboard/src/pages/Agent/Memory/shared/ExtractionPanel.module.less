@@ -1,0 +1,113 @@
+.panel {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--fn-border-secondary);
+  border-radius: 10px;
+  background: var(--fn-bg-secondary);
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.centered {
+  max-width: 440px;
+  margin: 12px auto 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  strong {
+    flex: 1 1 200px;
+    min-width: 0;
+    color: var(--fn-text-primary);
+    font-weight: 500;
+  }
+
+  svg {
+    flex: none;
+  }
+
+  :global(.ant-btn) {
+    margin-left: auto;
+  }
+}
+
+.brand {
+  color: var(--fn-color-brand);
+}
+
+.note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+}
+
+.progress {
+  margin: 6px 0 0;
+}
+
+.running {
+  border-color: var(--fn-color-brand-border, var(--fn-border-secondary));
+  background: var(--fn-color-brand-bg, var(--fn-bg-secondary));
+
+  .head svg {
+    color: var(--fn-color-brand);
+  }
+}
+
+.failed {
+  border-color: var(--fn-color-warning-border);
+  background: var(--fn-bg-warning-light);
+
+  .head svg {
+    color: var(--fn-color-warning);
+  }
+}
+
+.done {
+  border-color: var(--fn-color-success-border);
+  background: var(--fn-bg-success-light);
+
+  .head svg {
+    color: var(--fn-color-success);
+  }
+}
+
+.details {
+  margin-top: 6px;
+  font-size: 12px;
+
+  summary {
+    cursor: pointer;
+    color: var(--fn-text-tertiary);
+  }
+
+  pre {
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--fn-text-secondary);
+  }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
