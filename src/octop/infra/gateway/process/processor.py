@@ -2426,6 +2426,7 @@ class GlobalProcessor:
             explicit_ids=explicit_ids,
             extra_ids=extra_ids,
             locale=locale,
+            repos=getattr(self._agent_manager, "_repos", None),
         )
 
     async def _resolve_turn_mcp_servers(

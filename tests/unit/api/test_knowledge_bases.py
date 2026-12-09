@@ -186,6 +186,7 @@ async def test_create_base_uses_selected_model_when_usable(
     created: dict[str, object] = {}
     service = SimpleNamespace(
         create_base=lambda **kwargs: created.update(kwargs) or _Base(),
+        access_levels=lambda bases, **_: {b.id: "manage" for b in bases},
     )
     server = SimpleNamespace(services=_services())
     user = SimpleNamespace(id=1, is_admin=False)
@@ -1072,6 +1073,9 @@ async def test_update_base_accepts_max_documents(monkeypatch: pytest.MonkeyPatch
         def update_base(self, *_: object, **kw: object) -> object:
             received.update(kw)
             return _Base(max_documents=42)
+
+        def access_levels(self, bases: list[_Base], **_: object) -> dict[str, str]:
+            return {b.id: "manage" for b in bases}
 
     monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _s: _StubSvc())
 

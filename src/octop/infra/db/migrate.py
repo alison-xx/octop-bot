@@ -163,6 +163,18 @@ def _ensure_audit_categories_schema(db: DatabasePool) -> None:
         conn.executescript(body)
 
 
+def _ensure_knowledge_acl_schema(db: DatabasePool) -> None:
+    """Migration 041 on SQLite, idempotent: ``knowledge_base_acl``, then the file-access column."""
+    if not _table_exists(db, "knowledge_bases"):
+        return
+    path = next(p for version, p in _discover(db.dialect) if version == 41)
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("CREATE TABLE")
+    with db.connect() as conn:
+        conn.executescript(sql[start : sql.index("ALTER TABLE", start)])
+    _ensure_column(db, "knowledge_bases", "member_file_access", "TEXT NOT NULL DEFAULT 'download'")
+
+
 def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
     """v30: group delegation records and hop limits. Idempotent, also after a v27 repair."""
     if not _table_exists(db, "bot_groups"):
@@ -2751,6 +2763,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
     if version == 28:
         if _table_exists(db, "users"):
             _ensure_column(db, "users", "session_version", "INTEGER NOT NULL DEFAULT 0")
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 41:
+        _ensure_knowledge_acl_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return

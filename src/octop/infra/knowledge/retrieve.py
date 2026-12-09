@@ -91,10 +91,16 @@ def _retrieve_context_sync(
 
     visible = visible_bases
     if visible is None:
+        from octop.infra.enterprise.knowledge import with_granted  # noqa: PLC0415
+
         visible = (
             services.knowledge_repo.list_all()
             if is_admin
-            else services.knowledge_repo.list_visible(user_id)
+            else with_granted(
+                getattr(services, "repos", None),
+                user_id,
+                services.knowledge_repo.list_visible(user_id),
+            )
         )
     visible_by_id = {base.id: base for base in visible}
     selected_ids = _unique_ids(knowledge_base_ids)

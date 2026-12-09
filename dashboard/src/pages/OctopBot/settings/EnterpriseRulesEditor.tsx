@@ -73,20 +73,36 @@ export function rulesComplete(rules: AssignmentRule[]): boolean {
   return rules.every((r) => r.subject_type === "org" || r.subject_id !== "");
 }
 
+const GRANT_MODES = ["edit", "manage"] as const;
+
 /**
  * Who gets one resource, and how: rows of subject + mode, with a live count of the members
  * the rules would reach. ``resourceType`` is the backend's (model, expert, …).
+ *
+ * With ``grants`` the rows name who may edit or manage a knowledge base instead: the mode
+ * column holds edit / manage, departments always reach their sub-departments, no preview.
  */
 export default function EnterpriseRulesEditor({
   resourceType,
   rules,
   onChange,
+  grants = false,
 }: {
   resourceType: string;
   rules: AssignmentRule[];
   onChange: (rules: AssignmentRule[]) => void;
+  grants?: boolean;
 }) {
   const { t } = useTranslation();
+  const modeOptions = grants
+    ? GRANT_MODES.map((m) => ({
+        value: m as string,
+        label: t(`botSettings.enterprise.knowledge.permissions.${m}`),
+      }))
+    : MODES.map((m) => ({
+        value: m as string,
+        label: t(`botSettings.enterprise.rules.modes.${m}`),
+      }));
   const choices = useChoices();
   const [preview, setPreview] = useState<AssignmentPreview | null>(null);
   const roleOptions = ROLES.map((role) => ({
@@ -95,7 +111,7 @@ export default function EnterpriseRulesEditor({
   }));
 
   useEffect(() => {
-    if (!rulesComplete(rules)) return;
+    if (grants || !rulesComplete(rules)) return;
     let live = true;
     const timer = window.setTimeout(() => {
       enterpriseDistributionApi
@@ -107,7 +123,7 @@ export default function EnterpriseRulesEditor({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [resourceType, rules]);
+  }, [grants, resourceType, rules]);
 
   const update = (index: number, change: Partial<AssignmentRule>) =>
     onChange(rules.map((r, i) => (i === index ? { ...r, ...change } : r)));
@@ -151,15 +167,14 @@ export default function EnterpriseRulesEditor({
           )}
           <Select
             aria-label={t("botSettings.enterprise.rules.mode")}
-            value={rule.mode}
+            value={rule.mode as string}
             style={{ width: 110 }}
-            options={MODES.map((m) => ({
-              value: m,
-              label: t(`botSettings.enterprise.rules.modes.${m}`),
-            }))}
-            onChange={(mode: AssignmentMode) => update(index, { mode })}
+            options={modeOptions}
+            onChange={(mode: string) =>
+              update(index, { mode: mode as AssignmentMode })
+            }
           />
-          {rule.subject_type === "department" && (
+          {rule.subject_type === "department" && !grants && (
             <Checkbox
               checked={rule.include_children}
               onChange={(e) =>
@@ -186,7 +201,7 @@ export default function EnterpriseRulesEditor({
             {
               subject_type: "department",
               subject_id: "",
-              mode: "available",
+              mode: (grants ? "edit" : "available") as AssignmentMode,
               include_children: true,
             },
           ])
@@ -194,7 +209,7 @@ export default function EnterpriseRulesEditor({
       >
         {t("botSettings.enterprise.rules.add")}
       </Button>
-      {preview && rulesComplete(rules) && (
+      {!grants && preview && rulesComplete(rules) && (
         <p className={styles.preview} role="status">
           {t("botSettings.enterprise.rules.preview", {
             count: preview.total - preview.hidden,

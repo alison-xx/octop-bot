@@ -31,6 +31,7 @@ from octop.infra.db.repos.health_days import HealthDayRepo
 from octop.infra.db.repos.hitl_pending import HitlPendingRepo
 from octop.infra.db.repos.invites import InviteRepo
 from octop.infra.db.repos.knowledge import KnowledgeRepo
+from octop.infra.db.repos.knowledge_acl import KnowledgeAclRepo
 from octop.infra.db.repos.org_assignments import OrgAssignmentRepo
 from octop.infra.db.repos.org_departments import OrgDepartmentRepo
 from octop.infra.db.repos.org_installs import OrgInstallRepo
@@ -106,6 +107,7 @@ class RepoBundle:
     org_assignment_repo: OrgAssignmentRepo
     org_department_repo: OrgDepartmentRepo
     org_install_repo: OrgInstallRepo
+    knowledge_acl_repo: KnowledgeAclRepo
     user_totp_repo: UserTotpRepo
     user_webauthn_repo: UserWebauthnRepo
     user_recovery_code_repo: UserRecoveryCodeRepo
@@ -159,6 +161,7 @@ class RepoBundle:
             org_assignment_repo=OrgAssignmentRepo(db),
             org_department_repo=OrgDepartmentRepo(db),
             org_install_repo=OrgInstallRepo(db),
+            knowledge_acl_repo=KnowledgeAclRepo(db),
             user_totp_repo=UserTotpRepo(db),
             user_webauthn_repo=UserWebauthnRepo(db),
             user_recovery_code_repo=UserRecoveryCodeRepo(db),
@@ -266,6 +269,10 @@ class SharedServices:
     @property
     def org_install_repo(self) -> OrgInstallRepo:
         return self.repos.org_install_repo
+
+    @property
+    def knowledge_acl_repo(self) -> KnowledgeAclRepo:
+        return self.repos.knowledge_acl_repo
 
     @property
     def storage_backend_repo(self) -> SealedBackendRepo:

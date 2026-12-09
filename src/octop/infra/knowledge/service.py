@@ -1,6 +1,8 @@
 """Knowledge-base ownership checks and document upload orchestration.
 
-Visibility is owner or instance-wide ``shared``.
+Visibility is owner or instance-wide ``shared``, narrowed by distribution rules. On top of
+the owner, ``knowledge_base_acl`` grants edit or manage, and a ``cite_only`` base keeps its
+originals from readers who cannot edit (``infra/enterprise/knowledge.py``).
 """
 
 from __future__ import annotations
@@ -152,7 +154,13 @@ class KnowledgeService:
     ) -> list[KnowledgeBaseRow]:
         if is_admin:
             return cast(list[KnowledgeBaseRow], self._repo.list_all())
-        return cast(list[KnowledgeBaseRow], self._repo.list_visible(actor_user_id))
+        from octop.infra.enterprise.knowledge import with_granted  # noqa: PLC0415
+
+        bases = cast(list[KnowledgeBaseRow], self._repo.list_visible(actor_user_id))
+        return cast(
+            list[KnowledgeBaseRow],
+            with_granted(getattr(self._services, "repos", None), actor_user_id, bases),
+        )
 
     def update_base(
         self,
@@ -166,9 +174,14 @@ class KnowledgeService:
         icon_name: str | None = None,
         icon_url: str | None = None,
         max_documents: int | None = None,
+        member_file_access: str | None = None,
         is_admin: bool = False,
     ) -> KnowledgeBaseRow:
-        self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        from octop.infra.enterprise.knowledge import FILE_ACCESS  # noqa: PLC0415
+
+        self.get_manageable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        if member_file_access is not None and member_file_access not in FILE_ACCESS:
+            raise ValueError(f"member_file_access must be one of {sorted(FILE_ACCESS)}")
         if max_documents is not None and (
             max_documents < 0 or max_documents > MAX_KB_MAX_DOCUMENTS
         ):
@@ -182,6 +195,7 @@ class KnowledgeService:
             icon_name=icon_name,
             icon_url=icon_url,
             max_documents=max_documents,
+            member_file_access=member_file_access,
         )
         return self._require_base(kb_id)
 
@@ -221,7 +235,7 @@ class KnowledgeService:
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> dict[str, str]:
         """Return extracted plain text for a readable knowledge document."""
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        self.get_original_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
@@ -243,7 +257,7 @@ class KnowledgeService:
         """Return the indexed slices actually stored for one document."""
         from octop.infra.knowledge.plane import open_knowledge_index
 
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        self.get_original_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id or document.is_dir:
             raise LookupError("knowledge document not found")
@@ -262,7 +276,7 @@ class KnowledgeService:
         Raises ``LookupError`` when the document row is missing and
         ``FileNotFoundError`` when the original bytes are gone from disk.
         """
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        self.get_original_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
@@ -283,7 +297,7 @@ class KnowledgeService:
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> dict[str, str]:
         """Return raw text (UTF-8 or GB18030) for an editable md/txt knowledge document."""
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        self.get_original_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
@@ -389,6 +403,8 @@ class KnowledgeService:
         base = self._require_base(kb_id)
         if is_admin or base.owner_user_id == actor_user_id:
             return base
+        if self.access_level(base, actor_user_id=actor_user_id, is_admin=False) is not None:
+            return base
         if base.shared:
             from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 
@@ -407,9 +423,51 @@ class KnowledgeService:
         self, kb_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> KnowledgeBaseRow:
         base = self._require_base(kb_id)
-        if is_admin or base.owner_user_id == actor_user_id:
+        if self.access_level(base, actor_user_id=actor_user_id, is_admin=is_admin) is not None:
             return base
         raise PermissionError("knowledge base write access is required")
+
+    def get_manageable_base(
+        self, kb_id: str, *, actor_user_id: int, is_admin: bool = False
+    ) -> KnowledgeBaseRow:
+        """Settings and portrait: the owner, an admin, or a ``manage`` grant."""
+        from octop.infra.enterprise.knowledge import PERMISSION_MANAGE  # noqa: PLC0415
+
+        base = self._require_base(kb_id)
+        if self.access_level(base, actor_user_id=actor_user_id, is_admin=is_admin) == (
+            PERMISSION_MANAGE
+        ):
+            return base
+        raise PermissionError("knowledge base manage access is required")
+
+    def get_original_readable_base(
+        self, kb_id: str, *, actor_user_id: int, is_admin: bool = False
+    ) -> KnowledgeBaseRow:
+        """A readable base whose originals (file, full text, chunk list) this account may open."""
+        from octop.infra.enterprise.knowledge import assert_originals_allowed  # noqa: PLC0415
+
+        base = self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        can_edit = self.access_level(base, actor_user_id=actor_user_id, is_admin=is_admin)
+        assert_originals_allowed(base, can_edit is not None)
+        return base
+
+    def access_levels(
+        self, bases: list[KnowledgeBaseRow], *, actor_user_id: int, is_admin: bool = False
+    ) -> dict[str, str]:
+        """``manage``, ``edit`` or ``read`` per base, for listing (one ACL read in all)."""
+        from octop.infra.enterprise.knowledge import levels  # noqa: PLC0415
+
+        repos = getattr(self._services, "repos", None)
+        return levels(repos, bases, actor_user_id, is_admin=is_admin)
+
+    def access_level(
+        self, base: KnowledgeBaseRow, *, actor_user_id: int, is_admin: bool = False
+    ) -> str | None:
+        """``manage``, ``edit``, or ``None`` when the account may at most read the base."""
+        from octop.infra.enterprise.knowledge import access  # noqa: PLC0415
+
+        repos = getattr(self._services, "repos", None)
+        return access(repos, base, actor_user_id, is_admin=is_admin)
 
     def require_owner(
         self, kb_id: str, *, actor_user_id: int, is_admin: bool = False
@@ -746,6 +804,7 @@ class KnowledgeService:
         repos = getattr(self._services, "repos", None)
         if repos is not None:
             GroupAccess(repos).clear(RESOURCE_KNOWLEDGE_BASE, kb_id)
+            repos.knowledge_acl_repo.replace(kb_id, [], created_by=None)
         self._blobs().delete_base(kb_id)
 
     def _blobs(self) -> KnowledgeBlobs:

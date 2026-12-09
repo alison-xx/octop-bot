@@ -1131,6 +1131,7 @@ class TeamManager:
                 explicit_ids=None,
                 extra_ids=extra,
                 locale=self._locale_for(user_id),
+                repos=repos,
             )
         except Exception:
             logger.warning(
