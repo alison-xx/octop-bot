@@ -9,12 +9,12 @@
 Tell Chief, your octopus assistant, what you want done. Chief finds the right Bots, brings them into one group chat,<br/>splits the work, hands it along and checks the result until the job is finished.
 
 [![Latest release](https://img.shields.io/github/v/release/alison-xx/octop-bot?include_prereleases&label=release&color=f25c54)](https://github.com/alison-xx/octop-bot/releases)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20x64%20%7C%20Apple%20silicon%20Mac-555)](https://octop-bot.lynxce.cn/download.html)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20iOS%20%7C%20Android%20%7C%20Web-555)](https://octop-bot.lynxce.cn/download.html)
 [![License](https://img.shields.io/badge/license-MIT-2f9e44)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/alison-xx/octop-bot?style=flat&label=Stars)](https://github.com/alison-xx/octop-bot)
 [![Built on Octop](https://img.shields.io/badge/built%20on-TencentCloud%2FOctop-1677ff)](https://github.com/TencentCloud/Octop)
 
-[**Download**](https://octop-bot.lynxce.cn/download.html) · [Website](https://octop-bot.lynxce.cn/) · [Features](https://octop-bot.lynxce.cn/features.html) · [Quick start](https://octop-bot.lynxce.cn/guide.html) · [Changelog](CHANGELOG.md) · [简体中文](README.md)
+[**Download**](https://octop-bot.lynxce.cn/download.html) · [Website](https://octop-bot.lynxce.cn/) · [Features](https://octop-bot.lynxce.cn/features.html) · [Enterprise](https://octop-bot.lynxce.cn/enterprise.html) · [Web app](https://bot.lynxce.cn) · [Quick start](https://octop-bot.lynxce.cn/guide.html) · [Changelog](CHANGELOG.md) · [简体中文](README.md)
 
 </div>
 
@@ -43,8 +43,11 @@ https://github.com/user-attachments/assets/7da8ded6-3612-43c6-9c3a-3b8ac402f155
 - **Your files stay on your computer.** Local Bots work directly with the files, scripts and apps on this machine. Attachments, tool records and reasoning stay local by default.
 - **Bring any model.** Sign in to Lynxce, add an API key from another provider, or use a local model. Switch models from the message box at any time.
 - **Every capability, for any Bot.** MCP connectors, skills, knowledge bases, long-term memory, IM channels such as Feishu, WeCom and Telegram, and external agents such as Claude Code, OpenCode and Qwen Code.
+- **Call your Bot.** Talk to a Bot in real time on your phone or in the web app and interrupt it whenever you like. Ask it to do a task mid-call and it tells you the result when it is done; leave the app and the call carries on in a floating window.
+- **A ready-made Bot Market.** Pick an industry expert, from e-commerce and sales to legal and engineering, add it to your directory in one click and adjust it from there.
 - **Always within reach.** `Ctrl+K` (`⌘K` on Mac) searches members, groups and past chats. A floating desktop orb keeps Chief one click away, and the tray keeps local schedules running after you close the window.
-- **Runs where you are.** Besides the Windows and Mac apps, deploy it to Docker or an fnOS NAS and open it in a browser, or chat on the go with the native iOS and Android apps.
+- **Runs where you are.** Besides the Windows and Mac apps, open the web app at [bot.lynxce.cn](https://bot.lynxce.cn), deploy it to Docker or an fnOS NAS and use it in a browser, or chat on the go with the native iPhone, iPad and Android apps.
+- **Enterprise edition.** Admins set up models, company Bots, knowledge bases and permissions once, and employees sign in with their company account. Run it as a dedicated instance on Lynxce Cloud or on your own servers; see [Enterprise](#enterprise).
 
 ## Screenshots
 
@@ -69,14 +72,41 @@ https://github.com/user-attachments/assets/7da8ded6-3612-43c6-9c3a-3b8ac402f155
 
 <sub>Screenshots from the macOS app. The City Desk team, chats and cloud tasks are demo data.</sub>
 
+## Enterprise
+
+**Set it up once. Everyone is ready to work.** The enterprise edition gives each company its own Octop Bot. Admins choose the models, company Bots, knowledge bases and permissions; employees sign in with their company account on desktop, web or phone and find everything ready, with no API keys to paste and no models to pick. Enterprise is in early access and opens to companies in stages. Get in touch from the [enterprise page](https://octop-bot.lynxce.cn/enterprise.html) and see the plans on the [pricing page](https://octop-bot.lynxce.cn/pricing.html#enterprise).
+
+| Deployment | What it means |
+| --- | --- |
+| Dedicated instance on Lynxce Cloud | Each company gets its own instance at its own address, separate from the personal cloud. Employees sign in with their Lynxce company account in the browser. Members, departments, seats, balance and invoices stay in the Lynxce enterprise space, and model usage is billed to the company wallet. |
+| Private deployment | Install it on your own server from an offline package; nothing needs the internet. A seat licence is verified offline, models come from any OpenAI-compatible service on your network, and people sign in with local accounts, LDAP / AD, WeCom, Feishu, DingTalk or OIDC. See the [deployment guide (Chinese)](docs/octop-bot-enterprise-onprem.md). |
+
+| Capability | What it does |
+| --- | --- |
+| Rollout rules | Aim models, company Bots, knowledge bases and connectors at the whole company, a department and its sub-departments, a group, a role or one person, as Available, Default, Required or Blocked. Before saving, see how many people a rule reaches, and preview as any employee to see what they get and which rule gave it to them. |
+| Company Bot library | Publish a Bot as a versioned company template with its persona and skills locked. Push a new version to everyone still on an older one without touching their memory or chats. |
+| Company knowledge bases | Grant reading, editing and managing separately. With cite-only on, people and Bots get passages and their sources but cannot download the original files. |
+| Company connectors and team secrets | Connectors set up with the company's account are rolled out by rule; employees' Bots can call them and only the maintainer sees the credentials. Team secrets can be written but never read back, reach only the scripts Bots run on the instance, and are masked if they show up in a tool result. |
+| Usage and quotas | See usage by member, department, Bot or model and set monthly quotas in bulk. Employees see this month's company quota in the account menu and are asked to contact their admin when it runs out, never to top up. |
+| Policy engine | Policies flow from the company down through departments, groups, roles and people. Limits can only get stricter further down, locked values cannot be overridden, and the server enforces everything. Policies today cover the local execution ceiling and allowed folders, the connector allowlist, self-created Bots, personal keys, watermarks and action recording. |
+| Audit, action recording and watermarks | Twelve audit categories, filtered by person, department (with sub-departments), category and time, exported as CSV or JSON. Action recording is off by default and keeps only the tool, its target and whether it worked, never arguments or chats, for 90 days. Web, desktop and phone chats can carry a name, account and time watermark. |
+| Offboarding handover | When someone leaves, their Bots' personas, skills and files, their knowledge bases and scheduled tasks go to a named colleague. Chats are not handed over: they are archived and deleted after 90 days. IM channels are disconnected and personal connector tokens deleted. |
+| Members and directory | Instances on Lynxce Cloud follow the Lynxce organisation through a signed webhook and regular reconciliation. Private deployments sync departments (by OU or by group) and employment status from LDAP / AD; deleted or disabled accounts are switched off and go to the handover list. Invite links with optional admin approval are available too. |
+| Delegated admins | Models, Bots, knowledge, connectors, policies, audit and handover each have their own admin permission, so each part can go to the person who looks after it. |
+| Enterprise space on phones | The iOS and Android apps open the company's space from Settings → Enterprise, sign in through the browser and show the company badge, monthly quota and watermark. Enterprise features reach each client in upcoming releases. |
+
+The admin console lives under Settings → Enterprise in Bot mode and shows only to admins; it has no page for reading employees' chats. Design and implementation notes (Chinese): [docs/octop-bot-enterprise.md](docs/octop-bot-enterprise.md).
+
 ## Install
 
 | How you want to use it | Get | Notes |
 | --- | --- | --- |
+| Right in the browser | [Web app at bot.lynxce.cn](https://bot.lynxce.cn) | Sign in with a Lynxce account; nothing to install. Cloud Bots, cloud computers and cloud schedules live here, and it works in a phone browser too. |
 | On a Windows PC | [Installer (EXE) or portable ZIP](https://octop-bot.lynxce.cn/download.html) | Windows 10 / 11 x64. Run the EXE and follow the wizard, or extract the whole ZIP and open `Octop Bot.exe`, keeping the resource files beside it. |
 | On a Mac | [Disk image (DMG)](https://octop-bot.lynxce.cn/download.html) | Apple silicon (M1 or later). Open the DMG, drag **Octop Bot** to **Applications** and launch it from there. |
 | On a NAS or server, in the browser | [Docker or fnOS (FPK)](docs/octop-bot-nas.md) | On first open, sign in with a Lynxce account or set a password and configure your own models. No setup passcode. |
-| On your phone | [Android APK](https://octop-bot.lynxce.cn/download.html) · [iPhone (build from source)](mobile/README.md) | Chat with a Lynxce account, or connect to your own Octop Bot deployment. The iPhone app isn't on the App Store yet. |
+| On your phone | [iPhone / iPad (App Store)](https://apps.apple.com/app/id6838257776) · [Android APK](https://octop-bot.lynxce.cn/download.html) | Chat with a Lynxce account, or connect to your own Octop Bot deployment. iPhone and iPad need iOS 17 or later; the App Store version is not available in mainland China yet. |
+| For your whole company | [Enterprise](#enterprise) · [Deployment guide (Chinese)](docs/octop-bot-enterprise-onprem.md) | A dedicated instance on Lynxce Cloud, or an offline install on your own server. |
 | Hack on it or package it | [Run from source](#run-from-source) | See the end of this page. |
 
 The desktop packages include Python and the local Octop service, so there is nothing else to install; keep at least 2 GB free. Packages are served from Lynxce OSS. The download page lists a SHA-256 checksum for every file and each release ships a `SHA256SUMS.txt`, so you can verify what you downloaded. There are no Linux or Intel Mac packages yet; on those machines, run the web build with Docker.
@@ -139,7 +169,7 @@ The Windows app keeps its local workspace in `%USERPROFILE%\.octop-bot` by defau
 
 ## Architecture
 
-Octop Bot is an Electron desktop app with a complete local Octop service inside. The web build, NAS build and mobile apps talk to the same service.
+Octop Bot is an Electron desktop app with a complete local Octop service inside. The web build, NAS build and mobile apps talk to the same service. Enterprise instances on Lynxce Cloud and private deployments run that same service with enterprise mode turned on.
 
 ```mermaid
 flowchart LR
@@ -233,6 +263,13 @@ Local Bots keep their chats, attachments and working files on your computer (`%U
 <summary><b>Why didn't Chief create a group for me?</b></summary>
 
 Creating groups and new members requires tool calling. Switch to a model that supports it in the message box and try again.
+
+</details>
+
+<details>
+<summary><b>How do I get the enterprise edition?</b></summary>
+
+For a dedicated instance on Lynxce Cloud, select **Talk to us** on the [enterprise page](https://octop-bot.lynxce.cn/enterprise.html) or look at the [enterprise plans](https://octop-bot.lynxce.cn/pricing.html#enterprise) first. For a private deployment, contact us for the offline package and a licence and follow the [deployment guide (Chinese)](docs/octop-bot-enterprise-onprem.md); without a licence it runs with up to 3 accounts for a trial.
 
 </details>
 

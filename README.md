@@ -9,12 +9,12 @@
 告诉八爪鱼助手 Chief 你想完成什么。它会找来合适的 Bot，拉进同一个群聊，<br/>分工、接力、验收，直到把事情做完。
 
 [![最新版本](https://img.shields.io/github/v/release/alison-xx/octop-bot?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=f25c54)](https://github.com/alison-xx/octop-bot/releases)
-[![平台](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20x64%20%7C%20Apple%20%E8%8A%AF%E7%89%87%20Mac-555)](https://octop-bot.lynxce.cn/download.html)
+[![平台](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20iOS%20%7C%20Android%20%7C%20Web-555)](https://octop-bot.lynxce.cn/download.html)
 [![许可证](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-2f9e44)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/alison-xx/octop-bot?style=flat&label=Stars)](https://github.com/alison-xx/octop-bot)
 [![基于 Octop](https://img.shields.io/badge/%E5%9F%BA%E4%BA%8E-TencentCloud%2FOctop-1677ff)](https://github.com/TencentCloud/Octop)
 
-[**下载客户端**](https://octop-bot.lynxce.cn/download.html) · [产品官网](https://octop-bot.lynxce.cn/) · [功能一览](https://octop-bot.lynxce.cn/features.html) · [快速上手](https://octop-bot.lynxce.cn/guide.html) · [更新日志](CHANGELOG.md) · [English](README_EN.md)
+[**下载客户端**](https://octop-bot.lynxce.cn/download.html) · [产品官网](https://octop-bot.lynxce.cn/) · [功能一览](https://octop-bot.lynxce.cn/features.html) · [企业版](https://octop-bot.lynxce.cn/enterprise.html) · [网页版](https://bot.lynxce.cn) · [快速上手](https://octop-bot.lynxce.cn/guide.html) · [更新日志](CHANGELOG.md) · [English](README_EN.md)
 
 </div>
 
@@ -43,8 +43,11 @@ https://github.com/user-attachments/assets/bc79dce7-db0e-4f15-81d4-e76899e68eb9
 - **文件留在本机。** 本机 Bot 直接处理这台电脑上的文件、脚本和应用。附件、工具记录和思考过程默认不出本机。
 - **模型随你选。** 登录灵策智算账号，用 API Key 接入其他服务商，或者直接用本机模型，对话中随时切换。
 - **能力全都带上。** MCP 连接器、技能、知识库、长期记忆、飞书 / 企业微信 / Telegram 等 IM 频道，以及 Claude Code、OpenCode、Qwen Code 等外部 Agent，都可以装给任意一位 Bot。
+- **给 Bot 打电话。** 在手机和网页版上和 Bot 实时语音通话，边说边听，随时打断。通话里可以让 Bot 去办一件事，办完用语音告诉你结果；切到后台时通话以悬浮小窗继续。
+- **现成的 Bot 市场。** 从电商、销售、法务到研发，挑一位现成的行业专家，一键加进通讯录再按需修改。
 - **随叫随到。** `Ctrl+K`（Mac 用 `⌘K`）搜遍成员、群聊和历史私聊；桌面悬浮球让 Chief 一直在手边；关闭窗口后可留在托盘继续跑本机定时任务。
-- **哪里都能用。** 除了 Windows 和 Mac 客户端，还可以部署到 Docker 或飞牛 NAS 用浏览器打开，或者用 iOS、Android 原生客户端随身聊。
+- **哪里都能用。** Windows 和 Mac 客户端之外，可以直接打开网页版 [bot.lynxce.cn](https://bot.lynxce.cn)，部署到 Docker 或飞牛 NAS 用浏览器访问，或者用 iPhone、iPad、Android 原生客户端随身聊。
+- **企业版。** 管理员统一配好模型、公司 Bot、知识库和权限，员工用公司账号登录就能用；支持灵策云专属实例和私有化部署，详见[企业版](#企业版)。
 
 ## 客户端实拍
 
@@ -69,14 +72,41 @@ https://github.com/user-attachments/assets/bc79dce7-db0e-4f15-81d4-e76899e68eb9
 
 <sub>截图来自 macOS 客户端，城市编辑部、聊天内容和云端任务均为演示数据。</sub>
 
+## 企业版
+
+**管理员配一次，全员打开就能用。** 企业版给每家公司一套专属的 Octop Bot：管理员统一配好模型、公司 Bot、知识库和权限，员工用公司账号登录桌面、网页或手机，看到的就是配好的样子，不用自己填 Key，也不用挑模型。企业版内测中，按企业分批开通，可以在[官网企业版页面](https://octop-bot.lynxce.cn/enterprise.html)预约，套餐见[定价页](https://octop-bot.lynxce.cn/pricing.html#enterprise)。
+
+| 部署方式 | 说明 |
+| --- | --- |
+| 灵策云专属实例 | 每家公司一套独立实例和专属地址，和个人版云端分开。员工用灵策企业账号在浏览器里授权登录；成员、部门、席位、余额和发票沿用灵策企业空间，模型用量记到企业钱包。 |
+| 私有化部署 | 用离线安装包装在公司自己的服务器上，全程不需要外网。按席位的许可证离线验签，接公司内网的 OpenAI 兼容模型，账号支持本地账号、LDAP / AD、企业微信、飞书、钉钉和 OIDC 单点登录。见[私有化部署手册](docs/octop-bot-enterprise-onprem.md)。 |
+
+| 能力 | 做什么 |
+| --- | --- |
+| 下发规则 | 模型、公司 Bot、知识库、连接器都可以下发给全公司、部门（含子部门）、分组、角色或个人，分「可用」「默认」「必选」「禁用」四档。保存前显示将影响多少人，还能以任意员工的身份预览他会拿到什么、来自哪条规则。 |
+| 公司 Bot 库 | 把 Bot 发布成带版本号的公司模板，锁住人设和技能；新版本一键推给还在旧版本的成员，不动他们的记忆和对话。 |
+| 公司知识库 | 谁能看、谁能编辑、谁能管理分开授权。打开「只能引用」后，员工和 Bot 只拿得到检索片段和出处，原文件下载不了。 |
+| 企业连接器与团队密钥 | 管理员用公司账号连好的连接器按规则下发，员工的 Bot 能调用，凭据只有维护人看得到。团队密钥只能写、不能读，只注入 Bot 在实例上运行的脚本，出现在工具结果里会被遮盖。 |
+| 用量与额度 | 按成员、部门、Bot、模型查看用量，批量设置员工月额度。员工的账户菜单显示本月企业额度，用完时提示联系管理员，不会引导充值。 |
+| 策略引擎 | 策略从全公司往下按部门、分组、角色、个人覆盖，「上限」类只能往更严改，锁定的值下级改不了，全部在服务端执行。已有本机执行上限和可用文件夹、连接器白名单、自建 Bot 数量、个人 Key、水印和动作记录。 |
+| 审计、动作记录和水印 | 12 类审计记录，按人、部门（含下级）、类别、时间筛选，导出 CSV 或 JSON。动作记录默认关，只记 Bot 调用的工具、目标和成败，不记参数和对话，保留 90 天。网页、桌面和手机的对话区可以铺上「姓名 · 账号」和时间水印。 |
+| 离职交接 | 员工离职后，Bot 的人设、技能和文件，知识库，定时任务交给指定的接收人；对话不转交，归档 90 天后删除。IM 渠道断开，个人连接器授权一并删除。 |
+| 成员与目录 | 灵策云实例跟随灵策企业组织，签名 Webhook 推送变更并定时对账。私有化部署从 LDAP / AD 按 OU 或按组同步部门和在职状态，目录里删除或禁用的员工自动停用并进入离职交接；也可以用邀请链接加人，并要求管理员审批。 |
+| 分级管理 | 模型、Bot、知识库、连接器、策略、审计、离职交接等后台模块各有单独的权限，可以只交给负责的人。 |
+| 手机企业空间 | iOS、Android 客户端在「设置 → 企业版」进入公司的企业空间，用浏览器授权登录，显示企业标识、本月企业额度和水印。各端的企业功能随新版本陆续推出。 |
+
+管理后台在 Bot 模式的「设置 → 企业」里，只对管理员显示；企业管理后台没有查看员工对话的入口。设计和实现说明见 [docs/octop-bot-enterprise.md](docs/octop-bot-enterprise.md)。
+
 ## 安装
 
 | 你想怎么用 | 选择 | 说明 |
 | --- | --- | --- |
+| 直接在浏览器里用 | [网页版 bot.lynxce.cn](https://bot.lynxce.cn) | 用灵策账号登录，不用安装。云端 Bot、云电脑和云端定时任务都在这里，手机浏览器也能打开。 |
 | 在 Windows 电脑上用 | [安装版 EXE 或免安装 ZIP](https://octop-bot.lynxce.cn/download.html) | Windows 10 / 11 x64。EXE 按向导安装；ZIP 完整解压后打开 `Octop Bot.exe`，保留同目录的资源文件。 |
 | 在 Mac 上用 | [磁盘映像 DMG](https://octop-bot.lynxce.cn/download.html) | Apple 芯片（M1 及更新）。打开 DMG，把 **Octop Bot** 拖进「应用程序」，再从那里启动。 |
 | 部署在 NAS 或服务器上，用浏览器打开 | [Docker 或飞牛 fnOS（FPK）](docs/octop-bot-nas.md) | 首次打开直接用灵策智算账号登录，或设置登录密码后自己配置模型，不需要向导口令。 |
-| 在手机上用 | [Android 安装包](https://octop-bot.lynxce.cn/download.html) · [iPhone（从源码构建）](mobile/README.md) | 用灵策账号直接对话，或连接自己部署的 Octop Bot。iPhone 版还没有上架 App Store。 |
+| 在手机上用 | [iPhone / iPad（App Store）](https://apps.apple.com/app/id6838257776) · [Android 安装包](https://octop-bot.lynxce.cn/download.html) | 用灵策账号直接对话，或连接自己部署的 Octop Bot。iPhone 和 iPad 需要 iOS 17 或更新版本，App Store 版暂未在中国大陆上架。 |
+| 给公司统一部署 | [企业版](#企业版) · [私有化部署手册](docs/octop-bot-enterprise-onprem.md) | 灵策云专属实例，或者用离线安装包装在公司服务器上。 |
 | 改代码或自己打包 | [从源码运行](#从源码运行) | 见本文末尾。 |
 
 桌面安装包自带 Python 和本地 Octop 服务，不需要另装依赖，留出 2 GB 以上空闲空间即可。安装包由灵策 OSS 分发，下载页为每个文件列出了 SHA-256，每个版本也附有 `SHA256SUMS.txt`，下载后比对一下就能确认文件完整。暂未提供 Linux 和 Intel Mac 安装包，这两类设备可以用 Docker 部署网页版。
@@ -139,7 +169,7 @@ Windows 客户端默认把本机工作区放在 `%USERPROFILE%\.octop-bot`。群
 
 ## 架构
 
-Octop Bot 是一个 Electron 桌面应用，里面跑着完整的本地 Octop 服务。网页版、NAS 版和手机客户端连接的是同一套服务。
+Octop Bot 是一个 Electron 桌面应用，里面跑着完整的本地 Octop 服务。网页版、NAS 版和手机客户端连接的是同一套服务。企业版的灵策云专属实例和私有化部署也跑同一套服务，只是打开了企业模式。
 
 ```mermaid
 flowchart LR
@@ -235,6 +265,13 @@ cd dashboard && npx tsc -b     # 前端类型检查
 <summary><b>为什么 Chief 没有帮我建群？</b></summary>
 
 建群、补建成员需要模型调用工具。请在输入框里换一个支持工具调用的模型再试。
+
+</details>
+
+<details>
+<summary><b>企业版怎么开通？</b></summary>
+
+灵策云专属实例：在[官网企业版页面](https://octop-bot.lynxce.cn/enterprise.html)点「预约开通」，或先看[企业版套餐](https://octop-bot.lynxce.cn/pricing.html#enterprise)。私有化部署：联系我们拿到离线安装包和许可证，按[部署手册](docs/octop-bot-enterprise-onprem.md)安装；没装许可证时最多可以开 3 个账号试用。
 
 </details>
 
