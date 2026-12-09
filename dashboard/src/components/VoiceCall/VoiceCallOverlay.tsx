@@ -384,7 +384,13 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   const errorAction = callErrorAction(errorCode);
 
   const content = (
-    <div className={styles.backdrop}>
+    <div
+      className={styles.backdrop}
+      // A click beside the panel must not take focus out of the call.
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) event.preventDefault();
+      }}
+    >
       <div
         ref={root}
         className={styles.panel}

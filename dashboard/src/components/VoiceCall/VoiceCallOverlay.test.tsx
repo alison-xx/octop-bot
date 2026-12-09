@@ -224,4 +224,13 @@ describe("VoiceCallOverlay status", () => {
         .filter((node) => !node.textContent),
     ).toHaveLength(0);
   });
+
+  it("keeps focus in the call when the backdrop is clicked", () => {
+    renderCall();
+    const dialog = screen.getByRole("dialog");
+    const backdrop = dialog.parentElement!;
+    // Default prevented: the browser leaves focus where it was.
+    expect(fireEvent.mouseDown(backdrop)).toBe(false);
+    expect(fireEvent.mouseDown(dialog)).toBe(true);
+  });
 });
