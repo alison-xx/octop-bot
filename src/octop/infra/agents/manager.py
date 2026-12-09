@@ -1113,6 +1113,12 @@ class AgentManager:
                         self._repos.agent_repo,
                         spec.user_id,
                     )
+                if kind == "expert":
+                    from octop.infra.enterprise.policies import (  # noqa: PLC0415
+                        assert_may_create_bot,
+                    )
+
+                    assert_may_create_bot(self._repos, spec.user_id)
                 apply_workspace_root_to_config(
                     self._repos.user_policy_repo,
                     spec.user_id,

@@ -12,6 +12,8 @@ from octop.api.common.bot_desktop import ModelKeyServices, Owner
 from octop.api.deps import get_server
 from octop.infra.agents.providers import lynxce as models
 from octop.infra.agents.providers import own_keys
+from octop.infra.db.services import SharedServices
+from octop.infra.enterprise import policies
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
 
@@ -78,6 +80,14 @@ def _view(key: own_keys.OwnKey) -> OwnKeyView:
     return OwnKeyView.model_validate(key.public())
 
 
+async def _own_keys_allowed(services: SharedServices, user_id: int) -> None:
+    """Company policy ``personal.own_keys_allowed`` (enterprise members; off by default)."""
+    allowed = await asyncio.to_thread(
+        policies.enforced, services.repos, user_id, policies.PERSONAL_OWN_KEYS
+    )
+    policies.raise_if_denied(bool(allowed))
+
+
 async def _rebuild(server: OctopServer, user_id: int) -> None:
     if server.app_runtime is not None:
         await server.app_runtime.agent_registry.on_account_model_selected(user_id)
@@ -107,9 +117,11 @@ def list_keys(user: Owner, services: ModelKeyServices) -> OwnKeyList:
     summary="Add my own model vendor key",
     description="Checks the key with the vendor (its model list) before keeping it. The key is "
     "stored encrypted for this user only and never returned. Chats on it are billed by the "
-    "vendor, not in Lynxce credits.",
+    "vendor, not in Lynxce credits. On an enterprise instance the company policy "
+    "personal.own_keys_allowed must allow it (403 ENTERPRISE_POLICY_DENIED otherwise).",
 )
 async def add_key(body: AddKey, user: Owner, services: ModelKeyServices) -> OwnKeyView:
+    await _own_keys_allowed(services, user.id)
     key = await own_keys.add_key(
         services,
         user.id,
@@ -168,6 +180,7 @@ async def use_model(
     services: ModelKeyServices,
     server: Annotated[OctopServer, Depends(get_server)],
 ) -> OwnKeyList:
+    await _own_keys_allowed(services, user.id)
     await models.select_own_model(services, user.id, key_id, body.model_id)
     await _rebuild(server, user.id)
     return list_keys(user, services)

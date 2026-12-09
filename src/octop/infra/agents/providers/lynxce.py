@@ -456,9 +456,13 @@ def _is_own(connection: object) -> bool:
 
 
 def _own(services: SharedServices, user_id: int, data: dict[str, Any]) -> AccountModel | None:
-    """The user's own vendor key; ``None`` once it was removed (back to the default)."""
+    """The user's own vendor key; ``None`` once it was removed (back to the default) or the
+    company policy ``personal.own_keys_allowed`` stops it, checked on every turn."""
     from octop.infra.agents.providers.own_keys import own_selection  # noqa: PLC0415
+    from octop.infra.enterprise import policies  # noqa: PLC0415
 
+    if not policies.enforced(services.repos, user_id, policies.PERSONAL_OWN_KEYS):
+        return None
     return own_selection(services, user_id, data["connection"], data["model"])
 
 

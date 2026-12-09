@@ -35,6 +35,7 @@ from octop.infra.db.repos.knowledge_acl import KnowledgeAclRepo
 from octop.infra.db.repos.org_assignments import OrgAssignmentRepo
 from octop.infra.db.repos.org_departments import OrgDepartmentRepo
 from octop.infra.db.repos.org_installs import OrgInstallRepo
+from octop.infra.db.repos.org_policies import OrgPolicyRepo
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfigRepo
 from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.providers import ProviderRepo
@@ -107,6 +108,7 @@ class RepoBundle:
     org_assignment_repo: OrgAssignmentRepo
     org_department_repo: OrgDepartmentRepo
     org_install_repo: OrgInstallRepo
+    org_policy_repo: OrgPolicyRepo
     knowledge_acl_repo: KnowledgeAclRepo
     user_totp_repo: UserTotpRepo
     user_webauthn_repo: UserWebauthnRepo
@@ -161,6 +163,7 @@ class RepoBundle:
             org_assignment_repo=OrgAssignmentRepo(db),
             org_department_repo=OrgDepartmentRepo(db),
             org_install_repo=OrgInstallRepo(db),
+            org_policy_repo=OrgPolicyRepo(db),
             knowledge_acl_repo=KnowledgeAclRepo(db),
             user_totp_repo=UserTotpRepo(db),
             user_webauthn_repo=UserWebauthnRepo(db),
@@ -269,6 +272,10 @@ class SharedServices:
     @property
     def org_install_repo(self) -> OrgInstallRepo:
         return self.repos.org_install_repo
+
+    @property
+    def org_policy_repo(self) -> OrgPolicyRepo:
+        return self.repos.org_policy_repo
 
     @property
     def knowledge_acl_repo(self) -> KnowledgeAclRepo:

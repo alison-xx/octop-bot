@@ -1233,7 +1233,8 @@
     "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys.",
     "GIT_NO_CHANGES": "There are no changes to commit.",
     "GIT_COMMIT_MESSAGE_INVALID": "The model did not return a usable commit message; please write one.",
-    "GIT_PUSH_DETACHED": "Cannot push while HEAD is detached."
+    "GIT_PUSH_DETACHED": "Cannot push while HEAD is detached.",
+    "ENTERPRISE_POLICY_DENIED": "Your company's policy does not allow this. Contact your company administrator."
   },
   "nav": {
     "octopBot": "Octop Bot",
@@ -10979,7 +10980,8 @@
         "license": "License",
         "invites": "Invites",
         "knowledge": "Knowledge bases",
-        "usage": "Usage & quotas"
+        "usage": "Usage & quotas",
+        "policies": "Policies"
       },
       "models": {
         "title": "Company models",
@@ -11218,7 +11220,50 @@
         },
         "loadFailed": "Couldn't load the preview"
       },
-      "myQuota": "Company quota this month {{used}} / {{limit}}"
+      "myQuota": "Company quota this month {{used}} / {{limit}}",
+      "policies": {
+        "intro": "Policies decide what members can do. The server enforces them; clients only hide what would be refused. Pick a scope: company-wide values apply to everyone, and departments, groups, roles and members can override them. Ceiling policies can only get stricter further down, and a locked value cannot be changed by narrower scopes.",
+        "scope": "Scope",
+        "setHere": "Set here",
+        "inherit": "Inherited",
+        "lock": "Lock",
+        "unlimited": "No limit",
+        "on": "On",
+        "off": "Off",
+        "save": "Save",
+        "saved": "Saved",
+        "saveFailed": "Could not save",
+        "loadFailed": "Could not load policies",
+        "ceilingHint": "(Ceiling: narrower scopes can only make it stricter.)",
+        "previewTitle": "Preview as a member",
+        "previewPick": "Choose a member",
+        "from": "From: {{scope}}",
+        "fromDefault": "Default",
+        "lockedBy": "Locked by {{scope}}",
+        "notBound": "This is a system administrator account; company policies do not bind it.",
+        "keys": {
+          "data_watermark": {
+            "title": "Watermark",
+            "text": "Cover the Bot window on web and desktop with the member's name, account and the time. Company-wide only."
+          },
+          "data_action_recording": {
+            "title": "Record Bot actions",
+            "text": "Record which tools Bots call, kept 90 days, under Bot actions in the audit log. Company-wide only."
+          },
+          "bots_self_create": {
+            "title": "Members may create Bots",
+            "text": "When off, members only use the Bots the company gives them; creating, installing from the market and importing are refused."
+          },
+          "bots_max": {
+            "title": "Bots per member",
+            "text": "How many Bots a member may own. Bots the company gives them do not count against it."
+          },
+          "personal_own_keys_allowed": {
+            "title": "Allow personal API keys",
+            "text": "Off by default so company data does not go through members' private model accounts. When off, a saved personal key stops at its next request and the Bot uses the company's models."
+          }
+        }
+      }
     }
   },
   "botFriends": {

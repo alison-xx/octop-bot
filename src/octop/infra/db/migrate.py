@@ -172,6 +172,20 @@ def _ensure_invite_approval_schema(db: DatabasePool) -> None:
     _ensure_column(db, "user_invites", "department_id", "TEXT")
 
 
+def _ensure_org_policies_schema(db: DatabasePool) -> None:
+    """Migration 043 on SQLite, idempotent: ``org_policies``, then the company data switches
+    copied from ``settings`` when that table exists (a very old database may lack it)."""
+    path = next(p for version, p in _discover(db.dialect) if version == 43)
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("CREATE TABLE")
+    copy = sql.index("INSERT INTO org_policies")
+    with db.connect() as conn:
+        conn.executescript(sql[start:copy])
+    if _table_exists(db, "settings"):
+        with db.connect() as conn:
+            conn.executescript(sql[copy : sql.index("UPDATE _schema_version")])
+
+
 def _ensure_knowledge_acl_schema(db: DatabasePool) -> None:
     """Migration 041 on SQLite, idempotent: ``knowledge_base_acl``, then the file-access column."""
     if not _table_exists(db, "knowledge_bases"):
@@ -2791,6 +2805,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 37:
         _ensure_org_departments_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 43:
+        _ensure_org_policies_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
