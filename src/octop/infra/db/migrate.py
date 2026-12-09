@@ -173,11 +173,25 @@ def _ensure_invite_approval_schema(db: DatabasePool) -> None:
 
 
 def _ensure_org_connectors_schema(db: DatabasePool) -> None:
-    """Migration 044, idempotent on either dialect: the company-owned connector flag.
+    """Migration 045, idempotent on either dialect: the company-owned connector flag.
     Also run when a recorded version skipped the file."""
     if not _table_exists(db, "connectors"):
         return
     _ensure_column(db, "connectors", "org_owned", "INTEGER NOT NULL DEFAULT 0")
+
+
+def _ensure_org_policies_schema(db: DatabasePool) -> None:
+    """Migration 044 on SQLite, idempotent: ``org_policies``, then the company data switches
+    copied from ``settings`` when that table exists (a very old database may lack it)."""
+    path = next(p for version, p in _discover(db.dialect) if version == 44)
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("CREATE TABLE")
+    copy = sql.index("INSERT INTO org_policies")
+    with db.connect() as conn:
+        conn.executescript(sql[start:copy])
+    if _table_exists(db, "settings"):
+        with db.connect() as conn:
+            conn.executescript(sql[copy : sql.index("UPDATE _schema_version")])
 
 
 def _ensure_knowledge_acl_schema(db: DatabasePool) -> None:
@@ -2683,7 +2697,7 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_audit_categories_schema(db)
             if max_version >= 42:
                 _ensure_invite_approval_schema(db)
-            if max_version >= 44:
+            if max_version >= 45:
                 _ensure_org_connectors_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
@@ -2742,7 +2756,7 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_audit_categories_schema(db)
     if max_version >= 42:
         _ensure_invite_approval_schema(db)
-    if max_version >= 44:
+    if max_version >= 45:
         _ensure_org_connectors_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
@@ -2806,12 +2820,17 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
+    if version == 44:
+        _ensure_org_policies_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
     if version == 42:
         _ensure_invite_approval_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
-    if version == 44:
+    if version == 45:
         _ensure_org_connectors_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))

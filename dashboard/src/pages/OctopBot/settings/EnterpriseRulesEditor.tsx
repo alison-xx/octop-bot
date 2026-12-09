@@ -21,7 +21,7 @@ const SUBJECTS: AssignmentSubject[] = [
   "user",
 ];
 const MODES: AssignmentMode[] = ["available", "default", "required", "denied"];
-const ROLES = ["user", "org_admin", "org_owner"];
+export const ROLES = ["user", "org_admin", "org_owner"];
 
 interface Option {
   value: string;
@@ -35,7 +35,7 @@ interface Choices {
 }
 
 /** Departments, groups and members to pick from; each list may be empty without access. */
-function useChoices(): Choices {
+export function useChoices(): Choices {
   const [choices, setChoices] = useState<Choices>({
     department: [],
     group: [],
