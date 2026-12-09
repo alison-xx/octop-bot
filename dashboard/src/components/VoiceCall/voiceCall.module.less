@@ -757,9 +757,15 @@
   background: @hangup-red;
   box-shadow: 0 10px 24px rgba(239, 68, 68, 0.35);
   cursor: pointer;
-  transition: transform 0.12s;
-  &:active {
+  transition:
+    transform 0.12s,
+    opacity 0.15s;
+  &:not(:disabled):active {
     transform: scale(0.95);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
   }
   &:focus-visible {
     outline: 3px solid fade(@hangup-red, 45%);
@@ -912,6 +918,10 @@
 .miniHangup {
   color: #fff;
   background: @hangup-red;
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
 }
 
 // ── Composer button ────────────────────────────────────────────────────

@@ -23,6 +23,7 @@ const snapshot: CallSnapshot = {
   task: null,
   taskAnswered: false,
   interruptions: 0,
+  ending: false,
 };
 
 function fakeEngine() {
@@ -173,5 +174,54 @@ describe("VoiceCallOverlay small window", () => {
     expect(screen.getByRole("dialog")).toHaveAttribute("data-phase", "live");
     expect(engine.hangup).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("VoiceCallOverlay status", () => {
+  function renderCall() {
+    const engine = fakeEngine();
+    render(
+      <VoiceCallOverlay
+        view={{ kind: "engine", engine: engine as unknown as VoiceCallEngine }}
+        botName="Bot"
+        botAvatar={null}
+        findVoice={() => undefined}
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    return engine;
+  }
+
+  it("says it is hanging up and takes no second press meanwhile", () => {
+    const engine = renderCall();
+    act(() => engine.set({ ending: true, muted: true }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(
+      dialog.getAllByText("voiceCall.status.ending").length,
+    ).toBeGreaterThan(0);
+    expect(
+      dialog.getByRole("button", { name: "voiceCall.hangup" }),
+    ).toBeDisabled();
+    expect(
+      dialog.getByRole("button", { name: "voiceCall.unmute" }),
+    ).toBeDisabled();
+  });
+
+  it("shows no empty notice for a code it has no words for", () => {
+    const engine = renderCall();
+    act(() =>
+      engine.set({
+        notice: { code: "something_new", at: performance.now() },
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    // Only the screen-reader status line remains.
+    expect(
+      within(dialog)
+        .queryAllByRole("status")
+        .filter((node) => !node.textContent),
+    ).toHaveLength(0);
   });
 });

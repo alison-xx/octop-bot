@@ -91,6 +91,8 @@ export interface CallSnapshot {
   taskAnswered: boolean;
   /** Bumped on every interruption, so the UI can flash. */
   interruptions: number;
+  /** Hang-up sent; waiting for the server to close the call. */
+  ending: boolean;
 }
 
 export interface CallEngineOptions {
@@ -171,6 +173,7 @@ export class VoiceCallEngine {
       task: null,
       taskAnswered: false,
       interruptions: 0,
+      ending: false,
     };
   }
 
@@ -560,11 +563,12 @@ export class VoiceCallEngine {
 
   hangup() {
     const { phase } = this.state;
-    if (phase === "ended" || phase === "failed") return;
+    if (phase === "ended" || phase === "failed" || this.hangingUp) return;
     this.hangingUp = true;
     this.flushPlayback();
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
       this.sendJson({ type: "hangup" });
+      this.patch({ ending: true });
       this.later(() => this.finish("hangup", this.elapsed()), HANGUP_GRACE_MS);
     } else {
       this.finish("hangup", this.elapsed());
