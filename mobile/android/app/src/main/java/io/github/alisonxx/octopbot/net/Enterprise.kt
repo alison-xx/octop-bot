@@ -66,13 +66,29 @@ data class EnterpriseInstance(val url: String, val status: Status) {
     }
 }
 
+/** A member's monthly company quota on a hosted company instance (`/api/enterprise/me/quota`). */
+data class EnterpriseQuota(val monthly: Double, val used: Double) {
+    companion object {
+        /** null when the member shares the company credits (`limited: false`) or the body is unusable. */
+        fun parse(json: JsonElement?): EnterpriseQuota? {
+            val body = json.asObject() ?: return null
+            if (body.bool("limited") != true) return null
+            val monthly = body.double("monthly_credits") ?: return null
+            return EnterpriseQuota(monthly, body.double("used_credits") ?: 0.0)
+        }
+    }
+}
+
 /** What Settings knows about enterprise plans on this server. */
 sealed interface EnterpriseOffer {
     /** Not offered here (self-hosted, phone-only, or the cloud's flag is off). */
     data object Off : EnterpriseOffer
 
-    /** Signed in to a company's own space (`server-info.enterprise`): its name, possibly empty. */
-    data class Space(val organization: String) : EnterpriseOffer
+    /**
+     * Signed in to a company's own space (`server-info.enterprise`): its name, possibly empty, and the
+     * member's monthly [quota] when Lynxce enforces one.
+     */
+    data class Space(val organization: String, val quota: EnterpriseQuota? = null) : EnterpriseOffer
 
     /** Offered; [discovery] is null when the account's standing could not be read (the plain invitation shows). */
     data class Standing(val discovery: EnterpriseDiscovery?) : EnterpriseOffer {
@@ -89,7 +105,10 @@ suspend fun ServerBackend.enterpriseOffer(): EnterpriseOffer {
     val info = runCatching { call("GET", "/api/octop-bot/server-info") }.getOrNull().asObject() ?: return EnterpriseOffer.Off
     if (info.bool("enterprise") == true) {
         val me = runCatching { call("GET", "/api/enterprise/me") }.getOrNull().asObject()
-        return EnterpriseOffer.Space(me?.str("organization_name")?.trim().orEmpty())
+        val name = me?.str("organization_name")?.trim().orEmpty()
+        // A private deployment has no Lynxce, so no member quota (web: the account menu's `company`).
+        if (info.obj("capabilities")?.bool("enterprise_license") == true) return EnterpriseOffer.Space(name)
+        return EnterpriseOffer.Space(name, EnterpriseQuota.parse(runCatching { call("GET", "/api/enterprise/me/quota") }.getOrNull()))
     }
     if (!isCloud || info.obj("capabilities")?.bool("enterprise_offer") != true) return EnterpriseOffer.Off
     return EnterpriseOffer.Standing(runCatching { EnterpriseDiscovery.parse(call("GET", "/api/octop-bot/enterprise/discover")) }.getOrNull())

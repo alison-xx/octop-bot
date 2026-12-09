@@ -60,12 +60,28 @@ struct EnterpriseInstance: Equatable {
     var canEnter: Bool { status == .active || status == .sleeping }
 }
 
+/// A member's monthly company quota on a hosted company instance (`/api/enterprise/me/quota`).
+struct EnterpriseQuota: Equatable {
+    var monthly: Double
+    var used: Double
+
+    /// nil when the member shares the company credits (`limited: false`) or the body is unusable.
+    init?(json: Any?) {
+        guard let body = json as? [String: Any], body["limited"] as? Bool == true,
+              let monthly = (body["monthly_credits"] as? NSNumber)?.doubleValue
+        else { return nil }
+        self.monthly = monthly
+        used = (body["used_credits"] as? NSNumber)?.doubleValue ?? 0
+    }
+}
+
 /// What Settings knows about enterprise plans on this server.
 enum EnterpriseOffer: Equatable {
     /// Not offered here (self-hosted, phone-only, or the cloud's flag is off).
     case off
-    /// Signed in to a company's own space (`server-info.enterprise`): its name, possibly empty.
-    case space(String)
+    /// Signed in to a company's own space (`server-info.enterprise`): its name, possibly empty, and
+    /// the member's monthly quota when Lynxce enforces one.
+    case space(String, quota: EnterpriseQuota?)
     /// Offered; nil when the account's standing could not be read (the plain invitation shows).
     case standing(EnterpriseDiscovery?)
 
@@ -83,7 +99,12 @@ extension ServerBackend {
         guard let info = try? await json(.get, "/api/octop-bot/server-info") as? [String: Any] else { return .off }
         if info["enterprise"] as? Bool == true {
             let me = try? await json(.get, "/api/enterprise/me") as? [String: Any]
-            return .space((me?["organization_name"] as? String ?? "").trimmingCharacters(in: .whitespaces))
+            let name = (me?["organization_name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            // A private deployment has no Lynxce, so no member quota (web: the account menu's `company`).
+            let capabilities = info["capabilities"] as? [String: Any]
+            guard capabilities?["enterprise_license"] as? Bool != true else { return .space(name, quota: nil) }
+            let quota = try? await json(.get, "/api/enterprise/me/quota")
+            return .space(name, quota: EnterpriseQuota(json: quota))
         }
         guard isCloud,
               let capabilities = info["capabilities"] as? [String: Any],
