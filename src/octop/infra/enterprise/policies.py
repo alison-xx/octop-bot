@@ -173,6 +173,57 @@ PERSONAL_OWN_KEYS = register(
 )
 
 
+def local_dir(raw: str) -> str:
+    """An absolute folder (``/…``, ``C:/…``) or one under the user's home (``~/…``)."""
+    path = raw.replace("\\", "/")
+    while "//" in path:
+        path = path.replace("//", "/")
+    if len(path) > 1:
+        path = path.rstrip("/") or "/"
+    drive = len(path) >= 2 and path[1] == ":" and path[0].isalpha()
+    if drive:
+        path = path[0].upper() + path[1:]
+        if len(path) == 2:
+            path += "/"
+    if not (path.startswith("/") or path == "~" or path.startswith("~/") or drive):
+        raise ValueError("expected an absolute folder or one under ~/")
+    if drive and path[2:3] != "/":
+        raise ValueError("expected an absolute folder or one under ~/")
+    if any(part in (".", "..") for part in path.split("/")):
+        raise ValueError("folders may not contain . or ..")
+    return path
+
+
+def dir_within(path: str, folder: str) -> bool:
+    """Whether *path* is *folder* or lies inside it (both cleaned by ``local_dir``)."""
+    if path[1:2] == ":" and folder[1:2] == ":":
+        path, folder = path.lower(), folder.lower()
+    return path == folder or path.startswith(folder.rstrip("/") + "/")
+
+
+EXEC_LOCAL_CEILING = register(
+    PolicySpec(
+        "exec.local_ceiling",
+        "enum",
+        "ask",
+        "always",
+        ceiling=True,
+        options=("never", "ask", "always"),
+    )
+)
+EXEC_LOCAL_DIRS = register(
+    PolicySpec(
+        "exec.local_dirs",
+        "list",
+        None,
+        None,
+        ceiling=True,
+        normalize_item=local_dir,
+        narrower_item=dir_within,
+    )
+)
+
+
 def _connector_kind(item: str) -> str:
     from octop.infra.connectors.catalog import get_catalog_entry  # noqa: PLC0415
     from octop.infra.connectors.custom_mcp import is_custom_mcp_kind  # noqa: PLC0415

@@ -624,8 +624,11 @@ class AgentManager:
         plugin_manager: PluginManager | None = None,
     ) -> None:
         from octop.infra.cloud.devices.hub import DeviceHub
+        from octop.infra.enterprise.local_exec import refusal
 
-        self.local_devices = DeviceHub()
+        self.local_devices = DeviceHub(
+            guard=lambda owner, root, home: refusal(repos, owner, root, home)
+        )
         self._repos = repos
         self._paths = paths
         from octop.infra.control.desktop.bot_apps import BotComputer
@@ -6263,17 +6266,20 @@ class AgentManager:
             if tenant and not row.is_shared:
                 from octop.infra.agents.bot_workspace import is_private_bot
                 from octop.infra.cloud.devices.tools import LocalDesktopTools
+                from octop.infra.enterprise.local_exec import local_allowed
 
                 if not is_private_bot(row):
+                    device_owner = row.user_id
                     agent_middleware.append(
                         LocalDesktopTools(
                             self.local_devices,
-                            row.user_id,
+                            device_owner,
                             row.name,
                             row.agent_id,
                             self._repos.thread_repo,
                             lambda: self.get_agent(row.agent_id).workspace,
                             self._repos.user_repo,
+                            local_allowed=lambda: local_allowed(self._repos, device_owner),
                         )
                     )
             tasks = TaskStore(self._repos.settings_repo)

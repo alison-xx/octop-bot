@@ -35,7 +35,7 @@ import {
   type WorkbuddyLoginResult,
   type BotUpdateStatus,
 } from "../shared/ipc-contract";
-import { connectLocalDevice, disconnectLocalDevice } from "./local-device/connection";
+import { connectLocalDevice, disconnectLocalDevice, setLocalDeviceOrigins } from "./local-device/connection";
 import { resolveAppVersion } from "./app-version";
 import { BOT_HOME_PATH, BOT_PRODUCT_NAME, isBotProduct } from "../shared/product";
 import { desktopLog, installDesktopLog } from "./log/desktop-log";
@@ -1327,6 +1327,20 @@ function repoRootWithGit(start: string): string | null {
   return null;
 }
 
+/** Connect a local folder to the cloud Bots: Lynxce Cloud or the company server IT set up. */
+function localDeviceItems(current: string | null, zh: boolean): MenuItemConstructorOptions[] {
+  if (current !== LYNXCE_CLOUD_ORIGIN && current !== enterprisePreconfig?.server) return [];
+  return [
+    { label: zh ? "连接本机文件夹…" : "Connect a local folder…", click: () => {
+      const win = BrowserWindow.getFocusedWindow();
+      if (win) void connectLocalDevice(win, zh).catch((error: Error) => dialog.showErrorBox(
+        zh ? "本机连接" : "Desktop connection", error.message,
+      ));
+    } },
+    { label: zh ? "断开本机连接" : "Disconnect this desktop", click: disconnectLocalDevice },
+  ];
+}
+
 /** "Server" submenu: this computer's service, recent self-hosted servers, or a new one. */
 function serverMenuItems(): MenuItemConstructorOptions[] {
   if (!botOnly || !serverChoice) return [];
@@ -1334,7 +1348,10 @@ function serverMenuItems(): MenuItemConstructorOptions[] {
   const { current, recent } = serverChoice.load();
   if (enterprisePreconfig?.lock) {
     const host = new URL(enterprisePreconfig.server).host;
-    return [{ label: enterprisePreconfig.name ? `${enterprisePreconfig.name} · ${host}` : host, enabled: false }];
+    return [
+      { label: enterprisePreconfig.name ? `${enterprisePreconfig.name} · ${host}` : host, enabled: false },
+      ...localDeviceItems(current, zh),
+    ];
   }
   return [
     {
@@ -1352,15 +1369,7 @@ function serverMenuItems(): MenuItemConstructorOptions[] {
           checked: current === LYNXCE_CLOUD_ORIGIN,
           click: () => serverPicker?.switchTo(LYNXCE_CLOUD_ORIGIN),
         },
-        ...(current === LYNXCE_CLOUD_ORIGIN ? [
-          { label: zh ? "连接本机文件夹…" : "Connect a local folder…", click: () => {
-            const win = BrowserWindow.getFocusedWindow();
-            if (win) void connectLocalDevice(win, zh).catch((error: Error) => dialog.showErrorBox(
-              zh ? "本机连接" : "Desktop connection", error.message,
-            ));
-          } },
-          { label: zh ? "断开本机连接" : "Disconnect this desktop", click: disconnectLocalDevice },
-        ] : []),
+        ...localDeviceItems(current, zh),
         ...recent.filter((origin) => origin !== LYNXCE_CLOUD_ORIGIN).map((origin): MenuItemConstructorOptions => ({
           label: new URL(origin).host,
           type: "radio",
@@ -1604,6 +1613,7 @@ async function boot(): Promise<void> {
       console.warn(`[enterprise] ignoring ${preconfig.path}: ${preconfig.reason}`);
     }
     enterprisePreconfig = preconfig?.ok ? preconfig.preconfig : null;
+    setLocalDeviceOrigins(enterprisePreconfig ? [enterprisePreconfig.server] : []);
     if (firstLaunch && !enterprisePreconfig) {
       showWorkspaceLogin ||= !pendingDeepPath;
       serverChoice.select(null);

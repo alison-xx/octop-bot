@@ -16,6 +16,8 @@ from octop.infra.cloud.devices.hub import DeviceHub, DeviceId, DeviceSession, Lo
 from octop.infra.cloud.devices.transfers import FileBytes
 from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.desktop import bot_cloud_enabled
+from octop.infra.enterprise import local_exec
+from octop.infra.enterprise.policies import raise_if_denied
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
 from octop.infra.users.identity import User
@@ -26,6 +28,14 @@ router = APIRouter(prefix="/local-devices")
 class DesktopIdentity(BaseModel):
     device_id: DeviceId
     label: str = Field(min_length=1, max_length=80)
+    root: str = Field(
+        default="",
+        max_length=1024,
+        description="The folder chosen on the desktop; company policy may limit it.",
+    )
+    home: str = Field(
+        default="", max_length=1024, description="The desktop user's home folder, for `~/…`."
+    )
 
 
 class Ticket(BaseModel):
@@ -48,6 +58,11 @@ class DevicePlacement(PlacementChoice):
     devices: dict[str, str] = Field(
         description="Currently connected device IDs and names owned by this account."
     )
+
+
+def _repos(server: OctopServer) -> object:
+    # Without services an enterprise policy cannot be read, and that refuses.
+    return server.services.repos if server.services is not None else None
 
 
 def _owned_bot(server: OctopServer, user: User, agent_id: str) -> SettingsRepo:
@@ -95,11 +110,23 @@ async def change_placement(
     server: OctopServer = Depends(get_server),
 ) -> PlacementChoice:
     settings = await asyncio.to_thread(_owned_bot, server, user, agent_id)
+    if choice.default != "cloud":
+        allowed = await asyncio.to_thread(local_exec.local_allowed, _repos(server), user.id)
+        raise_if_denied(allowed)
     await asyncio.to_thread(set_bot_placement, settings, agent_id, choice.default)
     return choice
 
 
-@router.post("/ticket", response_model=Ticket, summary="Connect my desktop to my cloud Bots")
+@router.post(
+    "/ticket",
+    response_model=Ticket,
+    summary="Connect my desktop to my cloud Bots",
+    description=(
+        "On an enterprise instance, company policy (`exec.local_ceiling`, `exec.local_dirs`) "
+        "may refuse the connection with `ENTERPRISE_POLICY_DENIED`; it is checked again before "
+        "every operation."
+    ),
+)
 async def pair(
     identity: DesktopIdentity,
     user: User = Depends(current_user),
@@ -107,9 +134,12 @@ async def pair(
 ) -> Ticket:
     if not bot_cloud_enabled() or user.is_admin or server.app_runtime is None:
         raise OctopError.localized(ErrorCode.FORBIDDEN)
+    await asyncio.to_thread(
+        local_exec.assert_may_connect, _repos(server), user.id, identity.root, identity.home
+    )
     try:
         key = server.app_runtime.agent_registry.local_devices.tickets.issue(
-            user.id, identity.device_id, identity.label
+            user.id, identity.device_id, identity.label, root=identity.root, home=identity.home
         )
     except ValueError as exc:
         raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
@@ -145,7 +175,9 @@ async def device_socket(ws: WebSocket) -> None:
     if ticket is None:
         await ws.close(code=1008)
         return
-    session = hub.connect(ticket.owner, ticket.device_id, ticket.label)
+    session = hub.connect(
+        ticket.owner, ticket.device_id, ticket.label, root=ticket.root, home=ticket.home
+    )
 
     async def receive() -> None:
         await ws.send_json({"kind": "connected"})

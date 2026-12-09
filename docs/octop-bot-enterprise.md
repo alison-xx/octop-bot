@@ -702,6 +702,20 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - 检查点：新增连接器和新增自定义 MCP 服务器时拒绝，返回 `ENTERPRISE_POLICY_DENIED`；删除不拦。已经加过的连接器不删，成员的连接器列表里标「公司策略不允许」（`usable: false`），每回合都不带上。同事共享的连接器要同时满足同事和使用者两个人的策略。
 - 每回合的过滤装在 `ConnectorRepo.list_visible` 上（启动时 `set_usage_policy` 装入 `infra/connectors/policy.py`），所以组装 MCP 的各条路径都经过它；自定义 MCP 另外在 `custom_harness_configs` 和可选名单里检查。读策略失败按最严处理。
 
+### 13.18 E2b 本机执行上限（实现说明）
+
+- 两个新键，注册在 `infra/enterprise/policies.py`，判断在 `infra/enterprise/local_exec.py`，没有迁移：
+
+  | 键 | 类型 | 默认 | 说明 |
+  |---|---|---|---|
+  | `exec.local_ceiling` | `never` / `ask` / `always`，上限 | `ask` | `never` 时不能连接本机，已连接的电脑下一步就停。桌面端每一步都请员工确认，所以 `ask` 和 `always` 目前效果相同 |
+  | `exec.local_dirs` | 文件夹列表或不限，上限 | 不限 | 员工连接时选的文件夹必须是其中之一或它的子文件夹。填绝对路径（`/…`、`C:/…`）或 `~/…`，含 `.`、`..` 的拒收；下级只能填上级列表里的文件夹或其子文件夹；Windows 盘符不分大小写 |
+
+- 服务端三处检查，都读当时的策略：`POST /api/octop-bot/local-devices/ticket`（桌面端带上所选文件夹 `root` 和用户目录 `home`，不允许就返回 `ENTERPRISE_POLICY_DENIED`）；`DeviceHub.request` 在每一步发给桌面端之前（拒绝时把原因告诉模型，桌面端收不到这一步；读策略出错同样拒绝）；`LocalDesktopTools` 每次调模型时，`never` 就把本机工具从这一回合拿掉。`PUT /local-devices/placement/{agent_id}` 在 `never` 时不能选 `local` / `auto`。
+- 文件夹是桌面端连接时报上来的。员工若改装客户端报别的文件夹，桌面端每一步的确认框仍会显示真实路径；服务端无法核实本机路径，这一点写明。
+- 桌面端原来只信任灵策云。现在也信任 IT 预置的企业服务器（`enterprise-preconfig.ts` 里的 `server`）：菜单在这台服务器上也显示「连接本机文件夹」，配对请求只发给当前窗口所在的这个来源，被策略拒绝时弹出服务器给的原因。
+- 这期不做：「本机应用控制」（`exec.local_apps`），桌面端目前没有操作本机应用的动作，等有了再加键。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

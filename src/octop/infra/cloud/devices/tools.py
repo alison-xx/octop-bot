@@ -148,8 +148,12 @@ class LocalDesktopTools(AgentMiddleware[Any, Any]):
         threads: ThreadRepo,
         workspace: Callable[[], Any],
         user_repo: object,
+        *,
+        local_allowed: Callable[[], bool] = lambda: True,
     ) -> None:
         self._hub = hub
+        # Company policy (``exec.local_ceiling``): read on every model and tool call.
+        self._local_allowed = local_allowed
         self._owner = owner
         self._agent_id = agent_id
         self._threads = threads
@@ -169,7 +173,9 @@ class LocalDesktopTools(AgentMiddleware[Any, Any]):
 
     def _mode(self, state: Any, thread: str) -> Placement:
         chosen = placement_for_turn(state, self._owner)
-        return chosen if chosen is not None and self._allowed(thread) else "cloud"
+        if chosen is None or chosen == "cloud" or not self._allowed(thread):
+            return "cloud"
+        return chosen if self._local_allowed() else "cloud"
 
     def _scope(self, request: ModelRequest[Any], mode: Placement) -> ModelRequest[Any]:
         devices = self._hub.online(self._owner) if mode != "cloud" else {}
