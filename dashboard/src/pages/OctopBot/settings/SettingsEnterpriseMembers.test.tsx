@@ -4,9 +4,13 @@ import {
   enterpriseApi,
   type EnterpriseDepartment,
 } from "../../../api/modules/botEnterprise";
+import { modal } from "@/utils/antdModal";
+import { ApiResponseError } from "../../../api/responseError";
 import SettingsEnterpriseMembers, {
   departmentDepths,
 } from "./SettingsEnterpriseMembers";
+
+vi.mock("@/utils/antdModal", () => ({ modal: { confirm: vi.fn() } }));
 
 vi.mock("react-i18next", () => {
   const t = (key: string, data?: Record<string, unknown>) =>
@@ -68,6 +72,64 @@ describe("SettingsEnterpriseMembers", () => {
     );
     await waitFor(() => expect(sync).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(enterpriseApi.members).toHaveBeenCalledTimes(2));
+  });
+
+  it("on LDAP, tags disabled departments and confirms a mass leave", async () => {
+    vi.spyOn(enterpriseApi, "me").mockResolvedValue({
+      organization_name: "Acme",
+      department: null,
+      role: "admin",
+      role_name: null,
+      employment_status: "active",
+      manages: true,
+      directory: "ldap",
+    });
+    vi.spyOn(enterpriseApi, "departments").mockResolvedValue([
+      ...DEPARTMENTS,
+      {
+        department_id: "d4",
+        name: "Old",
+        parent_id: null,
+        member_count: 0,
+        disabled: true,
+      },
+    ]);
+    const confirm = vi.mocked(modal.confirm);
+    confirm.mockReset();
+    const sync = vi
+      .spyOn(enterpriseApi, "sync")
+      .mockRejectedValueOnce(
+        new ApiResponseError(
+          409,
+          {
+            code: "ENTERPRISE_DIRECTORY_MASS_LEAVE",
+            message: "3 of 4 would leave",
+            details: { leaving: 3, active: 4 },
+          },
+          null,
+        ),
+      )
+      .mockResolvedValue({
+        organization_name: null,
+        departments: 4,
+        members: 1,
+      });
+    render(<SettingsEnterpriseMembers />);
+    expect(
+      await screen.findByText("botSettings.enterprise.members.descriptionLdap"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("botSettings.enterprise.members.departmentDisabled"),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByText("botSettings.enterprise.members.syncLdap"),
+    );
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(sync).toHaveBeenLastCalledWith({ force: false });
+    const { onOk } = confirm.mock.calls[0]![0];
+    await (onOk as () => Promise<void>)();
+    expect(sync).toHaveBeenLastCalledWith({ force: true });
   });
 
   it("puts a department under its parents, and an orphan at the root", () => {

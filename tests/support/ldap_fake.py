@@ -82,6 +82,28 @@ class FakeLdapGroup:
         return False
 
 
+@dataclass
+class FakeLdapOu:
+    """An organizational unit, which the enterprise directory sync reads as a department."""
+
+    dn: str
+    name: str
+
+    def attributes(self, name: str) -> list[str]:
+        lowered = name.lower()
+        if lowered == "objectclass":
+            return ["top", "organizationalUnit"]
+        if lowered == "ou":
+            return [self.name]
+        return []
+
+    def matches(self, filters: list[tuple[str, str]]) -> bool:
+        for name, expected in filters:
+            if any(_value_matches(value, expected) for value in self.attributes(name)):
+                return True
+        return False
+
+
 def _value_matches(value: str, pattern: str) -> bool:
     """LDAP equality/substring match: ``*`` in the pattern is a wildcard."""
     if "*" not in pattern:
@@ -117,11 +139,15 @@ class FakeLdapDirectory:
         bind_password: str = "",
         users: list[FakeLdapUser] | None = None,
         groups: list[FakeLdapGroup] | None = None,
+        ous: list[FakeLdapOu] | None = None,
     ) -> None:
         self.bind_dn = bind_dn
         self.bind_password = bind_password
         self.users: list[FakeLdapUser] = list(users or [])
         self.groups: list[FakeLdapGroup] = list(groups or [])
+        self.ous: list[FakeLdapOu] = list(ous or [])
+        #: When set, paged searches return pages of at most this many entries.
+        self.page_size: int | None = None
         self.reachable = True
         self.start_tls_supported = True
         self.search_allowed = True
@@ -159,8 +185,8 @@ class FakeLdapDirectory:
         self.connections.append(conn)
         return conn
 
-    def searchable(self) -> list[FakeLdapUser | FakeLdapGroup]:
-        return [*self.users, *self.groups]
+    def searchable(self) -> list[FakeLdapUser | FakeLdapGroup | FakeLdapOu]:
+        return [*self.users, *self.groups, *self.ous]
 
     def _authenticate(self, user: str | None, password: str | None) -> tuple[bool, int]:
         """Return ``(accepted, ldap_result_code)``."""
@@ -243,6 +269,8 @@ class FakeLdapConnection:
         search_scope: Any = None,
         attributes: list[str] | None = None,
         size_limit: int = 0,
+        paged_size: int | None = None,
+        paged_cookie: bytes | None = None,
         **_: Any,
     ) -> bool:
         del search_scope
@@ -252,7 +280,7 @@ class FakeLdapConnection:
             return False
         clauses = _FILTER_ATTRIBUTE.findall(search_filter)
         wanted = list(attributes or [])
-        selected: list[FakeLdapUser | FakeLdapGroup] = [
+        selected: list[FakeLdapUser | FakeLdapGroup | FakeLdapOu] = [
             item
             for item in self._directory.searchable()
             if clauses and item.matches(clauses) and item.dn.endswith(search_base)
@@ -270,6 +298,16 @@ class FakeLdapConnection:
             "result": 4 if truncated else 0,
             "description": "sizeLimitExceeded" if truncated else "success",
         }
+        page = self._directory.page_size
+        if paged_size and page:
+            start = int(paged_cookie or b"0")
+            rest = self._entries[start:]
+            self._entries = rest[:page]
+            if len(rest) > page:
+                cookie = str(start + page).encode()
+                self.result["controls"] = {
+                    "1.2.840.113556.1.4.319": {"value": {"size": 0, "cookie": cookie}}
+                }
         # ldap3 returns False for a successful search that matched nothing, so a
         # real client must consult ``result`` rather than this value.
         return bool(self._entries)
@@ -292,4 +330,4 @@ def fake_user(
     )
 
 
-__all__ = ["FakeLdapDirectory", "FakeLdapGroup", "FakeLdapUser", "fake_user"]
+__all__ = ["FakeLdapDirectory", "FakeLdapGroup", "FakeLdapOu", "FakeLdapUser", "fake_user"]

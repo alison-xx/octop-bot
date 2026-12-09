@@ -13879,6 +13879,118 @@
         }
       }
     },
+    "enterprise.login.button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with your company's Lynxce account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用灵策企业账号登录"
+          }
+        }
+      }
+    },
+    "enterprise.login.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to Lynxce in the browser and approve. You come back to the app when it's done."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在浏览器里登录灵策并确认授权，完成后会自动回到 App。"
+          }
+        }
+      }
+    },
+    "enterprise.login.error.state": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sign-in expired. Please sign in again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录已过期，请再点一次登录。"
+          }
+        }
+      }
+    },
+    "enterprise.login.error.denied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You canceled the authorization on Lynxce."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你在灵策页面取消了授权。"
+          }
+        }
+      }
+    },
+    "enterprise.login.error.notMember": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Lynxce account isn't a member of this company, or has left it. Contact your administrator if this is wrong."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个灵策账号不是本企业的成员，或已离职。如有疑问请联系管理员。"
+          }
+        }
+      }
+    },
+    "enterprise.login.error.disabled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your administrator has disabled this account."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的账号已被管理员停用。"
+          }
+        }
+      }
+    },
+    "enterprise.login.error.generic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Lynxce sign-in didn't finish. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵策登录没有完成，请稍后再试。"
+          }
+        }
+      }
+    },
     "enterprise.form.footer": {
       "localizations": {
         "en": {

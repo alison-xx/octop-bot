@@ -661,7 +661,15 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - 设置 → 企业新增「策略」标签：选范围，逐键勾「在此设置」、填值、勾「锁定」；下方「以成员预览」显示某位成员每个键的最终值和来源。
 - 新的键在 `policies.register(PolicySpec(...))` 注册，接口、页面和预览自动带上；E2b（`exec.*`）、E2c（`computer.*`）和连接器白名单（`connectors.*`）都走这条路。
 
-### 13.15 E2b 本机执行上限（实现说明）
+### 13.15 E3 LDAP 目录同步（实现说明）
+
+- 只在私有化企业部署（`license_enforced()`：企业版、非灵策云、没有 `OCTOP_BOT_ENTERPRISE_ORG_ID`）生效；灵策云实例仍走灵策目录。细则见 `docs/ldap.md`「企业目录同步」。
+- 部门来源是 LDAP 配置里的开关：`ou`（新装默认）或 `group`。`department_base_dn` 留空只同步在职和离开。切换来源时按目录标识、再按同名对上已有部门，沿用 id；对不上的标停用（迁移 045：`org_departments.disabled_at`），不删除，规则照旧指向它；停用部门不能再用于邀请链接。
+- 触发：本人登录（用登录已读到的条目）、管理员「从目录同步」（`POST /api/enterprise/directory/sync`，私有化走 LDAP，`force=true` 确认大量离开）、系统定时任务每小时检查是否到了 `directory_sync_hours`（默认 6，0 关闭）。只更新已有的目录账号，不建号，不映射用户组。
+- 离开：列表里没有了，或被管理员禁用（AD `ACCOUNTDISABLE`、`nsAccountLock`、ppolicy 永久锁定；临时锁定不算）。处理和灵策目录一致：`employment_status=left`、停用（`enterprise_left`）、会话和 API 令牌失效、保留部门和数据，进入 E1g 的离职交接列表。回来时恢复，占席位；管理员手动停用的账号不动。
+- 防误删：分页读取，任何错误整次失败；一次 ≥3 人且 ≥50% 离开或列表为空时返回 409 `ENTERPRISE_DIRECTORY_MASS_LEAVE`，定时任务跳过，管理员确认后带 `force` 执行。审计 `enterprise.directory.ldap_sync`；上次结果存在设置 `enterprise.ldap_sync.last`，LDAP 面板显示。
+
+### 13.16 E2b 本机执行上限（实现说明）
 
 - 两个新键，注册在 `infra/enterprise/policies.py`，判断在 `infra/enterprise/local_exec.py`，没有迁移：
 
@@ -675,7 +683,7 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - 桌面端原来只信任灵策云。现在也信任 IT 预置的企业服务器（`enterprise-preconfig.ts` 里的 `server`）：菜单在这台服务器上也显示「连接本机文件夹」，配对请求只发给当前窗口所在的这个来源，被策略拒绝时弹出服务器给的原因。
 - 这期不做：「本机应用控制」（`exec.local_apps`），桌面端目前没有操作本机应用的动作，等有了再加键。
 
-### 13.16 E2c 云电脑策略（实现说明）
+### 13.17 E2c 云电脑策略（实现说明）
 
 - 四个新键，没有迁移：
 

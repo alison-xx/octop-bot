@@ -133,6 +133,8 @@ class ServerBackend(
             data object Legacy : SignInMode
             /** No Lynxce sign-in (a plain Octop server, or an Octop Bot too old to have it). */
             data object Unsupported : SignInMode
+            /** A company's enterprise space: members authorize with Lynxce in a browser. */
+            data object Browser : SignInMode
         }
 
         class Probe(val base: String, val mode: SignInMode)
@@ -159,6 +161,9 @@ class ServerBackend(
         }
 
         private suspend fun mode(base: String): SignInMode {
+            // Older servers have no server-info, or no `sign_in` in it.
+            val info = runCatching { anonymous(base, "GET", "/api/octop-bot/server-info") }.getOrNull()
+            if (EnterpriseLogin.isBrowserSignIn(info?.get("sign_in"))) return SignInMode.Browser
             val status = anonymous(base, "GET", "/api/setup/status")
             if (status.bool("lynxce_login") != true) return SignInMode.Unsupported
             val identity = runCatching { anonymous(base, "GET", "/api/auth/lynxce/status") }.getOrNull()
@@ -200,6 +205,10 @@ class ServerBackend(
             val body = ServerProtocol.lynxceCodeLoginBody(target, code, Http.isChinese(), localPassword)
             return finish(base, anonymous(base, "POST", "/api/auth/lynxce/code-login", body), store)
         }
+
+        /** The one-time code the browser sign-in returned (valid 2 minutes, once). */
+        suspend fun signInWithEnterpriseCode(base: String, code: String, store: AppStore): ServerBackend =
+            finish(base, anonymous(base, "POST", "/api/auth/oidc/exchange", buildJsonObject { put("code", code) }), store)
 
         /** Is Octop Bot cloud up? Until it is, a Lynxce sign-in talks to Lynxce directly. */
         suspend fun lynxceCloudAvailable(): Boolean = runCatching {

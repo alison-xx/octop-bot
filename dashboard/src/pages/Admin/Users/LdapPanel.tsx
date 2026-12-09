@@ -6,6 +6,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Radio,
   Spin,
   Switch,
   Tag,
@@ -25,8 +26,12 @@ import {
   ssoApi,
   type LdapConfig,
   type LdapConfigPut,
+  type LdapDepartmentSource,
+  type LdapDirectorySync,
 } from "../../../api/modules/sso";
+import { useServerTimezone } from "../../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../../utils/apiError";
+import { formatServerDateTime } from "../../../utils/formatMessageTime";
 import styles from "./index.module.less";
 
 interface LdapFormValues {
@@ -51,6 +56,9 @@ interface LdapFormValues {
   allowed_groups: string;
   auto_provision: boolean;
   timeout_seconds: number;
+  department_source: LdapDepartmentSource;
+  department_base_dn: string;
+  directory_sync_hours: number;
 }
 
 type TestResult = { ok: boolean; detail: string } | null;
@@ -73,6 +81,8 @@ const DEFAULT_SUBJECT_ATTRIBUTE = "entryUUID";
 const DEFAULT_GROUP_ATTRIBUTE = "memberOf";
 const DEFAULT_GROUP_MEMBER_ATTRIBUTE = "member";
 const DEFAULT_TIMEOUT_SECONDS = 10;
+const DEFAULT_DEPARTMENT_SOURCE: LdapDepartmentSource = "ou";
+const DEFAULT_DIRECTORY_SYNC_HOURS = 6;
 
 function textField(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -100,6 +110,10 @@ function configToFormValues(config: LdapConfig): LdapFormValues {
     allowed_groups: config.allowed_groups,
     auto_provision: config.auto_provision,
     timeout_seconds: config.timeout_seconds,
+    department_source: config.department_source ?? DEFAULT_DEPARTMENT_SOURCE,
+    department_base_dn: config.department_base_dn ?? "",
+    directory_sync_hours:
+      config.directory_sync_hours ?? DEFAULT_DIRECTORY_SYNC_HOURS,
   };
 }
 
@@ -122,6 +136,9 @@ export default function LdapPanel() {
   >(null);
   const [dirty, setDirty] = useState(false);
   const [testResult, setTestResult] = useState<TestResult>(null);
+  const [syncAvailable, setSyncAvailable] = useState(false);
+  const [lastSync, setLastSync] = useState<LdapDirectorySync | null>(null);
+  const timeZone = useServerTimezone();
   const hydratingRef = useRef(false);
 
   const enabled = Form.useWatch("enabled", form) ?? false;
@@ -139,6 +156,8 @@ export default function LdapPanel() {
       form.setFieldValue("bind_password", undefined);
       setHasBindPassword(config.has_bind_password);
       setWarnings(config.warnings ?? []);
+      setSyncAvailable(Boolean(config.directory_sync_available));
+      setLastSync(config.directory_last_sync ?? null);
       setDirty(false);
       setTestResult(null);
       queueMicrotask(() => {
@@ -197,6 +216,15 @@ export default function LdapPanel() {
             ? values.timeout_seconds
             : DEFAULT_TIMEOUT_SECONDS,
       };
+      if (syncAvailable) {
+        body.department_source =
+          values.department_source ?? DEFAULT_DEPARTMENT_SOURCE;
+        body.department_base_dn = textField(values.department_base_dn);
+        body.directory_sync_hours =
+          typeof values.directory_sync_hours === "number"
+            ? values.directory_sync_hours
+            : DEFAULT_DIRECTORY_SYNC_HOURS;
+      }
       // Write-only: an untouched field must never clobber the stored secret.
       // Read it from the submit payload only, not the preserved store.
       const bindPassword = textField(submitted.bind_password);
@@ -292,6 +320,9 @@ export default function LdapPanel() {
             verify_tls: true,
             auto_provision: true,
             timeout_seconds: DEFAULT_TIMEOUT_SECONDS,
+            department_source: DEFAULT_DEPARTMENT_SOURCE,
+            department_base_dn: "",
+            directory_sync_hours: DEFAULT_DIRECTORY_SYNC_HOURS,
             user_filter: DEFAULT_USER_FILTER,
             username_attribute: DEFAULT_USERNAME_ATTRIBUTE,
             email_attribute: DEFAULT_EMAIL_ATTRIBUTE,
@@ -743,6 +774,65 @@ export default function LdapPanel() {
                     <Switch />
                   </Form.Item>
                 </section>
+
+                {syncAvailable && (
+                  <section className={styles.ssoSection}>
+                    <div className={styles.ssoSectionHeader}>
+                      <h4 className={styles.ssoSectionTitle}>
+                        {t("adminSso.ldap.directorySync.title")}
+                      </h4>
+                      <p className={styles.ssoSectionHint}>
+                        {t("adminSso.ldap.directorySync.hint")}
+                      </p>
+                    </div>
+                    <Form.Item
+                      name="department_source"
+                      label={t("adminSso.ldap.directorySync.source")}
+                    >
+                      <Radio.Group
+                        options={[
+                          {
+                            value: "ou",
+                            label: t("adminSso.ldap.directorySync.sourceOu"),
+                          },
+                          {
+                            value: "group",
+                            label: t("adminSso.ldap.directorySync.sourceGroup"),
+                          },
+                        ]}
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="department_base_dn"
+                      label={t("adminSso.ldap.directorySync.baseDn")}
+                      extra={t("adminSso.ldap.directorySync.baseDnHint")}
+                    >
+                      <Input
+                        placeholder={t(
+                          "adminSso.ldap.directorySync.baseDnPlaceholder",
+                        )}
+                        autoComplete="off"
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="directory_sync_hours"
+                      label={t("adminSso.ldap.directorySync.hours")}
+                      extra={t("adminSso.ldap.directorySync.hoursHint")}
+                    >
+                      <InputNumber min={0} max={168} style={{ width: 160 }} />
+                    </Form.Item>
+                    <p className={styles.ssoSectionHint}>
+                      {lastSync
+                        ? t("adminSso.ldap.directorySync.last", {
+                            time: formatServerDateTime(lastSync.at, timeZone),
+                            departments: lastSync.departments,
+                            members: lastSync.members,
+                            left: lastSync.left,
+                          })
+                        : t("adminSso.ldap.directorySync.never")}
+                    </p>
+                  </section>
+                )}
 
                 <Collapse
                   ghost

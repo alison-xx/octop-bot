@@ -129,6 +129,12 @@ def _ensure_org_departments_schema(db: DatabasePool) -> None:
         _ensure_column(db, "users", "employment_status", "TEXT NOT NULL DEFAULT 'active'")
 
 
+def _ensure_department_disabled_schema(db: DatabasePool) -> None:
+    """Migration 045 on SQLite, idempotent: ``org_departments.disabled_at``."""
+    if _table_exists(db, "org_departments"):
+        _ensure_column(db, "org_departments", "disabled_at", "INTEGER")
+
+
 def _ensure_org_expert_library_schema(db: DatabasePool) -> None:
     """Migration 040 on SQLite, idempotent: ``org_installs``, then two expert columns."""
     path = next(p for version, p in _discover(db.dialect) if version == 40)
@@ -2689,6 +2695,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_audit_categories_schema(db)
             if max_version >= 42:
                 _ensure_invite_approval_schema(db)
+            if max_version >= 45:
+                _ensure_department_disabled_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2746,6 +2754,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_audit_categories_schema(db)
     if max_version >= 42:
         _ensure_invite_approval_schema(db)
+    if max_version >= 45:
+        _ensure_department_disabled_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -2820,6 +2830,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 39:
         _ensure_audit_categories_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 45:
+        _ensure_department_disabled_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return

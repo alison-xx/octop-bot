@@ -24,6 +24,7 @@ import io.github.alisonxx.octopbot.call.CallOverlayRules
 import io.github.alisonxx.octopbot.call.CallPhase
 import io.github.alisonxx.octopbot.call.CallPrefs
 import io.github.alisonxx.octopbot.call.CallService
+import io.github.alisonxx.octopbot.net.EnterpriseLogin
 import io.github.alisonxx.octopbot.ui.OctopBotApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -126,6 +127,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleLaunchIntent(intent: Intent) {
         if (intent.action == Intent.ACTION_VIEW) {
             if (isRechargeReturn(intent.dataString)) model.appResumed(explicitReturn = true)
+            if (EnterpriseLogin.isReturn(intent.dataString)) EnterpriseLogin.returns.value = intent.dataString
             return
         }
         // The ongoing-call notification: back to the call screen.

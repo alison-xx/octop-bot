@@ -52,6 +52,9 @@ const config: LdapConfig = {
   allowed_groups: "",
   auto_provision: false,
   timeout_seconds: 27,
+  department_source: "ou",
+  department_base_dn: "",
+  directory_sync_hours: 6,
   warnings: [],
 };
 
@@ -110,6 +113,52 @@ describe("<LdapPanel /> saving", () => {
       group_search_base: "ou=new,dc=example,dc=com",
       group_member_attribute: "uniqueMember",
       timeout_seconds: 27,
+    });
+  });
+});
+
+describe("<LdapPanel /> directory sync", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    putLdapConfig.mockImplementation(async () => config);
+  });
+
+  it("is hidden outside private enterprise deployments", async () => {
+    getLdapConfig.mockResolvedValue(config);
+    render(<LdapPanel />);
+    await screen.findByDisplayValue(config.server_url);
+    expect(screen.queryByText("adminSso.ldap.directorySync.title")).toBeNull();
+  });
+
+  it("saves the department source, base DN and interval", async () => {
+    const user = userEvent.setup();
+    getLdapConfig.mockResolvedValue({
+      ...config,
+      directory_sync_available: true,
+      directory_last_sync: null,
+    });
+    render(<LdapPanel />);
+    expect(
+      await screen.findByText("adminSso.ldap.directorySync.title"),
+    ).toBeTruthy();
+    expect(screen.getByText("adminSso.ldap.directorySync.never")).toBeTruthy();
+
+    await user.click(
+      screen.getByLabelText("adminSso.ldap.directorySync.sourceGroup"),
+    );
+    fireEvent.change(
+      screen.getByLabelText("adminSso.ldap.directorySync.baseDn"),
+      { target: { value: " ou=departments,dc=example,dc=com " } },
+    );
+    await user.click(
+      screen.getByRole("button", { name: "adminSso.ldap.save" }),
+    );
+
+    await waitFor(() => expect(putLdapConfig).toHaveBeenCalledOnce());
+    expect(putLdapConfig.mock.calls[0][0]).toMatchObject({
+      department_source: "group",
+      department_base_dn: "ou=departments,dc=example,dc=com",
+      directory_sync_hours: 6,
     });
   });
 });
