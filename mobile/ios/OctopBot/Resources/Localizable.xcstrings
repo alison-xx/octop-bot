@@ -13932,13 +13932,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You canceled the authorization on Lynxce."
+            "value": "Not signed in: you cancelled the authorization, or your Lynxce account doesn't belong to this company."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你在灵策页面取消了授权。"
+            "value": "未能登录：你取消了授权，或你的灵策账号不属于这家企业。"
           }
         }
       }

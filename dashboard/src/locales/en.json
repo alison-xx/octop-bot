@@ -342,7 +342,7 @@
     "enterpriseIntro": "This is your company's own Octop Bot. Sign in with your company Lynxce account and confirm in the browser.",
     "enterpriseSubmit": "Sign in with your company's Lynxce account",
     "enterpriseError": {
-      "denied": "You cancelled the authorization; you are not signed in.",
+      "denied": "Not signed in: you cancelled the authorization, or your Lynxce account doesn't belong to this company.",
       "not_member": "This Lynxce account is not a member of the company, or has left it. Use another account or ask your company admin.",
       "disabled": "Your account has been disabled. Ask your company admin.",
       "state": "The sign-in expired. Please start it again.",
