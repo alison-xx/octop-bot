@@ -11221,14 +11221,16 @@
         "hidden": "Hidden",
         "source": {
           "open": "No rules: everyone has it",
-          "not_named": "Has rules, none of them names this member"
+          "not_named": "Has rules, none of them names this member",
+          "unassigned": "No rule gives this company connector to anyone"
         },
         "rule": "{{subject}} · {{mode}}",
         "permission": {
           "edit": "Can edit",
           "manage": "Can manage"
         },
-        "loadFailed": "Couldn't load the preview"
+        "loadFailed": "Couldn't load the preview",
+        "connectors": "Company connectors"
       },
       "myQuota": "Company quota this month {{used}} / {{limit}}",
       "connectors": {

@@ -11221,14 +11221,16 @@
         "hidden": "看不到",
         "source": {
           "open": "没设规则，所有人都能用",
-          "not_named": "有规则，但没有一条包含 TA"
+          "not_named": "有规则，但没有一条包含 TA",
+          "unassigned": "这个企业连接器还没下发给任何人"
         },
         "rule": "{{subject}} · {{mode}}",
         "permission": {
           "edit": "可编辑",
           "manage": "可管理"
         },
-        "loadFailed": "预览读取失败"
+        "loadFailed": "预览读取失败",
+        "connectors": "企业连接器"
       },
       "myQuota": "本月企业额度 {{used}} / {{limit}}",
       "connectors": {

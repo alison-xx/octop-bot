@@ -1,12 +1,13 @@
 """See the company's resources as one member gets them (``docs/octop-bot-enterprise.md`` §8).
 
 Every item says why: the rules that name the member, ``open`` when the resource has no
-rules (everyone keeps it), or ``not_named`` when rules exist and none names the member.
+rules (everyone keeps it), ``not_named`` when rules exist and none names the member, or
+``unassigned`` for a company connector no rule gives to anyone (E2d: nobody gets it).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from octop.infra.agents.providers.resolved import list_resolved_models
@@ -20,13 +21,14 @@ from octop.infra.enterprise.assignments import (
 from octop.infra.enterprise.distribution import Rule, default_model
 from octop.infra.enterprise.knowledge import granted
 from octop.infra.users.groups import (
+    RESOURCE_CONNECTOR,
     RESOURCE_EXPERT_TEMPLATE,
     RESOURCE_KNOWLEDGE_BASE,
     RESOURCE_MODEL,
     model_resource_key,
 )
 
-Source = Literal["rules", "open", "not_named"]
+Source = Literal["rules", "open", "not_named", "unassigned"]
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ class Preview:
     bots: list[Item]
     knowledge: list[Item]
     default_model: str | None
+    connectors: list[Item] = field(default_factory=list)
+    """Company connectors (E2d)."""
 
 
 def _rule(row: Any) -> Rule:
@@ -100,7 +104,15 @@ def preview(repos: Any, user_id: int) -> Preview:
         for base in repos.knowledge_repo.list_all()
         if base.id in rules or base.id in with_grants
     ]
-    return Preview(viewer, models, bots, knowledge, default_model(repos, user_id))
+    rules = repos.org_assignment_repo.by_resource(RESOURCE_CONNECTOR)
+    connectors = []
+    for row in repos.connector_repo.list_org_owned():
+        item = _item(row.instance_id, row.display_name, rules.get(row.instance_id, []), viewer)
+        if item.source == "open":
+            # Unlike other resources, a company connector without rules reaches nobody.
+            item = replace(item, visible=False, source="unassigned")
+        connectors.append(item)
+    return Preview(viewer, models, bots, knowledge, default_model(repos, user_id), connectors)
 
 
 __all__ = ["Item", "Preview", "Source", "preview"]

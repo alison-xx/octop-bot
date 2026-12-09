@@ -289,7 +289,7 @@ export interface MyEnterpriseQuota {
   remaining_credits: number | null;
 }
 
-export type PreviewSource = "rules" | "open" | "not_named";
+export type PreviewSource = "rules" | "open" | "not_named" | "unassigned";
 
 export interface MemberPreviewItem {
   key: string;
@@ -314,6 +314,8 @@ export interface MemberPreview {
   models: MemberPreviewItem[];
   bots: MemberPreviewItem[];
   knowledge: MemberPreviewItem[];
+  /** Company connectors (names and rules only). */
+  connectors: MemberPreviewItem[];
 }
 
 export const enterpriseUsageApi = {
