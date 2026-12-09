@@ -912,7 +912,7 @@
     <string name="enterprise_login_button">Sign in with your company\'s Lynxce account</string>
     <string name="enterprise_login_footer">Sign in to Lynxce in the browser and approve. You come back to the app when it\'s done.</string>
     <string name="enterprise_login_error_state">The sign-in expired. Please sign in again.</string>
-    <string name="enterprise_login_error_denied">You canceled the authorization on Lynxce.</string>
+    <string name="enterprise_login_error_denied">Not signed in: you cancelled the authorization, or your Lynxce account doesn\'t belong to this company.</string>
     <string name="enterprise_login_error_not_member">This Lynxce account isn\'t a member of this company, or has left it. Contact your administrator if this is wrong.</string>
     <string name="enterprise_login_error_disabled">Your administrator has disabled this account.</string>
     <string name="enterprise_login_error_generic">The Lynxce sign-in didn\'t finish. Please try again later.</string>

@@ -1,5 +1,6 @@
 package io.github.alisonxx.octopbot.net
 
+import io.github.alisonxx.octopbot.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,6 +49,8 @@ class EnterpriseTest {
         assertEquals(EnterpriseLogin.Outcome.Failed("generic"), EnterpriseLogin.outcome("octop-bot://enterprise-login"))
         assertNull(EnterpriseLogin.outcome("octop-bot://recharge/done"))
         assertFalse(EnterpriseLogin.isReturn("octop-bot://recharge/done"))
+        // Lynxce sends access_denied both when the person cancels and when the company refuses them.
+        assertEquals(R.string.enterprise_login_error_denied, EnterpriseLogin.message("denied"))
     }
 
     @Test

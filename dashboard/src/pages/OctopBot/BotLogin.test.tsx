@@ -11,6 +11,8 @@ import {
 } from "../../api/modules/botCloudComputer";
 import BotLogin from "./BotLogin";
 import BotLoginPreview from "./BotLoginPreview";
+import en from "../../locales/en.json";
+import zh from "../../locales/zh.json";
 
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
@@ -75,25 +77,39 @@ afterEach(() => {
 });
 
 describe("Bot web sign-in", () => {
-  it("signs company members in through the browser on a company instance", async () => {
-    vi.spyOn(authApi, "getLynxceIdentityStatus").mockResolvedValue({
-      enabled: true,
-      cloud: true,
-    } as Awaited<ReturnType<typeof authApi.getLynxceIdentityStatus>>);
-    vi.spyOn(botCloudComputerApi, "serverInfo").mockResolvedValue({
-      sign_in: ["lynxce_browser"],
-    } as unknown as BotServerInfo);
-    window.history.replaceState(null, "", "/login?oidc_error=not_member");
-    open();
-    expect(
-      await screen.findByRole("button", {
-        name: /botWebLogin.enterpriseSubmit/,
-      }),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("botWebLogin.enterpriseError.not_member"),
-    ).toBeTruthy();
-    expect(screen.queryByText("botWebLogin.submit")).toBeNull();
+  it.each(["not_member", "denied"])(
+    "signs company members in through the browser on a company instance (%s)",
+    async (reason) => {
+      vi.spyOn(authApi, "getLynxceIdentityStatus").mockResolvedValue({
+        enabled: true,
+        cloud: true,
+      } as Awaited<ReturnType<typeof authApi.getLynxceIdentityStatus>>);
+      vi.spyOn(botCloudComputerApi, "serverInfo").mockResolvedValue({
+        sign_in: ["lynxce_browser"],
+      } as unknown as BotServerInfo);
+      window.history.replaceState(null, "", `/login?oidc_error=${reason}`);
+      open();
+      expect(
+        await screen.findByRole("button", {
+          name: /botWebLogin.enterpriseSubmit/,
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(`botWebLogin.enterpriseError.${reason}`),
+      ).toBeTruthy();
+      expect(screen.queryByText("botWebLogin.submit")).toBeNull();
+    },
+  );
+
+  it("names both causes of a denied sign-in", () => {
+    // Lynxce sends access_denied both when the person cancels and when the
+    // company refuses their account, so the copy cannot blame either alone.
+    expect(zh.botWebLogin.enterpriseError.denied).toContain("取消了授权");
+    expect(zh.botWebLogin.enterpriseError.denied).toContain("不属于这家企业");
+    expect(en.botWebLogin.enterpriseError.denied).toContain("cancelled");
+    expect(en.botWebLogin.enterpriseError.denied).toContain(
+      "doesn't belong to this company",
+    );
   });
 
   it("uses the password form on a private enterprise deployment", async () => {

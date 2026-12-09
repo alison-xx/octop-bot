@@ -2708,6 +2708,7 @@ final class EnterpriseOfferTests: XCTestCase {
         XCTAssertEqual(EnterpriseLogin.outcome(URL(string: "octop-bot://enterprise-login")!), .failed("generic"))
         XCTAssertNil(EnterpriseLogin.outcome(URL(string: "octop-bot://recharge/done")!))
         XCTAssertEqual(EnterpriseLogin.message("not_member"), L("enterprise.login.error.notMember"))
+        XCTAssertEqual(EnterpriseLogin.message("denied"), L("enterprise.login.error.denied"))
         XCTAssertEqual(EnterpriseLogin.message("exchange"), L("enterprise.login.error.generic"))
     }
 
