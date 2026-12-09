@@ -150,11 +150,11 @@ export default function BotClientSettings() {
     cloudAccount?.account_id ||
     botAccountName(user, t("botClient.account.lynxceUser"));
   const { recharge, opening } = useRecharge();
-  const lynxceSignedIn = web || Boolean(cloudAccount);
   // A private enterprise deployment is a web build without Lynxce sign-in: its admin runs users,
-  // directory sign-in and security from here.
+  // directory sign-in and security from here, and every account is a company account.
   const privateEnterprise =
     serverInfo?.capabilities?.enterprise_license === true;
+  const lynxceSignedIn = (web && !privateEnterprise) || Boolean(cloudAccount);
   const adminItems =
     (!lynxceSignedIn && (edition === "desktop" || edition === "server")) ||
     privateEnterprise
@@ -498,11 +498,14 @@ export default function BotClientSettings() {
                   </p>
                   <div
                     className={`${menuStyles.card} ${settings.accountCard}`}
-                    data-local={!(lynxceSignedIn || cloudEdition) || undefined}
+                    data-local={
+                      !(lynxceSignedIn || cloudEdition || privateEnterprise) ||
+                      undefined
+                    }
                   >
                     <div className={menuStyles.cardWho}>
                       <span className={menuStyles.avatarWrap} data-size="large">
-                        {lynxceSignedIn || cloudEdition ? (
+                        {lynxceSignedIn || cloudEdition || privateEnterprise ? (
                           <LynxceAccountAvatar
                             key={cloudAccount?.account_id}
                             name={displayName}
@@ -535,7 +538,9 @@ export default function BotClientSettings() {
                         </strong>
                         <small>
                           {t(
-                            lynxceSignedIn || cloudEdition
+                            privateEnterprise
+                              ? "botClient.account.enterprise"
+                              : lynxceSignedIn || cloudEdition
                               ? "botClient.account.lynxce"
                               : "botClient.account.local",
                           )}
@@ -569,7 +574,7 @@ export default function BotClientSettings() {
                           </Button>
                         </div>
                       </>
-                    ) : (
+                    ) : privateEnterprise ? null : (
                       <>
                         <p>{t("botClient.menu.localHint")}</p>
                         <Button

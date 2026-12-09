@@ -548,6 +548,7 @@
     "account": {
       "local": "本机账号",
       "lynxce": "灵策智算账号",
+      "enterprise": "企业账号",
       "lynxceUser": "灵策用户",
       "signInHint": "登录灵策智算后，就能用积分对话、给每个 Bot 配云电脑。",
       "signIn": "登录灵策智算",
@@ -8306,6 +8307,7 @@
     "forgotPassword": "忘记密码？",
     "forgotPasswordTitle": "重置密码",
     "forgotPasswordHelp": "请联系管理员在「用户」页重置。若你维护本机，在安装了 Octop 的电脑上，用运行服务的同一账户执行：",
+    "forgotPasswordHelp_bot": "请联系管理员在「用户」页重置。若你维护本机，在安装了 Octop Bot 的电脑上，用运行服务的同一账户执行：",
     "forgotPasswordCommand": "octop user passwd <用户名> --password <新密码>",
     "forgotPasswordHint": "可省略 --password，改为交互输入。新密码至少 8 位，需同时包含字母和数字。",
     "forgotPasswordLinux": "打开「终端」后执行上面的命令。若提示找不到 octop，改用：",
@@ -8334,6 +8336,7 @@
       "invalid_token": "身份提供商返回了无效令牌。",
       "exchange": "无法验证身份提供商登录。",
       "identity_taken": "该登录身份已绑定到其他 Octop 账号。",
+      "identity_taken_bot": "该登录身份已绑定到其他 Octop Bot 账号。",
       "generic": "单点登录失败，请重试。"
     },
     "providerKind": {
@@ -8375,6 +8378,7 @@
   "invite": {
     "title": "邀请注册",
     "subtitle": "输入邀请码，创建账号，即可开始使用 Octop。",
+    "subtitle_bot": "输入邀请码，创建账号，即可开始使用 Octop Bot。",
     "stepCode": "邀请码",
     "stepAccount": "创建账号",
     "stepDone": "完成",
