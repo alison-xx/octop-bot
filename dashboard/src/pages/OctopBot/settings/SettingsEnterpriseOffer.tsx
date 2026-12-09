@@ -8,6 +8,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { EnterpriseDiscovery } from "../../../api/modules/botEnterprise";
 import { useEnterpriseDiscovery } from "../useEnterpriseDiscovery";
 import settings from "../BotClientSettings.module.less";
 import styles from "./SettingsEnterprise.module.less";
@@ -20,6 +21,29 @@ const BENEFITS = [
   ["billing", Wallet],
   ["handover", UserRoundCog],
 ] as const;
+
+/** The company's dedicated instance: open it, or say why not yet. */
+function InstanceEntry({ discovery }: { discovery: EnterpriseDiscovery }) {
+  const { t } = useTranslation();
+  const url = discovery.instance_url;
+  const status = discovery.instance_status;
+  if (!url || !status) return null;
+  const canOpen = status === "active" || status === "sleeping";
+  return (
+    <div className={styles.actions}>
+      {canOpen && (
+        <Button
+          type="primary"
+          onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+        >
+          {t("botSettings.enterprise.instance.open")}
+          <ExternalLink size={14} aria-hidden="true" />
+        </Button>
+      )}
+      <small>{t(`botSettings.enterprise.instance.${status}`)}</small>
+    </div>
+  );
+}
 
 /** Bot cloud: the account's enterprise plan, or an invitation to open one. */
 export default function SettingsEnterpriseOffer() {
@@ -55,9 +79,12 @@ export default function SettingsEnterpriseOffer() {
                 plan: discovery.plan_name ?? "",
               })}
             </strong>
-            <small>{t("botSettings.enterprise.activeHint")}</small>
+            {!discovery.instance_url && (
+              <small>{t("botSettings.enterprise.activeHint")}</small>
+            )}
           </span>
         </div>
+        <InstanceEntry discovery={discovery} />
       </div>
     );
 
@@ -67,6 +94,7 @@ export default function SettingsEnterpriseOffer() {
       <p className={settings.description}>
         {t("botSettings.enterprise.description")}
       </p>
+      {discovery && <InstanceEntry discovery={discovery} />}
       {discovery?.is_enterprise && (
         <div className={`${settings.group} ${styles.status}`} data-warn>
           <Building2 size={20} aria-hidden="true" />

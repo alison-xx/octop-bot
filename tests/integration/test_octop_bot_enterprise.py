@@ -1,5 +1,6 @@
 """Octop Bot cloud tells accounts without an active enterprise plan where to open one."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ import pytest
 from octop.infra.auth import lynxce_cloud, lynxce_enterprise
 from octop.infra.auth.lynxce_cloud import CloudAccountStatus
 from octop.infra.auth.lynxce_enterprise import EnterpriseStatus, enterprise_status
+from octop.infra.enterprise import instances
 from tests.support.app import octop_client
 from tests.support.auth import auth_header, bootstrap_admin
 
@@ -21,6 +23,7 @@ def _enterprise(status: str = "active", days: int = 30, role: str = "member") ->
         "isEnterprise": True,
         "myRole": role,
         "organization": {
+            "id": "org-acme",
             "name": "Acme",
             "members": [{"displayName": "Bo", "phone": "13900001234"}],
             "subscription": {"planName": "标准", "status": status, "currentPeriodEnd": end},
@@ -40,15 +43,26 @@ def _enterprise(status: str = "active", days: int = 30, role: str = "member") ->
                 can_manage=True,
                 organization_name="Acme",
                 plan_name="标准",
+                organization_id="org-acme",
             ),
         ),
         (
             _enterprise(days=-1),
-            EnterpriseStatus(is_enterprise=True, organization_name="Acme", plan_name="标准"),
+            EnterpriseStatus(
+                is_enterprise=True,
+                organization_name="Acme",
+                plan_name="标准",
+                organization_id="org-acme",
+            ),
         ),
         (
             _enterprise(status="canceled"),
-            EnterpriseStatus(is_enterprise=True, organization_name="Acme", plan_name="标准"),
+            EnterpriseStatus(
+                is_enterprise=True,
+                organization_name="Acme",
+                plan_name="标准",
+                organization_id="org-acme",
+            ),
         ),
         ({"isEnterprise": True, "organization": None}, EnterpriseStatus(is_enterprise=True)),
     ],
@@ -72,6 +86,7 @@ async def test_reads_only_standing_from_my_enterprise(
     status = await enterprise_status(object(), 7)  # type: ignore[arg-type]
     assert status == expected
     assert "13900001234" not in status.model_dump_json()
+    assert "org-acme" not in status.model_dump_json()
     # Cached per account: a second look does not call Lynxce again.
     assert await enterprise_status(object(), 7) == expected  # type: ignore[arg-type]
     assert calls == [("GET", "/api/user/my-enterprise", "a")]
@@ -113,3 +128,40 @@ async def test_discover_offers_a_plan_only_when_switched_on(
         assert (await client.get(DISCOVER, headers=headers)).json()["offer"] is True
         standing = EnterpriseStatus(is_enterprise=True, active=True, organization_name="Acme")
         assert (await client.get(DISCOVER, headers=headers)).json()["offer"] is False
+
+
+async def test_discover_points_members_at_their_company_instance(
+    tmp_octop_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.api.routers import bot_enterprise
+
+    standing = EnterpriseStatus(
+        is_enterprise=True, active=True, organization_name="Acme", organization_id="org-acme"
+    )
+
+    async def fake_status(_services: object, _uid: int) -> EnterpriseStatus:
+        return standing
+
+    index = tmp_path / "index.json"
+    row = {"org_id": "org-acme", "url": "https://acme.bot.lynxce.cn", "status": "sleeping"}
+    index.write_text(json.dumps({"version": 1, "instances": [row]}), encoding="utf-8")
+    monkeypatch.setattr(instances, "_cached", None)
+    monkeypatch.setattr(bot_enterprise, "enterprise_status", fake_status)
+    async with octop_client(tmp_octop_home) as (client, _srv):
+        await bootstrap_admin(client, tmp_octop_home)
+        headers = await auth_header(client)
+        monkeypatch.setenv("OCTOP_BOT_CLOUD", "1")
+        monkeypatch.setenv("OCTOP_BOT_ENTERPRISE_OFFER", "1")
+        body = (await client.get(DISCOVER, headers=headers)).json()
+        assert body["instance_url"] is None and body["instance_status"] is None
+        assert "organization_id" not in body
+
+        monkeypatch.setenv(instances.ENV, str(index))
+        body = (await client.get(DISCOVER, headers=headers)).json()
+        assert body["instance_url"] == "https://acme.bot.lynxce.cn"
+        assert body["instance_status"] == "sleeping"
+        assert "organization_id" not in body
+
+        standing = EnterpriseStatus(is_enterprise=True, organization_id="org-other")
+        body = (await client.get(DISCOVER, headers=headers)).json()
+        assert body["instance_url"] is None and body["instance_status"] is None

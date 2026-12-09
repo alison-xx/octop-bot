@@ -10,6 +10,9 @@ export interface EnterpriseDiscovery {
   organization_name: string | null;
   plan_name: string | null;
   pricing_url: string;
+  /** The company's dedicated instance (https origin), when it has one. */
+  instance_url?: string | null;
+  instance_status?: "active" | "sleeping" | "suspended" | "preparing" | null;
 }
 
 export const botEnterpriseApi = {
@@ -69,11 +72,7 @@ export const enterpriseApi = {
 };
 
 export type AssignmentSubject =
-  | "org"
-  | "department"
-  | "group"
-  | "role"
-  | "user";
+  "org" | "department" | "group" | "role" | "user";
 export type AssignmentMode = "available" | "default" | "required" | "denied";
 
 /** One distribution rule: who gets a resource, and how. */

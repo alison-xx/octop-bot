@@ -10943,6 +10943,13 @@
       "inactiveMember": "请联系公司管理员续费或开通企业版。",
       "active": "已开通企业版：{{organization}} · {{plan}}",
       "activeHint": "企业空间正在准备中，上线后可在这里进入。",
+      "instance": {
+        "open": "进入企业空间",
+        "active": "企业空间已就绪，打开后用这个灵策账号登录。",
+        "sleeping": "企业空间在休眠，打开后约一分钟唤醒。",
+        "suspended": "企业空间已暂停，请联系管理员。",
+        "preparing": "管理员还在配置企业空间，开放后就能进入。"
+      },
       "benefits": {
         "configure": {
           "title": "统一配置",

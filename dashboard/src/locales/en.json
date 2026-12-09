@@ -10943,6 +10943,13 @@
       "inactiveMember": "Ask your company admin to renew or activate the enterprise plan.",
       "active": "Enterprise plan active: {{organization}} · {{plan}}",
       "activeHint": "The enterprise space is being prepared; you'll enter it from here.",
+      "instance": {
+        "open": "Open the enterprise space",
+        "active": "Your company's space is ready. Open it and sign in with this Lynxce account.",
+        "sleeping": "Your company's space is asleep; opening it wakes it in about a minute.",
+        "suspended": "Your company's space is paused. Contact your administrator.",
+        "preparing": "Your administrator is still setting up the company's space. You can enter it once it opens."
+      },
       "benefits": {
         "configure": {
           "title": "Central setup",

@@ -591,6 +591,13 @@ E1 的工作量估计基于现有基础较多（模型白名单、共享 Bot、�
 - 接口：`GET/POST /api/enterprise/invites`、`POST /api/enterprise/invites/{id}/disable`、`GET /api/enterprise/join-requests`、`POST /api/enterprise/join-requests/{user_id}/approve|reject`。
 - 网页版和桌面版都新增 `/join` 页，沿用原有的邀请注册页；遇到需要审批的链接，页面显示「申请已提交」，管理员通过后再登录。
 
+### 13.9 E1e 企业发现（实现说明）
+
+- `GET /api/octop-bot/enterprise/discover`（仅 bot.lynxce.cn，需开 `OCTOP_BOT_ENTERPRISE_OFFER`）在原有的企业身份字段之外，加 `instance_url` 和 `instance_status`，用来告诉成员他公司的专属实例在哪、现在能不能进。
+- 实例地址来自编排脚本在主机上写的公开索引（不含任何凭据），云端 slot 通过 `OCTOP_BOT_ENTERPRISE_INSTANCES` 只读读取。格式：`{"version":1,"instances":[{"org_id","url","status"}]}`，按灵策企业 id 查找。索引文件改动后会重新读取，不用重启。
+- `instance_status` 四种：`active` 可以登录；`sleeping` 首次访问约一分钟唤醒；`suspended` 企业空间已暂停；`preparing` 还没对成员开放。只接受 https 地址和这四种状态；没配索引、文件缺失或格式不对时两项都是 `null`。灵策企业 id 只在服务端用，不出现在响应里。
+- 网页和桌面的「设置 → 企业」页在有实例时显示「进入企业空间」（`active`、`sleeping`）或原因说明（`suspended`、`preparing`）。手机端按同一组字段做切换。
+
 ## 14. 风险
 
 1. **实例数量上来以后的运维成本**：升级要滚动到所有实例，迁移要逐个跑（`octop-bot-release-hosted-gotchas`：PG 槽位不会自动迁移）。缓解：E2 前把实例编排做成一条命令，升级前先在一个金丝雀企业上跑。

@@ -10,7 +10,7 @@ import asyncio
 import time
 from datetime import UTC, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from octop.infra.auth import lynxce_cloud
 from octop.infra.db.services import SharedServices
@@ -26,6 +26,7 @@ class EnterpriseStatus(BaseModel):
     can_manage: bool = False
     organization_name: str | None = None
     plan_name: str | None = None
+    organization_id: str | None = Field(default=None, exclude=True)
 
 
 def _text(value: object) -> str | None:
@@ -54,6 +55,7 @@ def _status(data: object) -> EnterpriseStatus:
         can_manage=data.get("myRole") in ("owner", "admin"),
         organization_name=_text(org.get("name")),
         plan_name=_text(subscription.get("planName")) if isinstance(subscription, dict) else None,
+        organization_id=_text(org.get("id")),
     )
 
 
