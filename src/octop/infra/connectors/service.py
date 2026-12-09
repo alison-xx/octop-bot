@@ -397,6 +397,11 @@ class ConnectorService:
             names.add(inst.mcp_server_name)
         return names
 
+    def custom_allowed(self, user_id: int, owner_id: int | None = None) -> bool:
+        """Company policy ``connectors.custom_mcp`` for the viewer (and the sharing owner)."""
+        policy = self._repo.usage_policy
+        return policy is None or policy.custom_mcp_allowed(user_id, owner_id)
+
     def get_custom_servers(self, user_id: int) -> dict[str, Any]:
         row = self._repo.get_by_user_kind(user_id, CUSTOM_MCP_KIND)
         if row is None or not row.has_credentials:
@@ -408,6 +413,8 @@ class ConnectorService:
 
     def put_custom_servers(self, user_id: int, servers: dict[str, Any]) -> dict[str, Any]:
         existing = self.get_custom_servers(user_id)
+        if set(servers) - set(existing) and self._repo.usage_policy is not None:
+            self._repo.usage_policy.check_add(user_id, CUSTOM_MCP_KIND)
         merged = merge_preserved_env_and_headers(
             merge_preserved_oauth(servers, existing),
             existing,
@@ -735,7 +742,11 @@ class ConnectorService:
         """Built-in rows + expanded custom servers (hide parent custom-mcp row)."""
         is_admin, member_groups = self._viewer_audience(user_id)
         out: list[dict[str, Any]] = []
-        visible = self._repo.list_visible(user_id)
+        # A connector the company policies refuse stays listed (marked) so its owner can
+        # still remove it; turns leave it out.
+        visible = self._repo.list_visible(user_id, apply_policy=False)
+        policy = self._repo.usage_policy
+        blocked = policy.blocked(user_id, visible) if policy is not None else set()
         custom_row = self._repo.get_by_user_kind(user_id, CUSTOM_MCP_KIND)
         custom_specs: dict[str, dict[str, Any]] = {}
         for inst in visible:
@@ -759,6 +770,7 @@ class ConnectorService:
                     "owner_user_id": inst.user_id,
                     "created_at": inst.created_at,
                     "updated_at": inst.updated_at,
+                    "usable": inst.instance_id not in blocked,
                 }
             )
         if custom_row is not None and custom_row.has_credentials:
@@ -794,8 +806,10 @@ class ConnectorService:
                     item["auth_status"] = status
             item.setdefault("owner_user_id", user_id)
             item.setdefault("shared", False)
-            # list_visible already applied the per-instance group layer.
-            item["usable"] = True
+            # list_visible already applied the per-instance group layer; what remains is
+            # the company connector policies.
+            if "usable" not in item:
+                item["usable"] = self.custom_allowed(user_id, int(item["owner_user_id"]))
         return out
 
     async def auth_blocked_servers(
@@ -972,11 +986,15 @@ class ConnectorService:
             if inst.status != "active" or not inst.has_credentials:
                 continue
             names.append(inst.mcp_server_name)
+        if not self.custom_allowed(user_id):
+            return sorted(names)
         for name, spec in self.get_custom_servers(user_id).items():
             if isinstance(spec, dict) and server_enabled(spec):
                 names.append(name)
         for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
             if parent.user_id == user_id or not parent.has_credentials:
+                continue
+            if not self.custom_allowed(user_id, parent.user_id):
                 continue
             for name, spec in extract_servers(self.decrypt(parent.instance_id)).items():
                 if (
@@ -994,13 +1012,18 @@ class ConnectorService:
         if not self._repo.connector_feature_allows(user_id):
             return []
         names: list[str] = []
-        for inst in self._repo.list_by_user(user_id):
-            if is_custom_mcp_kind(inst.kind):
+        own = self._repo.list_by_user(user_id)
+        policy = self._repo.usage_policy
+        blocked = policy.blocked(user_id, own) if policy is not None else set()
+        for inst in own:
+            if is_custom_mcp_kind(inst.kind) or inst.instance_id in blocked:
                 continue
             if inst.status != "active" or not inst.has_credentials:
                 continue
             if read_default_open(ConnectorRepo.parse_config_json(inst)):
                 names.append(inst.mcp_server_name)
+        if not self.custom_allowed(user_id):
+            return names
         for name, spec in self.get_custom_servers(user_id).items():
             if not isinstance(spec, dict) or not server_enabled(spec):
                 continue
@@ -1135,12 +1158,14 @@ class ConnectorService:
         return list(names)
 
     def custom_harness_configs(self, user_id: int) -> dict[str, Any]:
-        if not self._repo.connector_feature_allows(user_id):
+        if not self._repo.connector_feature_allows(user_id) or not self.custom_allowed(user_id):
             return {}
         configs = enabled_harness_configs(self.get_custom_servers(user_id))
         is_admin, member_groups = self._viewer_audience(user_id)
         for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
             if parent.user_id == user_id or not parent.has_credentials:
+                continue
+            if not self.custom_allowed(user_id, parent.user_id):
                 continue
             servers = extract_servers(self.decrypt(parent.instance_id))
             for name, spec in servers.items():

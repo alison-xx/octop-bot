@@ -671,6 +671,9 @@ E1f 分三步。这一步只换目录的读法，登录方式不变；第二步�
 - 企业控制台（都需要 `org.connectors`，只在企业实例上开放）：`GET/POST /api/enterprise/connectors` 列出企业连接器并交给企业，`PUT …/{id}/rules` 改谁能用，`PATCH …/{id}` 停用、启用或换维护人（新维护人必须在职且有 `org.connectors`），`DELETE …/{id}` 退回维护人（规则一并删除，成员立即失去它）。每次改动都写审计（`connector.enterprise.*`，归「连接器」类），并在后台重载 Bot，让新规则在下一回合生效。
 - `connectors.user_id` 是 `ON DELETE CASCADE`，删掉维护人的账号会连带删掉企业连接器。离职交接（§13.11）会先把企业连接器换给做交接的管理员；其他删账号的路径也要先换维护人。
 - 设置 → 企业多一个「连接器」标签。规则编辑器的人数预览里，没被规则点到的成员算作「看不到」。
+- **员工自己连的连接器**走策略引擎的三个键（都是「上限」类，下级只能更严）：`connectors.personal_oauth`（能不能用自己的账号连连接器，默认允许）、`connectors.allowlist`（能连哪些，填连接器 ID，不填不限）、`connectors.custom_mcp`（能不能加自定义 MCP，默认允许）。企业连接器不受这三个键影响，操作员 `admin` 和非企业实例也不受影响。
+- 检查点：新增连接器和新增自定义 MCP 服务器时拒绝，返回 `ENTERPRISE_POLICY_DENIED`；删除不拦。已经加过的连接器不删，成员的连接器列表里标「公司策略不允许」（`usable: false`），每回合都不带上。同事共享的连接器要同时满足同事和使用者两个人的策略。
+- 每回合的过滤装在 `ConnectorRepo.list_visible` 上（启动时 `set_usage_policy` 装入 `infra/connectors/policy.py`），所以组装 MCP 的各条路径都经过它；自定义 MCP 另外在 `custom_harness_configs` 和可选名单里检查。读策略失败按最严处理。
 
 ## 14. 风险
 

@@ -1096,6 +1096,8 @@ async def create_instance(
         raise OctopError(ErrorCode.CONNECTOR_KIND_UNSUPPORTED, f"{body.kind} not available")
 
     repo = server.services.repos.connector_repo
+    if repo.usage_policy is not None:
+        await asyncio.to_thread(repo.usage_policy.check_add, user.id, body.kind)
     svc = _connector_service(server)
     display_name = body.display_name.strip()
     if not display_name:

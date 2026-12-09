@@ -3761,7 +3761,7 @@ class AgentManager:
                 for long_name, short in aliases.items()
                 if long_name in requested or (short in requested and short not in viewer_own)
             }
-            if owner_backed:
+            if owner_backed and self._connector_svc.custom_allowed(uid, owner_id):
                 owner_configs = self._connector_svc.custom_harness_configs(owner_id)
                 for name in owner_backed:
                     spec = owner_configs.get(name)

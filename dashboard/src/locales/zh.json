@@ -9366,7 +9366,9 @@
     "weknoraFound": "已检测到本机 WeKnora 并填入地址",
     "weknoraNotFound": "未在 OCTOP 主机的 127.0.0.1:8080 检测到 WeKnora",
     "weknoraStep1": "打开 WeKnora 并创建 API Key",
-    "weknoraStep2": "检测本机服务，或手动填写部署地址"
+    "weknoraStep2": "检测本机服务，或手动填写部署地址",
+    "policyBlocked": "公司策略不允许",
+    "policyBlockedHint": "公司策略不允许这个连接器进入你的 Bot 对话，你仍然可以删除它。"
   },
   "mbtiPage": {
     "pickAgent": "请先选择一个专家"
@@ -11289,6 +11291,19 @@
           "personal_own_keys_allowed": {
             "title": "允许使用个人 API Key",
             "text": "默认关闭，避免企业数据经员工的私人模型账号流出。关闭后已存的个人 Key 在下一次请求时停用，回到企业模型。"
+          },
+          "connectors_personal_oauth": {
+            "title": "允许员工连接自己的账号",
+            "text": "关闭后员工不能用自己的账号添加连接器，已添加的也不会进入对话。企业连接器不受影响。"
+          },
+          "connectors_allowlist": {
+            "title": "员工可添加的连接器",
+            "text": "员工自己可以连接哪些连接器，填连接器 ID。同事共享的连接器要对双方都允许。企业连接器不受影响。",
+            "placeholder": "例如 github、notion"
+          },
+          "connectors_custom_mcp": {
+            "title": "允许员工添加自定义 MCP",
+            "text": "关闭后员工不能添加自定义 MCP 服务器，已有的（包括同事共享的）也不会进入对话。"
           }
         }
       },
