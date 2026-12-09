@@ -73,6 +73,7 @@ struct EnterpriseView: View {
             if let url = discovery?.instance?.url {
                 Button("enterprise.instance.open") { enter(url) }
             }
+            Button("common.cancel", role: .cancel) {}
         } message: {
             Text("enterprise.instance.confirm.message")
         }
