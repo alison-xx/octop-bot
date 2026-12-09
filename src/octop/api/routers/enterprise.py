@@ -14,12 +14,16 @@ import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
+from octop.api.common.public_base import resolve_public_base
+from octop.api.common.sso_cookie import set_sso_state_cookie
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.providers.resolved import list_resolved_models
 from octop.infra.desktop import bot_enterprise_enabled, bot_enterprise_org_id
 from octop.infra.enterprise import (
+    app_login,
     directory,
     distribution,
     expert_library,
@@ -219,6 +223,39 @@ async def sync_directory(
         departments=len(result.departments),
         members=len(result.members),
     )
+
+
+@router.get(
+    "/login",
+    summary="Sign in with the company's Lynxce account (browser)",
+    response_class=RedirectResponse,
+    status_code=302,
+    description="Public. Opens a member's sign-in through the company's Lynxce application: "
+    "redirects to Lynxce's authorization page (PKCE, state cookie). Lynxce returns to "
+    "`/api/auth/oidc/callback`, which sends a web sign-in to `/login/oidc/complete#code=…` and an "
+    "app sign-in (`client=app`, from the iOS/Android system browser sheet) to "
+    "`octop-bot://enterprise-login#code=…`; exchange that one-time code at "
+    "`POST /api/auth/oidc/exchange`. 404 unless the instance has the company's application.",
+)
+async def enterprise_login(
+    request: Request,
+    redirect: str | None = Query(None, description="Dashboard path to open after a web sign-in."),
+    client: Literal["web", "app"] = Query("web", description="app: the iOS/Android app."),
+    server: Any = Depends(get_server),
+) -> RedirectResponse:
+    if not app_login.available():
+        raise OctopError.localized(ErrorCode.NOT_FOUND)
+    url, state = await asyncio.to_thread(
+        app_login.start,
+        server.services,
+        public_base=resolve_public_base(request),
+        redirect_after=redirect,
+        native=client == "app",
+    )
+    response = RedirectResponse(url, status_code=302)
+    response.headers["Cache-Control"] = "no-store"
+    set_sso_state_cookie(response, request, state)
+    return response
 
 
 class WebhookAck(BaseModel):
