@@ -5,6 +5,7 @@ scheduled tasks, never their chats; the leaver's archive is deleted after 90 day
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -301,4 +302,126 @@ async def test_member_who_came_back_keeps_their_account(company):
     assert await handover.purge_due(services, now=1_000_000 + 91 * 86_400, **purge) == 0
     assert services.user_repo.get(ids["alice"]) is not None
     assert services.thread_repo.get("alice-thread") is not None
-    assert services.org_handover_repo.for_user(ids["alice"]).cancelled_at is not None
+    assert services.org_handover_repo.for_user(ids["alice"]) is None
+    assert services.org_handover_repo.recent()[0].cancelled_at is not None
+
+
+async def test_member_who_leaves_again_is_handed_over_again(company):
+    c, srv, auth, ids = company
+    services = srv.services
+    rt = srv.app_runtime
+    await _alices_bot(c, srv, auth["alice"], ids)
+    body = {"from_user_id": ids["alice"], "to_user_id": ids["bob"]}
+
+    await _leave(srv, ids["alice"])
+    r = await c.post("/api/enterprise/handovers", headers=auth["ops"], json=body)
+    assert r.status_code == 200, r.text
+    first = r.json()["purge_after"]
+
+    # Back in the directory: the sync marks the member active and re-enables the account,
+    # which cancels the archive at once.
+    services.user_repo.set_directory_fields(
+        ids["alice"], department_id=None, employment_status="active"
+    )
+    await rt.user_manager.enable("alice")
+    assert services.org_handover_repo.for_user(ids["alice"]) is None
+
+    await _leave(srv, ids["alice"])
+    listed = (await c.get("/api/enterprise/handovers", headers=auth["ops"])).json()
+    assert [p["user_id"] for p in listed["pending"]] == [ids["alice"]]
+    r = await c.post("/api/enterprise/handovers", headers=auth["ops"], json=body)
+    assert r.status_code == 200, r.text
+    assert len(r.json()["bots"]) == 1 and r.json()["cron_jobs"] == 1
+    sales = [b for b in services.agent_repo.list_by_user(ids["bob"]) if b.name.startswith("Sales")]
+    assert len(sales) == 2  # one copy per departure
+
+    # The first departure's 90 days end before the second's: nothing is deleted then.
+    purge = {"registry": rt.agent_registry, "user_manager": rt.user_manager}
+    assert await handover.purge_due(services, now=first, **purge) == 0
+    assert services.user_repo.get(ids["alice"]) is not None
+    assert [h.cancelled_at is not None for h in services.org_handover_repo.recent()] == [
+        False,
+        True,
+    ]
+
+
+def _company_connector(srv: Any, monkeypatch: pytest.MonkeyPatch, instance_id: str) -> None:
+    """Mark one connector as a company connector (E2d ``org_owned``) for this test."""
+    repo = srv.services.connector_repo
+    real = repo.list_by_user
+
+    def listed(user_id: int) -> list[Any]:
+        return [
+            SimpleNamespace(**vars(c), org_owned=int(c.instance_id == instance_id))
+            for c in real(user_id)
+        ]
+
+    monkeypatch.setattr(repo, "list_by_user", listed)
+
+
+async def test_company_connectors_go_to_the_acting_admin(company, monkeypatch):
+    c, srv, auth, ids = company
+    services = srv.services
+    await _alices_bot(c, srv, auth["alice"], ids)
+    for owner, instance in (("alice", "alice-crm"), ("ops", "ops-crm")):
+        services.connector_repo.create(
+            instance_id=instance,
+            user_id=ids[owner],
+            kind="github",
+            display_name="Company CRM",
+            mcp_server_name=f"crm_{owner}",
+        )
+    _company_connector(srv, monkeypatch, "alice-crm")
+    await _leave(srv, ids["alice"])
+
+    # The admin already has a connector with that name: refused before anything changes.
+    r = await c.post(
+        "/api/enterprise/handovers",
+        headers=auth["ops"],
+        json={"from_user_id": ids["alice"], "to_user_id": ids["bob"]},
+    )
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "ENTERPRISE_HANDOVER_CONNECTOR_NAME"
+    assert "Company CRM" in r.json()["error"]["message"]
+    assert services.connector_repo.get("alice-github") is not None
+    assert services.org_handover_repo.for_user(ids["alice"]) is None
+
+    services.connector_repo.delete("ops-crm")
+    r = await c.post(
+        "/api/enterprise/handovers",
+        headers=auth["ops"],
+        json={"from_user_id": ids["alice"], "to_user_id": ids["bob"]},
+    )
+    assert r.status_code == 200, r.text
+    assert (r.json()["connectors_moved"], r.json()["connectors_deleted"]) == (1, 1)
+    assert services.connector_repo.get("alice-crm").user_id == ids["ops"]
+    assert services.connector_repo.get("alice-github") is None
+
+
+async def test_a_retry_after_a_failure_copies_nothing_twice(company, monkeypatch):
+    c, srv, auth, ids = company
+    services = srv.services
+    await _alices_bot(c, srv, auth["alice"], ids)
+    await _leave(srv, ids["alice"])
+    real_delete = services.connector_repo.delete
+    calls = {"n": 0}
+
+    def flaky(instance_id: str) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("store unavailable")
+        real_delete(instance_id)
+
+    monkeypatch.setattr(services.connector_repo, "delete", flaky)
+    body = {"from_user_id": ids["alice"], "to_user_id": ids["bob"]}
+    with pytest.raises(RuntimeError):
+        await c.post("/api/enterprise/handovers", headers=auth["ops"], json=body)
+    r = await c.post("/api/enterprise/handovers", headers=auth["ops"], json=body)
+    assert r.status_code == 200, r.text
+    assert len(r.json()["bots"]) == 1 and r.json()["cron_jobs"] == 1
+    bob_bots = [
+        b for b in services.agent_repo.list_by_user(ids["bob"]) if b.name.startswith("Sales")
+    ]
+    assert len(bob_bots) == 1
+    jobs = [j for j in services.cron_repo.list_all() if j.user_id == ids["bob"]]
+    assert len(jobs) == 1 and jobs[0].enabled

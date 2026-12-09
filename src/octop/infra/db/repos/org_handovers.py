@@ -74,11 +74,22 @@ class OrgHandoverRepo:
             )
 
     def for_user(self, from_user_id: int) -> OrgHandoverRow | None:
+        """This member's open handover: neither purged nor cancelled (at most one)."""
         with self._db.connect() as conn:
             r = conn.execute(
-                "SELECT * FROM org_handovers WHERE from_user_id = ?", (from_user_id,)
+                "SELECT * FROM org_handovers WHERE from_user_id = ?"
+                " AND purged_at IS NULL AND cancelled_at IS NULL ORDER BY id DESC LIMIT 1",
+                (from_user_id,),
             ).fetchone()
         return OrgHandoverRow.from_row(r) if r else None
+
+    def count_for_user(self, from_user_id: int) -> int:
+        """How many handovers this member has had, open or closed."""
+        with self._db.connect() as conn:
+            r = conn.execute(
+                "SELECT COUNT(*) FROM org_handovers WHERE from_user_id = ?", (from_user_id,)
+            ).fetchone()
+        return int(r[0])
 
     def recent(self, limit: int = 200) -> list[OrgHandoverRow]:
         with self._db.connect() as conn:
@@ -109,3 +120,13 @@ class OrgHandoverRepo:
                 "UPDATE org_handovers SET cancelled_at = ? WHERE handover_id = ?",
                 (at, handover_id),
             )
+
+    def cancel_open(self, from_user_id: int, at: int) -> bool:
+        """Cancel this member's open handover, if any; True when one was cancelled."""
+        with self._db.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE org_handovers SET cancelled_at = ? WHERE from_user_id = ?"
+                " AND purged_at IS NULL AND cancelled_at IS NULL",
+                (at, from_user_id),
+            )
+            return bool(cur.rowcount)

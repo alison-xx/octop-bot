@@ -187,11 +187,12 @@ async def _copy_bot(
     row: AgentRow,
     to_user_id: int,
     name: str,
+    departure: int,
 ) -> str:
     """The recipient's copy of one Bot. A retry after a failure reuses the copy made before."""
     from octop.infra.agents.manager import AgentCreateSpec  # noqa: PLC0415
 
-    key = f"enterprise.handover.bot:{row.agent_id}"
+    key = f"enterprise.handover.bot:{departure}:{row.agent_id}"
     known = await asyncio.to_thread(services.settings_repo.get, key)
     if known and services.agent_repo.get(known) is not None:
         return known
@@ -224,7 +225,14 @@ async def _copy_bot(
     return new.agent_id
 
 
-def _check(services: SharedServices, from_user_id: int, to_user_id: int | None) -> Any:
+def _company_connectors(services: SharedServices, user_id: int) -> list[Any]:
+    """Company connectors (E2d ``org_owned``) this member maintains."""
+    return [c for c in services.connector_repo.list_by_user(user_id) if getattr(c, "org_owned", 0)]
+
+
+def _check(
+    services: SharedServices, from_user_id: int, to_user_id: int | None, actor_user_id: int
+) -> Any:
     leaver = services.user_repo.get(from_user_id)
     if leaver is None or leaver.employment_status != LEFT:
         raise OctopError.localized(ErrorCode.ENTERPRISE_HANDOVER_NOT_LEFT)
@@ -239,6 +247,21 @@ def _check(services: SharedServices, from_user_id: int, to_user_id: int | None) 
             or recipient.employment_status != ACTIVE
         ):
             raise OctopError.localized(ErrorCode.ENTERPRISE_HANDOVER_RECIPIENT)
+    # Company connectors go to the acting administrator, whose connector names are unique.
+    taken = {
+        c.display_name
+        for c in services.connector_repo.list_by_user(actor_user_id)
+        if c.kind != "custom-mcp"
+    }
+    clash = sorted(
+        c.display_name
+        for c in _company_connectors(services, from_user_id)
+        if c.kind != "custom-mcp" and c.display_name in taken
+    )
+    if clash:
+        raise OctopError.localized(
+            ErrorCode.ENTERPRISE_HANDOVER_CONNECTOR_NAME, details={"names": "、".join(clash)}
+        )
     return leaver
 
 
@@ -257,10 +280,14 @@ async def hand_over(
 ) -> OrgHandoverRow:
     """Hand a leaver's resources to ``to_user_id``, or archive them all when it is ``None``.
 
-    ``actor_user_id`` becomes the maintainer of company connectors when nothing is handed
-    over, so the purge never deletes them with the leaver's account.
+    ``actor_user_id`` becomes the maintainer of the leaver's company connectors: a maintainer
+    needs ``org.connectors``, which the recipient may not hold, and moving them now keeps the
+    purge from deleting them with the leaver's account. Every step can be retried: a Bot or
+    task copied before a failure is not copied again.
     """
-    leaver = _check(services, from_user_id, to_user_id)
+    leaver = _check(services, from_user_id, to_user_id, actor_user_id)
+    # Earlier departures of a member who came back: copies made for those are not reused.
+    departure = services.org_handover_repo.count_for_user(from_user_id)
     summary = Summary()
     user_manager.revoke_sessions(from_user_id, api_tokens=True)
 
@@ -278,7 +305,9 @@ async def hand_over(
                 continue
             name = _free_name(taken, row.name, label)
             taken.add(name)
-            copies[row.agent_id] = await _copy_bot(services, registry, row, to_user_id, name)
+            copies[row.agent_id] = await _copy_bot(
+                services, registry, row, to_user_id, name, departure
+            )
             summary.bots.append({"from": row.agent_id, "to": copies[row.agent_id], "name": name})
     for row in own:
         with suppress(OctopError):
@@ -287,10 +316,12 @@ async def hand_over(
 
     for job in [j for j in services.cron_repo.list_all() if j.user_id == from_user_id]:
         target = copies.get(job.agent_id)
-        if target is not None and to_user_id is not None:
+        key = f"enterprise.handover.cron:{departure}:{job.cron_id}"
+        copied = await asyncio.to_thread(services.settings_repo.get, key)
+        if target is not None and to_user_id is not None and not copied:
             from octop.infra.cron.manager import CronCreateSpec  # noqa: PLC0415
 
-            await cron_manager.create(
+            made = await cron_manager.create(
                 CronCreateSpec(
                     cron_id=new_cron_id(),
                     agent_id=target,
@@ -310,6 +341,9 @@ async def hand_over(
                     username=actor,
                 )
             )
+            await asyncio.to_thread(services.settings_repo.set, key, made.cron_id)
+            copied = made.cron_id
+        if copied:
             summary.cron_jobs += 1
         if job.enabled:
             await cron_manager.update(job.cron_id, enabled=0)
@@ -320,11 +354,9 @@ async def hand_over(
         )
 
     for connector in services.connector_repo.list_by_user(from_user_id):
-        if getattr(connector, "org_owned", False):
+        if getattr(connector, "org_owned", 0):
             # A company connector (E2d): only its maintainer changes.
-            services.connector_repo.set_user(
-                connector.instance_id, to_user_id if to_user_id is not None else actor_user_id
-            )
+            services.connector_repo.set_user(connector.instance_id, actor_user_id)
             summary.connectors_moved += 1
         else:
             services.connector_repo.delete(connector.instance_id)
