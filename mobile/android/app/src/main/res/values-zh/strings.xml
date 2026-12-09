@@ -879,6 +879,16 @@
     <string name="enterprise_active_hint">企业空间正在准备中，上线后可在这里进入。</string>
     <string name="enterprise_view_plans">查看企业版套餐</string>
     <string name="enterprise_footnote">在 Octop Bot 官网选择套餐并预约开通。</string>
+    <string name="enterprise_instance_open">进入企业空间</string>
+    <string name="enterprise_instance_active">企业空间已就绪，进入后用这个灵策账号登录。</string>
+    <string name="enterprise_instance_sleeping">企业空间在休眠，进入时约一分钟唤醒。</string>
+    <string name="enterprise_instance_suspended">企业空间已暂停，请联系管理员。</string>
+    <string name="enterprise_instance_preparing">管理员还在配置企业空间，开放后就能进入。</string>
+    <string name="enterprise_instance_confirm">进入企业空间？</string>
+    <string name="enterprise_instance_confirm_message">这台手机会先退出个人空间，再用你的灵策账号登录公司的企业空间。想回到个人空间时，在设置里点「切换账号或服务器」。</string>
+    <string name="enterprise_space">企业空间</string>
+    <string name="enterprise_space_named">%1$s · 企业空间</string>
+    <string name="enterprise_form_footer">公司的企业空间地址。用管理员添加的灵策账号登录。</string>
     <string name="enterprise_benefit_configure_title">统一配置</string>
     <string name="enterprise_benefit_configure_text">管理员一次配好模型、专家 Bot 和知识库，全员自动同步。</string>
     <string name="enterprise_benefit_permissions_title">按人授权</string>

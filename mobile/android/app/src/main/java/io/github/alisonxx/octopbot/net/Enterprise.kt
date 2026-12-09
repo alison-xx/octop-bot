@@ -13,6 +13,8 @@ data class EnterpriseDiscovery(
     val organizationName: String?,
     val planName: String?,
     val pricingUrl: String?,
+    /** The company's own space (its dedicated instance), once it has one. */
+    val instance: EnterpriseInstance? = null,
 ) {
     companion object {
         const val FALLBACK_PRICING = "https://octop-bot.lynxce.cn/pricing.html#enterprise"
@@ -27,6 +29,7 @@ data class EnterpriseDiscovery(
                 organizationName = obj.str("organization_name"),
                 planName = obj.str("plan_name"),
                 pricingUrl = obj.str("pricing_url"),
+                instance = EnterpriseInstance.parse(obj.str("instance_url"), obj.str("instance_status")),
             )
         }
 
@@ -39,10 +42,37 @@ data class EnterpriseDiscovery(
     }
 }
 
+/** `discover`'s `instance_url` (https only) and `instance_status`. */
+data class EnterpriseInstance(val url: String, val status: Status) {
+    enum class Status(val wire: String) {
+        /** Open: sign in now. */
+        Active("active"),
+        /** Asleep: the first visit wakes it in about a minute. */
+        Sleeping("sleeping"),
+        /** Paused by the company. */
+        Suspended("suspended"),
+        /** Not open to members yet. */
+        Preparing("preparing"),
+    }
+
+    val canEnter: Boolean get() = status == Status.Active || status == Status.Sleeping
+
+    companion object {
+        fun parse(url: String?, status: String?): EnterpriseInstance? {
+            val parsed = url?.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: return null
+            val known = Status.entries.firstOrNull { it.wire == status } ?: return null
+            return EnterpriseInstance(parsed.toString().trimEnd('/'), known)
+        }
+    }
+}
+
 /** What Settings knows about enterprise plans on this server. */
 sealed interface EnterpriseOffer {
     /** Not offered here (self-hosted, phone-only, or the cloud's flag is off). */
     data object Off : EnterpriseOffer
+
+    /** Signed in to a company's own space (`server-info.enterprise`): its name, possibly empty. */
+    data class Space(val organization: String) : EnterpriseOffer
 
     /** Offered; [discovery] is null when the account's standing could not be read (the plain invitation shows). */
     data class Standing(val discovery: EnterpriseDiscovery?) : EnterpriseOffer {
@@ -51,10 +81,16 @@ sealed interface EnterpriseOffer {
     }
 }
 
-/** `server-info.capabilities.enterprise_offer`, then the account's standing. */
+/**
+ * A company's own space (`server-info.enterprise`, named by `/api/enterprise/me`); otherwise
+ * `server-info.capabilities.enterprise_offer`, then the account's standing.
+ */
 suspend fun ServerBackend.enterpriseOffer(): EnterpriseOffer {
-    if (!isCloud) return EnterpriseOffer.Off
-    val info = runCatching { call("GET", "/api/octop-bot/server-info") }.getOrNull().asObject()
-    if (info?.obj("capabilities")?.bool("enterprise_offer") != true) return EnterpriseOffer.Off
+    val info = runCatching { call("GET", "/api/octop-bot/server-info") }.getOrNull().asObject() ?: return EnterpriseOffer.Off
+    if (info.bool("enterprise") == true) {
+        val me = runCatching { call("GET", "/api/enterprise/me") }.getOrNull().asObject()
+        return EnterpriseOffer.Space(me?.str("organization_name")?.trim().orEmpty())
+    }
+    if (!isCloud || info.obj("capabilities")?.bool("enterprise_offer") != true) return EnterpriseOffer.Off
     return EnterpriseOffer.Standing(runCatching { EnterpriseDiscovery.parse(call("GET", "/api/octop-bot/enterprise/discover")) }.getOrNull())
 }

@@ -805,6 +805,7 @@
     "ENTERPRISE_SEATS_FULL": "Every seat on this company's license is taken ({used}/{seats}). Ask an administrator to free a seat or add seats.",
     "ENTERPRISE_LICENSE_EXPIRED": "This company's Octop Bot license has expired or can't be verified. Ask an administrator to install a new license.",
     "ENTERPRISE_LICENSE_INVALID": "This license can't be used: {reason}.",
+    "ENTERPRISE_QUOTA_EXHAUSTED": "Your company quota for this month is used up. Please contact your administrator.",
     "BOT_COUNT_LIMIT": "This account can have up to {limit} Bots and has reached that. Delete Bots you no longer use, then try again.",
     "BOT_GROUP_COUNT_LIMIT": "This account can have up to {limit} group chats and has reached that. Delete group chats you no longer use, then try again.",
     "BOT_GROUP_OWNER_ONLY": "Only the group owner can do this.",

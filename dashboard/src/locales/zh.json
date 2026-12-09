@@ -1205,6 +1205,7 @@
     "ENTERPRISE_SEATS_FULL": "企业许可证的席位已用完（{{used}}/{{seats}}）。请联系管理员停用不用的账号或增加席位。",
     "ENTERPRISE_LICENSE_EXPIRED": "企业的 Octop Bot 许可证已过期或无法验证，请联系管理员安装新的许可证。",
     "ENTERPRISE_LICENSE_INVALID": "这个许可证不能用：{{reason}}。",
+    "ENTERPRISE_QUOTA_EXHAUSTED": "本月企业额度已用完，请联系管理员。",
     "BOT_COUNT_LIMIT": "这个账号最多有 {{limit}} 个 Bot，已经满了。删掉不用的 Bot 后再建。",
     "BOT_GROUP_COUNT_LIMIT": "这个账号最多有 {{limit}} 个群聊，已经满了。删掉不用的群聊后再建。",
     "BOT_GROUP_OWNER_ONLY": "只有群主可以这样操作。",
@@ -10980,7 +10981,8 @@
         "audit": "审计",
         "license": "许可证",
         "invites": "邀请与审批",
-        "knowledge": "知识库"
+        "knowledge": "知识库",
+        "usage": "用量与额度"
       },
       "models": {
         "title": "企业模型",
@@ -11158,7 +11160,68 @@
           "edit": "编辑",
           "manage": "管理"
         }
-      }
+      },
+      "usage": {
+        "title": "用量",
+        "description": "这台企业实例上的模型用量，按成员、部门、Bot 或模型汇总。部门按成员现在所在的部门计算。",
+        "groupBy": {
+          "member": "成员",
+          "department": "部门",
+          "bot": "Bot",
+          "model": "模型"
+        },
+        "windows": {
+          "today": "今天",
+          "last_7d": "近 7 天",
+          "last_30d": "近 30 天"
+        },
+        "row": "{{turns}} 次对话 · {{calls}} 次模型调用",
+        "tokens": "{{tokens}} tokens",
+        "none": "未归属",
+        "empty": "这段时间还没有用量。",
+        "loadFailed": "用量读取失败，请稍后再试。"
+      },
+      "quota": {
+        "title": "成员月度额度",
+        "description": "额度由灵策智算按月执行，模型调用和云电脑都会计入。成员用完后会看到「本月企业额度已用完，请联系管理员」。",
+        "shared": "共享企业积分",
+        "blocked": "本月禁止使用",
+        "used": "已用 {{used}} / {{limit}} 积分",
+        "spent": "本月已用 {{used}} 积分",
+        "owner": "所有者不受额度限制",
+        "notSignedIn": "尚未登录（{{id}}）",
+        "credits": "每月积分",
+        "apply": "设为此额度",
+        "share": "改为共享企业积分",
+        "selected": "已选 {{count}} 人",
+        "saved": "已更新 {{count}} 人",
+        "refused": "{{count}} 人没有改：灵策只允许所有者设置管理员，管理员不能给自己设。",
+        "loadFailed": "额度读取失败。只有在灵策企业空间里是所有者或管理员的人才能查看。",
+        "saveFailed": "额度设置失败"
+      },
+      "preview": {
+        "open": "以员工身份预览",
+        "title": "{{name}} 看到的企业资源",
+        "defaultModel": "默认模型：{{model}}",
+        "noDefault": "公司没有给 TA 设默认模型",
+        "models": "模型",
+        "bots": "企业 Bot",
+        "knowledge": "知识库",
+        "empty": "没有",
+        "visible": "可见",
+        "hidden": "看不到",
+        "source": {
+          "open": "没设规则，所有人都能用",
+          "not_named": "有规则，但没有一条包含 TA"
+        },
+        "rule": "{{subject}} · {{mode}}",
+        "permission": {
+          "edit": "可编辑",
+          "manage": "可管理"
+        },
+        "loadFailed": "预览读取失败"
+      },
+      "myQuota": "本月企业额度 {{used}} / {{limit}}"
     }
   },
   "botFriends": {

@@ -45,6 +45,7 @@ import { CreditsAmount, useRecharge } from "./CreditsWidgets";
 import { OCTOP_BOT_SITE, openAccountWebsite } from "./botWebsite";
 import { useBotServerInfo } from "./useBotServerInfo";
 import { useEnterpriseDiscovery } from "./useEnterpriseDiscovery";
+import { useEnterpriseQuota } from "./useEnterpriseQuota";
 import { apiErrorMessage } from "../../utils/apiError";
 import {
   formatCredits,
@@ -148,6 +149,11 @@ export default function AccountMenu({
   const from = { state: { from: location.pathname } };
   const credits = useLynxceCredits();
   const enterprise = useEnterpriseDiscovery();
+  // A hosted company instance: Lynxce enforces each member's monthly quota.
+  const quota = useEnterpriseQuota(
+    serverInfo?.enterprise === true && !company,
+    open,
+  );
   const modelRecharge = useRecharge();
   const openWebsite = async (scope: "account" | "recharge") => {
     setOpen(false);
@@ -323,6 +329,14 @@ export default function AccountMenu({
             {formatCredits(credits.wallet.credits, i18n.language)}
             <small>{t("botClient.menu.credits")}</small>
           </strong>
+        </div>
+      )}
+      {quota?.limited && (
+        <div className={styles.quota}>
+          {t("botSettings.enterprise.myQuota", {
+            used: formatCredits(quota.used_credits ?? 0, i18n.language),
+            limit: formatCredits(quota.monthly_credits ?? 0, i18n.language),
+          })}
         </div>
       )}
       {credits.wallet && (

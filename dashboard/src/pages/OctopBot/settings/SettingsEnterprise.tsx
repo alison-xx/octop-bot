@@ -10,6 +10,7 @@ import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
+import SettingsEnterpriseUsage from "./SettingsEnterpriseUsage";
 
 type Tab =
   | "members"
@@ -18,6 +19,7 @@ type Tab =
   | "bots"
   | "audit"
   | "knowledge"
+  | "usage"
   | "license";
 
 const TABS = [
@@ -52,6 +54,12 @@ const TABS = [
     key: "knowledge",
     labelKey: "botSettings.enterprise.tabs.knowledge",
     permission: "org.knowledge",
+  },
+  {
+    // Token usage needs org.usage; the member quotas on the same page need org.quota.
+    key: "usage",
+    labelKey: "botSettings.enterprise.tabs.usage",
+    permission: ["org.usage", "org.quota"],
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -101,6 +109,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseBots />
       ) : active === "knowledge" ? (
         <SettingsEnterpriseKnowledge />
+      ) : active === "usage" ? (
+        <SettingsEnterpriseUsage quotas={!license} />
       ) : active === "license" ? (
         <SettingsEnterpriseLicense />
       ) : (

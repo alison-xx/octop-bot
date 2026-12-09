@@ -50,7 +50,7 @@ private enum class Step { Address, Lynxce, Unsupported }
 
 /** URL → probe (https, then http when no scheme was typed) → Lynxce sign-in, the only way in. */
 @Composable
-fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit) {
+fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit, enterprise: Boolean = false) {
     val resources = LocalResources.current
     val context = LocalContext.current
     val store = remember(context) { (context.applicationContext as OctopApplication).store }
@@ -139,7 +139,7 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                     error = null
                 }
             }
-        }) { TopBarTitle(stringResource(R.string.server_title)) }
+        }) { TopBarTitle(stringResource(if (enterprise) R.string.enterprise_space else R.string.server_title)) }
         Column(
             Modifier
                 .weight(1f)
@@ -159,7 +159,7 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                         onDone = ::next,
                         enabled = !busy,
                     )
-                    Hint(stringResource(R.string.server_address_footer))
+                    Hint(stringResource(if (enterprise) R.string.enterprise_form_footer else R.string.server_address_footer))
                 }
                 Step.Lynxce -> {
                     Text(base, style = MaterialTheme.typography.titleMedium)

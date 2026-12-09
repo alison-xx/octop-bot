@@ -2683,5 +2683,20 @@ final class EnterpriseOfferTests: XCTestCase {
         XCTAssertFalse(EnterpriseOffer.standing(d).isActive)
         XCTAssertTrue(EnterpriseOffer.standing(try decode(#"{"offer":false,"is_enterprise":true,"active":true}"#)).isActive)
         XCTAssertFalse(EnterpriseOffer.standing(nil).isActive)
+        XCTAssertNil(d.instance)
+    }
+
+    func testDecodesCompanyInstance() throws {
+        let sleeping = try decode(#"{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"sleeping"}"#)
+        XCTAssertEqual(sleeping.instance?.url.absoluteString, "https://acme.bot.lynxce.cn")
+        XCTAssertEqual(sleeping.instance?.status, .sleeping)
+        XCTAssertTrue(sleeping.instance?.canEnter == true)
+        let paused = try decode(#"{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"suspended"}"#)
+        XCTAssertFalse(paused.instance?.canEnter == true)
+        XCTAssertNotNil(paused.instance)
+        // Plain http, an unknown status or a missing half is no way in at all.
+        XCTAssertNil(try decode(#"{"instance_url":"http://acme.bot.lynxce.cn","instance_status":"active"}"#).instance)
+        XCTAssertNil(try decode(#"{"instance_url":"https://acme.bot.lynxce.cn","instance_status":"ready"}"#).instance)
+        XCTAssertNil(try decode(#"{"instance_url":null,"instance_status":null}"#).instance)
     }
 }

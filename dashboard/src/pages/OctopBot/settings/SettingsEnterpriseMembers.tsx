@@ -12,6 +12,7 @@ import { message } from "@/utils/antdMessage";
 import { apiErrorMessage } from "../../../utils/apiError";
 import settings from "../BotClientSettings.module.less";
 import styles from "./SettingsEnterprise.module.less";
+import EnterpriseMemberPreview from "./EnterpriseMemberPreview";
 
 interface Directory {
   me: MyEnterprise;
@@ -45,6 +46,10 @@ export default function SettingsEnterpriseMembers() {
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [failed, setFailed] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [previewing, setPreviewing] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -172,15 +177,35 @@ export default function SettingsEnterpriseMembers() {
                     .join(" · ")}
                 </small>
               </span>
-              <small>
-                {t(
-                  `botSettings.enterprise.members.status.${member.employment_status}`,
-                )}
-              </small>
+              <span className={styles.rowEnd}>
+                <small>
+                  {t(
+                    `botSettings.enterprise.members.status.${member.employment_status}`,
+                  )}
+                </small>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() =>
+                    setPreviewing({
+                      id: member.id,
+                      name: member.display_name || member.username,
+                    })
+                  }
+                >
+                  {t("botSettings.enterprise.preview.open")}
+                </Button>
+              </span>
             </div>
           ))
         )}
       </div>
+      <EnterpriseMemberPreview
+        member={previewing}
+        departments={departments}
+        members={members}
+        onClose={() => setPreviewing(null)}
+      />
     </div>
   );
 }

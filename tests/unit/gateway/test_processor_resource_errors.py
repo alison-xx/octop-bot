@@ -259,3 +259,19 @@ def test_a_used_up_daily_key_limit_is_not_reported_as_an_empty_wallet() -> None:
     message, code = _stream_error(exc, "zh", account_credits=True)
     assert code == ErrorCode.BOT_LYNXCE_DAILY_LIMIT.value
     assert "每日上限" in message
+
+
+def test_a_company_member_out_of_credits_is_told_to_ask_an_administrator(monkeypatch) -> None:
+    from octop.infra.errors import ErrorCode
+
+    monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
+    exc = RuntimeError("model call failed")
+    exc.__cause__ = _PaymentRequired(
+        "Error code: 402 - {'error': {'code': 'member_quota_exceeded'}}"
+    )
+    message, code = _stream_error(exc, "zh", account_credits=True)
+    assert code == ErrorCode.ENTERPRISE_QUOTA_EXHAUSTED.value
+    assert "联系管理员" in message
+    # The company's own vendor key is not the Lynxce quota.
+    _, code = _stream_error(exc, "zh", account_credits=False)
+    assert code is None

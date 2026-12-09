@@ -143,7 +143,7 @@ async def read_directory(services: SharedServices, user_id: int) -> Directory | 
     return parse_directory(enterprise, departments)
 
 
-def _lynxce_provider_id(services: SharedServices) -> int:
+def lynxce_provider_id(services: SharedServices) -> int:
     from octop.infra.cloud.bot_cloud.accounts import _provider_id  # noqa: PLC0415
 
     return _provider_id(services)
@@ -165,7 +165,7 @@ async def apply_directory(services: SharedServices, users: Any, directory: Direc
         row.external_id: row.department_id
         for row in await asyncio.to_thread(services.org_department_repo.list_all)
     }
-    provider_id = await asyncio.to_thread(_lynxce_provider_id, services)
+    provider_id = await asyncio.to_thread(lynxce_provider_id, services)
     templates = UserRoleRepo(services.db)
     for row in await asyncio.to_thread(services.user_repo.list, include_disabled=True):
         if str(row.role) == "admin" or row.sso_provider_id != provider_id or not row.sso_subject:
