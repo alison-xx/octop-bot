@@ -108,6 +108,8 @@ _JWT_EXEMPT_EXACT = (
     "/api/auth/invite/redeem",
     # Lynxce member-change webhook: authenticated by its HMAC signature, not a session.
     "/api/enterprise/directory/webhook",
+    # Starts a member's browser sign-in through the company's Lynxce application.
+    "/api/enterprise/login",
     "/api/docs",
     "/api/openapi.json",
 )
