@@ -66,6 +66,18 @@ class SecretRepo:
                 )
             return bool(cursor.rowcount)
 
+    def list_prefix(self, prefix: str) -> list[tuple[str, int]]:
+        """Keys starting with ``prefix`` (compared exactly, no LIKE) and when each was last set."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT k, COALESCE(rotated_at, created_at) AS updated_at FROM secrets
+                WHERE substr(k, 1, ?) = ? ORDER BY k
+                """,
+                (len(prefix), prefix),
+            ).fetchall()
+        return [(str(r["k"]), int(r["updated_at"] or 0)) for r in rows]
+
     def delete(self, k: str) -> bool:
         with self._db.transaction() as conn:
             row = conn.execute("SELECT 1 FROM secrets WHERE k = ?", (k,)).fetchone()
