@@ -2,6 +2,7 @@ import { BrowserWindow, session } from "electron";
 
 import { BOT_HOME_PATH, BOT_PRODUCT_NAME } from "../../shared/product";
 import { concealWindowsMenuBar } from "./chrome";
+import { openEnterpriseLogin } from "./enterprise-login";
 import { installDashboardGuards } from "./main-window";
 import { allowRemotePermission } from "./remote-permissions";
 import { DEFAULT_WINDOW_SIZE, minimumWindowSize } from "./size";
@@ -44,7 +45,12 @@ export function createRemoteWindow(options: {
     },
   });
   win.on("page-title-updated", (event) => event.preventDefault());
-  installDashboardGuards(win, { appOrigin: options.origin, onNavigate: options.onNavigate, botOnly: true });
+  installDashboardGuards(win, {
+    appOrigin: options.origin,
+    onNavigate: options.onNavigate,
+    botOnly: true,
+    onEnterpriseLogin: () => void openEnterpriseLogin(win, options.origin),
+  });
   win.webContents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
     // -3 is an aborted load (a redirect or a newer navigation), not a failure.
     if (isMainFrame && code !== -3) options.onLoadFailed(description);
