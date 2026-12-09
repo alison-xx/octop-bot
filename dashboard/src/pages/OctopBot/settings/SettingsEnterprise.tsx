@@ -11,6 +11,7 @@ import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
+import SettingsEnterpriseSecrets from "./SettingsEnterpriseSecrets";
 import SettingsEnterpriseUsage from "./SettingsEnterpriseUsage";
 
 type Tab =
@@ -22,6 +23,7 @@ type Tab =
   | "knowledge"
   | "usage"
   | "handover"
+  | "secrets"
   | "license";
 
 const TABS = [
@@ -67,6 +69,12 @@ const TABS = [
     key: "handover",
     labelKey: "botSettings.enterprise.tabs.handover",
     permission: "org.handover",
+  },
+  {
+    // Write-only environment variables for Bots' scripts on this instance.
+    key: "secrets",
+    labelKey: "botSettings.enterprise.tabs.secrets",
+    permission: "org.connectors",
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -120,6 +128,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseUsage quotas={!license} />
       ) : active === "handover" ? (
         <SettingsEnterpriseHandover />
+      ) : active === "secrets" ? (
+        <SettingsEnterpriseSecrets />
       ) : active === "license" ? (
         <SettingsEnterpriseLicense />
       ) : (

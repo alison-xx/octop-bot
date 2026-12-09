@@ -34,6 +34,7 @@
 		28D0E28E946847EC6CC51DCC /* call-tone-ended.wav in Resources */ = {isa = PBXBuildFile; fileRef = A23779857A893677A841A4DC /* call-tone-ended.wav */; };
 		2B28871028EA4B40CBC4DAEE /* OctopBotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 185F69E704AE68F0C0ED11C1 /* OctopBotTests.swift */; };
 		2CCBCC317754D53E26034F28 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15BBCE5B206951E544D4FD60 /* Keychain.swift */; };
+		300ED71969B7A44AC20B5AE7 /* EnterpriseWatermark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18DA5884ED50243E42709DE0 /* EnterpriseWatermark.swift */; };
 		3134747E26052CA11A79A4F4 /* connector-fliggy.png in Resources */ = {isa = PBXBuildFile; fileRef = B719BFF7BDA806246CDB85E0 /* connector-fliggy.png */; };
 		343F930220040C842E906598 /* connector-qq-mail.png in Resources */ = {isa = PBXBuildFile; fileRef = 3C4DD2D871389C5BFE3BD8EF /* connector-qq-mail.png */; };
 		37B736EF5FF1B9C35E260AC6 /* call-tone-mute_off.wav in Resources */ = {isa = PBXBuildFile; fileRef = 75881BE3474E15EB854232FD /* call-tone-mute_off.wav */; };
@@ -198,6 +199,7 @@
 		15BBCE5B206951E544D4FD60 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		1743245F03179F1F892D9B95 /* connector-ragflow.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-ragflow.png"; sourceTree = "<group>"; };
 		185F69E704AE68F0C0ED11C1 /* OctopBotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OctopBotTests.swift; sourceTree = "<group>"; };
+		18DA5884ED50243E42709DE0 /* EnterpriseWatermark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnterpriseWatermark.swift; sourceTree = "<group>"; };
 		18E380D4430C03B52648F428 /* NotificationInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationInbox.swift; sourceTree = "<group>"; };
 		1BFCE63FDD2FE3C02C5B5158 /* CreditStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreditStore.swift; sourceTree = "<group>"; };
 		1C21A989B7260F2117C40E87 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -569,6 +571,7 @@
 				60FE975D80457770F2B56FE7 /* CreditsView.swift */,
 				343AF3E3336B6CFB100D14E9 /* DeviceConnectorsSection.swift */,
 				8CB708523CD17C0A98E6ACB7 /* EnterpriseView.swift */,
+				18DA5884ED50243E42709DE0 /* EnterpriseWatermark.swift */,
 				F4D71AB2552598E90ADFEE35 /* FriendsViews.swift */,
 				912168532D30A262BD84F569 /* GroupPeopleViews.swift */,
 				3673E4497A330EC42D8B0AE4 /* GroupRoomView.swift */,
@@ -867,6 +870,7 @@
 				044362808CB115B60ADFA0EF /* DeviceFormat.swift in Sources */,
 				EBF4DC6ECF935449CA760D25 /* Enterprise.swift in Sources */,
 				4E2883E4F267DF9DCFD69B2C /* EnterpriseView.swift in Sources */,
+				300ED71969B7A44AC20B5AE7 /* EnterpriseWatermark.swift in Sources */,
 				61864BBBDBAF326EBC51EAD0 /* FileAttachment.swift in Sources */,
 				60F09A2E479DE5872452964A /* FileOpener.swift in Sources */,
 				EB7BE5549AECE1B3D2128E41 /* Friends.swift in Sources */,

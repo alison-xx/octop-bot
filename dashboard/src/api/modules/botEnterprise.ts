@@ -282,3 +282,23 @@ export const enterpriseUsageApi = {
   preview: (userId: number) =>
     request<MemberPreview>(`/enterprise/preview/${userId}`),
 };
+
+/** A team secret: its name only. The value is write-only. */
+export interface TeamSecret {
+  name: string;
+  /** Unix seconds. */
+  updated_at: number;
+}
+
+export const enterpriseSecretsApi = {
+  list: () => request<TeamSecret[]>("/enterprise/secrets"),
+  set: (name: string, value: string) =>
+    request<TeamSecret>(`/enterprise/secrets/${encodeURIComponent(name)}`, {
+      method: "PUT",
+      body: JSON.stringify({ value }),
+    }),
+  remove: (name: string) =>
+    request<void>(`/enterprise/secrets/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
+};

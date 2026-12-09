@@ -27,6 +27,16 @@ class EnterpriseTest {
     }
 
     @Test
+    fun parsesMemberQuota() {
+        val quota = EnterpriseQuota.parse(Http.parse("""{"limited":true,"monthly_credits":100,"used_credits":37.5,"remaining_credits":62.5}"""))
+        assertEquals(EnterpriseQuota(100.0, 37.5), quota)
+        // Sharing the company credits, or no limit to show, is no quota line at all.
+        assertNull(EnterpriseQuota.parse(Http.parse("""{"limited":false}""")))
+        assertNull(EnterpriseQuota.parse(Http.parse("""{"limited":true,"monthly_credits":null}""")))
+        assertNull(EnterpriseQuota.parse(null))
+    }
+
+    @Test
     fun parsesCompanyInstance() {
         val sleeping = EnterpriseDiscovery.parse(
             Http.parse("""{"offer":false,"instance_url":"https://acme.bot.lynxce.cn","instance_status":"sleeping"}"""),
