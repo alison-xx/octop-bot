@@ -1,6 +1,9 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -44,54 +47,50 @@ export interface VoiceCallEntry {
   onClick: () => void;
 }
 
-/**
- * The composer's call button and everything behind it: pre-dial checks
- * (microphone support, availability, credits), the live call, and refreshing
- * the chat once the call's transcript is saved.
- */
-export function useVoiceCall({
-  agentId,
-  botName,
-  botAvatar,
-  threadId,
-  enabled,
-}: {
+/** The bot a call was dialed to, fixed for the length of the call. */
+interface CallTarget {
   agentId: string;
   botName: string;
   botAvatar: ReactNode;
   threadId?: string;
-  enabled: boolean;
-}): { entry: VoiceCallEntry | undefined; element: ReactNode } {
+}
+
+interface VoiceCallHostValue {
+  busy: boolean;
+  dial: (target: CallTarget, known: BotVoiceCallSettings | null) => void;
+  /** The bot chat on screen, so a saved transcript opens only there. */
+  viewing: { current: { agentId: string; threadId?: string } | null };
+}
+
+const VoiceCallContext = createContext<VoiceCallHostValue | null>(null);
+
+/**
+ * Everything behind the composer's call button: pre-dial checks (microphone
+ * support, availability, credits), the live call, and refreshing the chat
+ * once the call's transcript is saved. It sits above the chat, so a call
+ * minimized to the small window keeps going while the user opens another bot,
+ * a group or friends.
+ */
+export function VoiceCallHost({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [target, setTarget] = useState<CallTarget | null>(null);
   const [settings, setSettings] = useState<BotVoiceCallSettings | null>(null);
   const [view, setView] = useState<VoiceCallView | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const voices = useVoiceCallVoices();
   const { recharge, opening } = useRecharge();
   const attempt = useRef(0);
+  const viewing = useRef<{ agentId: string; threadId?: string } | null>(null);
   const engine = view?.kind === "engine" ? view.engine : null;
 
-  useEffect(() => {
-    setSettings(null);
-    if (!enabled) return;
-    let live = true;
-    voiceCallApi.botSettings(agentId).then(
-      (value) => live && setSettings(value),
-      () => live && setSettings(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [agentId, enabled]);
-
-  // Leaving the chat ends the call.
+  // Leaving the workspace ends the call.
   const current = useRef(engine);
   current.current = engine;
   useEffect(() => () => current.current?.dispose(), []);
 
   const begin = useCallback(
-    async (ctx: AudioContext, ticket: number) => {
+    async (ctx: AudioContext, ticket: number, to: CallTarget) => {
       setView({ kind: "preparing" });
       let stream: MediaStream;
       try {
@@ -114,7 +113,12 @@ export function useVoiceCall({
         void ctx.close().catch(() => {});
         return;
       }
-      const call = new VoiceCallEngine({ agentId, threadId, ctx, stream });
+      const call = new VoiceCallEngine({
+        agentId: to.agentId,
+        threadId: to.threadId,
+        ctx,
+        stream,
+      });
       setView({ kind: "engine", engine: call });
       try {
         await call.start();
@@ -124,13 +128,17 @@ export function useVoiceCall({
           setView({ kind: "mic", problem: "unsupported" });
       }
     },
-    [agentId, threadId],
+    [],
   );
 
   const dial = useCallback(
-    (again = false) => {
+    (to: CallTarget, known: BotVoiceCallSettings | null, again = false) => {
       if (view && view.kind !== "mic" && !again) return;
       const ticket = ++attempt.current;
+      setTarget(to);
+      setSettings(known);
+      // Without the catalog the call has no voice portrait, only a letter.
+      if (!voices.data) voices.reload();
       const problem = micPrecheck({
         isSecureContext: window.isSecureContext,
         hasMediaDevices: !!navigator.mediaDevices?.getUserMedia,
@@ -146,9 +154,9 @@ export function useVoiceCall({
       const ctx = new AudioContext({ latencyHint: "interactive" });
       void ctx.resume().catch(() => {});
       void (async () => {
-        let fresh = settings;
+        let fresh = known;
         try {
-          fresh = await voiceCallApi.botSettings(agentId);
+          fresh = await voiceCallApi.botSettings(to.agentId);
           setSettings(fresh);
         } catch (error) {
           if (!fresh) {
@@ -187,10 +195,10 @@ export function useVoiceCall({
           });
           return;
         }
-        await begin(ctx, ticket);
+        await begin(ctx, ticket, to);
       })();
     },
-    [view, settings, agentId, begin, t],
+    [view, begin, t, voices],
   );
 
   const close = useCallback(() => {
@@ -201,16 +209,19 @@ export function useVoiceCall({
     if (!snapshot?.callId) return;
     // The transcript is in the thread now: refresh it, or open it.
     const thread = snapshot.threadId;
-    if (!thread) return;
+    if (!thread || !target) return;
+    const { agentId } = target;
     invalidateHistory(thread);
     emitSessionEvent({ kind: "sessionsChanged", sessionId: thread, agentId });
-    if (thread !== threadId)
+    // Only from the same bot's chat: elsewhere the user has moved on.
+    const here = viewing.current;
+    if (here?.agentId === agentId && thread !== here.threadId)
       navigate(
         `${BOT_HOME}/bots/${encodeURIComponent(agentId)}/${encodeURIComponent(
           thread,
         )}`,
       );
-  }, [engine, agentId, threadId, navigate]);
+  }, [engine, target, navigate]);
 
   const openSettings = useCallback(() => {
     close();
@@ -222,18 +233,21 @@ export function useVoiceCall({
     engine?.dispose();
     setView(null);
     // Still inside the click: dial() creates the AudioContext synchronously.
-    dial(true);
-  }, [engine, dial]);
+    if (target) dial(target, settings, true);
+  }, [engine, dial, target, settings]);
 
   const initialVoice = voices.find(settings?.voice);
 
-  const element = (
-    <>
-      {view && (
+  const value = useMemo(() => ({ busy: !!view, dial, viewing }), [view, dial]);
+
+  return (
+    <VoiceCallContext.Provider value={value}>
+      {children}
+      {view && target && (
         <VoiceCallOverlay
           view={view}
-          botName={botName}
-          botAvatar={botAvatar}
+          botName={target.botName}
+          botAvatar={target.botAvatar}
           initialVoice={initialVoice}
           findVoice={voices.find}
           onClose={close}
@@ -323,18 +337,55 @@ export function useVoiceCall({
           <p>{t(callErrorKey(dialog.code))}</p>
         )}
       </Modal>
-    </>
+    </VoiceCallContext.Provider>
   );
+}
 
+/** The composer's call button for one bot; the call itself lives in the host. */
+export function useVoiceCall({
+  agentId,
+  botName,
+  botAvatar,
+  threadId,
+  enabled,
+}: {
+  agentId: string;
+  botName: string;
+  botAvatar: ReactNode;
+  threadId?: string;
+  enabled: boolean;
+}): VoiceCallEntry | undefined {
+  const host = useContext(VoiceCallContext);
+  const [settings, setSettings] = useState<BotVoiceCallSettings | null>(null);
+
+  useEffect(() => {
+    setSettings(null);
+    if (!enabled) return;
+    let live = true;
+    voiceCallApi.botSettings(agentId).then(
+      (value) => live && setSettings(value),
+      () => live && setSettings(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [agentId, enabled]);
+
+  const viewing = host?.viewing;
+  useEffect(() => {
+    if (!viewing) return;
+    const here = { agentId, threadId };
+    viewing.current = here;
+    return () => {
+      if (viewing.current === here) viewing.current = null;
+    };
+  }, [viewing, agentId, threadId]);
+
+  if (!host || !enabled || !settings) return undefined;
   return {
-    entry:
-      enabled && settings
-        ? {
-            available: settings.available,
-            active: !!view,
-            onClick: () => dial(),
-          }
-        : undefined,
-    element,
+    available: settings.available,
+    active: host.busy,
+    onClick: () =>
+      host.dial({ agentId, botName, botAvatar, threadId }, settings),
   };
 }

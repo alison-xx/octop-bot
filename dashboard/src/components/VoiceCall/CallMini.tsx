@@ -13,6 +13,8 @@ export interface CallMiniProps {
   clock: string;
   muted: boolean;
   canMute: boolean;
+  /** Hang-up sent: the button waits for the call to close. */
+  ending?: boolean;
   /** The Bot is running a task during the call (shown as 执行中). */
   working?: boolean;
   onMute: () => void;
@@ -51,7 +53,9 @@ export default function CallMini(props: CallMiniProps) {
       <p className={styles.miniName}>{botName}</p>
       <p className={styles.miniMeta} aria-live="polite">
         <span className={styles.timer}>{props.clock}</span>
-        <span>{muted ? t("voiceCall.muted") : props.statusText}</span>
+        <span>
+          {muted && !props.ending ? t("voiceCall.muted") : props.statusText}
+        </span>
       </p>
       <div className={styles.miniControls}>
         <button
@@ -71,6 +75,7 @@ export default function CallMini(props: CallMiniProps) {
           className={styles.miniHangup}
           aria-label={t("voiceCall.hangup")}
           title={t("voiceCall.hangup")}
+          disabled={props.ending}
           onClick={props.onHangup}
         >
           <PhoneOff size={20} />

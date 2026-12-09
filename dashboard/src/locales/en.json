@@ -11537,6 +11537,7 @@
       "connecting": "Connecting…",
       "live": "On call",
       "reconnecting": "Connection lost, reconnecting…",
+      "ending": "Hanging up…",
       "ended": "Call ended",
       "failed": "Call failed"
     },

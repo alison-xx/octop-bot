@@ -10,25 +10,33 @@ export function useVoiceCallVoices(): {
   data: VoiceCallVoices | null;
   error: unknown;
   find: (id: string | null | undefined) => VoiceCallVoice | undefined;
+  /** Ask again after a failed load (a failure is not cached). */
+  reload: () => void;
 } {
   const [data, setData] = useState<VoiceCallVoices | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     voiceCallApi.voices().then(
-      (value) => live && setData(value),
+      (value) => {
+        if (!live) return;
+        setData(value);
+        setError(null);
+      },
       (e) => live && setError(e),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const find = useCallback(
     (id: string | null | undefined) =>
       id ? data?.voices.find((voice) => voice.id === id) : undefined,
     [data],
   );
-  return { data, error, find };
+  return { data, error, find, reload };
 }
 
 const previewUrls = new Map<string, Promise<string>>();

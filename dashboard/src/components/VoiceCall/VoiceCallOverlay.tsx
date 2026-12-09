@@ -44,6 +44,7 @@ import {
 } from "../../utils/voiceCall/errors";
 import { floatingWindowEnabled } from "../../utils/voiceCall/floatPref";
 import type { CallSnapshot, CallTask, VoiceCallEngine } from "./callEngine";
+import CallDock from "./CallDock";
 import CallMini from "./CallMini";
 import { useDesktopCallFloat } from "./useDesktopCallFloat";
 import { pipSupported, usePictureInPicture } from "./usePictureInPicture";
@@ -225,18 +226,30 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   const muted = snapshot?.muted ?? false;
   const botState = snapshot?.botState ?? "listening";
   const finished = phase === "ended" || phase === "failed";
+  const ending = !!snapshot?.ending && !finished;
 
   const statusLine =
     view.kind === "preparing"
       ? t("voiceCall.status.preparing")
       : view.kind === "mic"
       ? t(`voiceCall.mic.title.${view.problem}`)
+      : ending
+      ? t("voiceCall.status.ending")
       : phase === "live"
       ? t(`voiceCall.state.${botState}`)
       : t(`voiceCall.status.${phase ?? "connecting"}`);
 
   const notice = snapshot?.notice;
-  const noticeVisible = notice && now - notice.at < 6000 && phase === "live";
+  // A code this build has no words for shows nothing, not an empty pill.
+  const noticeText = notice
+    ? t(`voiceCall.notice.${notice.code}`, {
+        minutes: notice.minutesLeft ?? "",
+        seconds: notice.secondsLeft ?? "",
+        defaultValue: "",
+      })
+    : "";
+  const noticeVisible =
+    !!noticeText && !!notice && now - notice.at < 6000 && phase === "live";
 
   const toggleMute = () => engine?.setMuted(!muted);
 
@@ -327,9 +340,33 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
     };
   }, [engine, floatOn, desktopFloat, openPip]);
   const closePip = pip.close;
+  // Where the browser has no Picture-in-Picture (or refuses it), the small
+  // window lives in the page instead.
+  const [docked, setDocked] = useState(false);
   useEffect(() => {
-    if (finished) closePip();
+    if (!finished) return;
+    closePip();
+    setDocked(false);
   }, [finished, closePip]);
+  const minimize = () => {
+    if (!canPip) {
+      setDocked(true);
+      return;
+    }
+    void openPip().then((opened) => {
+      if (!opened) setDocked(true);
+    });
+  };
+  const restore = () => {
+    window.focus();
+    closePip();
+    setDocked(false);
+  };
+  // The small window stands in for the panel; back from it, focus returns here.
+  const minimized = !!pip.win || docked;
+  useEffect(() => {
+    if (!minimized) hangupButton.current?.focus();
+  }, [minimized]);
 
   // Wall-clock start of the call, fixed per live stretch (for the shell's own clock).
   const elapsedBase = snapshot?.elapsedBase ?? 0;
@@ -342,19 +379,20 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
     [elapsedBase, liveSince],
   );
   const miniState = phase === "live" ? botState : phase ?? "connecting";
-  const miniStatus =
-    phase === "live"
-      ? t(`voiceCall.pip.state.${botState}`)
-      : t(`voiceCall.status.${phase ?? "connecting"}`);
+  const miniStatus = ending
+    ? t("voiceCall.status.ending")
+    : phase === "live"
+    ? t(`voiceCall.pip.state.${botState}`)
+    : t(`voiceCall.status.${phase ?? "connecting"}`);
   useDesktopCallFloat(
     active && floatOn
       ? {
           voice,
           name: botName,
           state: miniState,
-          status: muted ? t("voiceCall.muted") : miniStatus,
+          status: muted && !ending ? t("voiceCall.muted") : miniStatus,
           muted,
-          canMute: phase === "live",
+          canMute: phase === "live" && !ending,
           startedAt: phase === "live" ? startedAt : null,
         }
       : null,
@@ -365,8 +403,30 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   const errorCode = snapshot?.error?.code;
   const errorAction = callErrorAction(errorCode);
 
+  const mini = (
+    <CallMini
+      voice={voice}
+      botName={botName}
+      state={miniState}
+      statusText={miniStatus}
+      clock={clock}
+      muted={muted}
+      canMute={phase === "live" && !ending}
+      ending={ending}
+      onMute={toggleMute}
+      onHangup={() => engine?.hangup()}
+      onRestore={restore}
+    />
+  );
+
   const content = (
-    <div className={styles.backdrop}>
+    <div
+      className={styles.backdrop}
+      // A click beside the panel must not take focus out of the call.
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) event.preventDefault();
+      }}
+    >
       <div
         ref={root}
         className={styles.panel}
@@ -406,11 +466,11 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
             </p>
           </div>
           <span className={styles.topEnd}>
-            {canPip && !pip.win && (
+            {active && (
               <button
                 type="button"
                 className={styles.iconButton}
-                onClick={() => void pip.open()}
+                onClick={minimize}
                 aria-label={t("voiceCall.pip.open")}
                 title={t("voiceCall.pip.open")}
                 data-testid="voice-call-pip"
@@ -432,13 +492,9 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
           </span>
         </header>
 
-        {noticeVisible && notice && (
+        {noticeVisible && (
           <div className={styles.notice} role="status">
-            {t(`voiceCall.notice.${notice.code}`, {
-              minutes: notice.minutesLeft ?? "",
-              seconds: notice.secondsLeft ?? "",
-              defaultValue: "",
-            })}
+            {noticeText}
           </div>
         )}
 
@@ -486,7 +542,7 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
         </div>
 
         <p className={styles.status} data-phase={phase ?? view.kind}>
-          {muted && phase === "live" ? (
+          {muted && phase === "live" && !ending ? (
             <>
               <MicOff size={14} aria-hidden="true" /> {t("voiceCall.muted")}
             </>
@@ -633,7 +689,7 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
                   muted ? t("voiceCall.unmute") : t("voiceCall.mute")
                 } (M)`}
                 onClick={toggleMute}
-                disabled={phase !== "live"}
+                disabled={phase !== "live" || ending}
                 data-active={muted || undefined}
               >
                 {muted ? <MicOff size={22} /> : <Mic size={22} />}
@@ -648,6 +704,7 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
                 aria-label={t("voiceCall.hangup")}
                 title={t("voiceCall.hangup")}
                 onClick={() => engine?.hangup()}
+                disabled={ending}
               >
                 <PhoneOff size={26} />
               </button>
@@ -689,26 +746,10 @@ export default function VoiceCallOverlay(props: VoiceCallOverlayProps) {
   );
   return (
     <>
-      {createPortal(content, document.body)}
-      {pip.win &&
-        createPortal(
-          <CallMini
-            voice={voice}
-            botName={botName}
-            state={miniState}
-            statusText={miniStatus}
-            clock={clock}
-            muted={muted}
-            canMute={phase === "live"}
-            onMute={toggleMute}
-            onHangup={() => engine?.hangup()}
-            onRestore={() => {
-              window.focus();
-              pip.close();
-            }}
-          />,
-          pip.win.document.body,
-        )}
+      {!minimized && createPortal(content, document.body)}
+      {pip.win
+        ? createPortal(mini, pip.win.document.body)
+        : docked && createPortal(<CallDock>{mini}</CallDock>, document.body)}
     </>
   );
 }

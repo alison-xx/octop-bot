@@ -128,3 +128,25 @@ describe("VoiceCallEngine tasks", () => {
     expect(engine.getSnapshot().task).toBeNull();
   });
 });
+
+describe("VoiceCallEngine hang-up", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("marks the call as ending until the server closes it, and sends once", () => {
+    const { engine, send } = makeEngine();
+    engine.hangup();
+    engine.hangup();
+    const hangups = send.mock.calls.filter(([data]) =>
+      String(data).includes('"hangup"'),
+    );
+    expect(hangups).toHaveLength(1);
+    expect(engine.getSnapshot()).toMatchObject({ phase: "live", ending: true });
+    vi.advanceTimersByTime(2_000);
+    expect(engine.getSnapshot().phase).toBe("ended");
+  });
+});

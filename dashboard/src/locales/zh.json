@@ -11537,6 +11537,7 @@
       "connecting": "正在接通…",
       "live": "通话中",
       "reconnecting": "网络中断，正在重连…",
+      "ending": "正在挂断…",
       "ended": "通话已结束",
       "failed": "通话失败"
     },
