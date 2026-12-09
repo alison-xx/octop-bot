@@ -42,7 +42,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
-from octop.infra.desktop import bot_cloud_enabled
+from octop.infra.desktop import bot_cloud_enabled, bot_enterprise_enabled
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
@@ -141,6 +141,11 @@ def _stream_error(
     if account_credits and _daily_limit(exc):
         # The account still has credits; Lynxce's per-key daily cap is used up.
         code = ErrorCode.BOT_LYNXCE_DAILY_LIMIT
+        return tr(f"errors.{code.value}", locale), code.value
+    if account_credits and bot_enterprise_enabled() and _out_of_credits(exc):
+        # A company member: their monthly quota or the company's credits ran out, and only
+        # an administrator can change either.
+        code = ErrorCode.ENTERPRISE_QUOTA_EXHAUSTED
         return tr(f"errors.{code.value}", locale), code.value
     if account_credits and _out_of_credits(exc):
         # Billed to the user's Lynxce wallet: a stable code lets every client offer a recharge.

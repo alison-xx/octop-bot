@@ -259,6 +259,15 @@ def _provider_sql_expr(*, dialect: str) -> str:
     )
 
 
+# group_by → (key column, name column) for ``UsageRepo.grouped``.
+_GROUPS = {
+    "member": ("l.user_id", "l.username"),
+    "department": ("u.department_id", "CAST(NULL AS TEXT)"),
+    "bot": ("l.agent_id", "l.agent_name"),
+    "model": ("l.model", "CAST(NULL AS TEXT)"),
+}
+
+
 class UsageRepo:
     def __init__(self, db: DatabasePool):
         self._db = db
@@ -731,6 +740,51 @@ class UsageRepo:
                 params,
             ).fetchall()
         return [UsageRow.from_row(r) for r in rows]
+
+    def grouped(self, *, start: int, end: int, group_by: str) -> list[dict[str, Any]]:
+        """Totals in ``[start, end)`` per member, main department, Bot or model, largest first.
+
+        ``name`` is a Bot or member name recorded on the rows, so a deleted Bot still has one.
+        A member's department is the one they are in now.
+        """
+        column, name = _GROUPS[group_by]
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT
+                    {column} AS group_key,
+                    MAX({name}) AS name,
+                    COALESCE(SUM(l.input_tokens), 0) AS input_tokens,
+                    COALESCE(SUM(l.output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(l.total_tokens), 0) AS total_tokens,
+                    COALESCE(SUM(l.model_calls), 0) AS model_calls,
+                    COALESCE(SUM(CASE WHEN l.source = 'chat' THEN 1 ELSE 0 END), 0) AS chat_turns,
+                    COUNT(DISTINCT l.user_id) AS members
+                FROM usage_log l LEFT JOIN users u ON u.id = l.user_id
+                WHERE l.ts >= ? AND l.ts < ?
+                GROUP BY {column}
+                ORDER BY total_tokens DESC
+                """,
+                [start, end],
+            ).fetchall()
+        return [
+            {
+                "key": None if r["group_key"] is None else str(r["group_key"]),
+                "name": r["name"] or None,
+                **{
+                    k: int(r[k] or 0)
+                    for k in (
+                        "input_tokens",
+                        "output_tokens",
+                        "total_tokens",
+                        "model_calls",
+                        "chat_turns",
+                        "members",
+                    )
+                },
+            }
+            for r in rows
+        ]
 
     def list_ledger_page(
         self,

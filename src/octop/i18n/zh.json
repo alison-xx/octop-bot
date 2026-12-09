@@ -802,6 +802,7 @@
     "ENTERPRISE_SEATS_FULL": "企业许可证的席位已用完（{used}/{seats}）。请联系管理员停用不用的账号或增加席位。",
     "ENTERPRISE_LICENSE_EXPIRED": "企业的 Octop Bot 许可证已过期或无法验证，请联系管理员安装新的许可证。",
     "ENTERPRISE_LICENSE_INVALID": "这个许可证不能用：{reason}。",
+    "ENTERPRISE_QUOTA_EXHAUSTED": "本月企业额度已用完，请联系管理员。",
     "BOT_COUNT_LIMIT": "这个账号最多有 {limit} 个 Bot，已经满了。删掉不用的 Bot 后再建。",
     "BOT_GROUP_COUNT_LIMIT": "这个账号最多有 {limit} 个群聊，已经满了。删掉不用的群聊后再建。",
     "BOT_GROUP_OWNER_ONLY": "只有群主可以这样操作。",

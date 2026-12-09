@@ -54,7 +54,7 @@ def enterprise(env, monkeypatch):
 
 
 async def _lynxce_user(srv, subject: str) -> int:
-    provider_id = directory._lynxce_provider_id(srv.services)
+    provider_id = directory.lynxce_provider_id(srv.services)
     user = await srv.user_manager.resolve_or_create_sso_user(
         provider_id=provider_id, subject=subject, claims={"name": subject}
     )
