@@ -488,6 +488,9 @@ class OctopServer:
             from octop.infra.enterprise.roles import seed_enterprise_roles  # noqa: PLC0415
 
             seed_enterprise_roles(db)
+            from octop.infra.enterprise.team_secrets import apply_at_boot  # noqa: PLC0415
+
+            apply_at_boot(self.services.secret_repo)
             from octop.infra.agents.settings.search import sync_search_settings_env  # noqa: PLC0415
             from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 

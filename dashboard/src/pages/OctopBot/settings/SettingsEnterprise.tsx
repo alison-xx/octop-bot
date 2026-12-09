@@ -10,6 +10,7 @@ import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
 import SettingsEnterpriseModels from "./SettingsEnterpriseModels";
 import SettingsEnterpriseOffer from "./SettingsEnterpriseOffer";
+import SettingsEnterpriseSecrets from "./SettingsEnterpriseSecrets";
 import SettingsEnterpriseUsage from "./SettingsEnterpriseUsage";
 
 type Tab =
@@ -20,6 +21,7 @@ type Tab =
   | "audit"
   | "knowledge"
   | "usage"
+  | "secrets"
   | "license";
 
 const TABS = [
@@ -60,6 +62,12 @@ const TABS = [
     key: "usage",
     labelKey: "botSettings.enterprise.tabs.usage",
     permission: ["org.usage", "org.quota"],
+  },
+  {
+    // Write-only environment variables for Bots' scripts on this instance.
+    key: "secrets",
+    labelKey: "botSettings.enterprise.tabs.secrets",
+    permission: "org.connectors",
   },
   {
     // Private deployments only: the seat license installed on this instance.
@@ -111,6 +119,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseKnowledge />
       ) : active === "usage" ? (
         <SettingsEnterpriseUsage quotas={!license} />
+      ) : active === "secrets" ? (
+        <SettingsEnterpriseSecrets />
       ) : active === "license" ? (
         <SettingsEnterpriseLicense />
       ) : (
