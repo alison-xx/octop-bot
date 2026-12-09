@@ -15,8 +15,8 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from octop.api.deps import get_server, require_permission
-from octop.infra.desktop import bot_enterprise_enabled
-from octop.infra.enterprise import policies
+from octop.infra.desktop import bot_cloud_enabled, bot_enterprise_enabled
+from octop.infra.enterprise import computer_policy, policies
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 
@@ -200,3 +200,97 @@ async def effective_policies(user_id: int, server: Any = Depends(get_server)) ->
         )
 
     return await asyncio.to_thread(run)
+
+
+# ---------------------------------------------------------------- members' cloud computers
+
+_computers = require_permission("org.computers")
+
+
+class MemberComputerInfo(BaseModel):
+    agent_id: str
+    bot_name: str
+    user_id: int
+    username: str
+    state: Literal["running", "paused", "none"] = Field(
+        description="`none`: set up, but no instance right now."
+    )
+    spec: str
+    running_since: float | None = Field(None, description="Unix time; null unless running.")
+
+
+class ComputerBatch(BaseModel):
+    agent_ids: list[str] = Field(min_length=1, max_length=computer_policy.MAX_BULK)
+
+
+class ComputerBatchResult(BaseModel):
+    done: list[str]
+    failed: list[str] = Field(description="Not a member's computer, or the provider refused.")
+
+
+def _computer_manager(server: Any) -> Any:
+    from octop.infra.cloud.computers.manager import computer_manager  # noqa: PLC0415
+
+    return computer_manager(server.services) if bot_cloud_enabled() else None
+
+
+@router.get(
+    "/computers",
+    summary="List members' cloud computers",
+    response_model=list[MemberComputerInfo],
+    dependencies=[Depends(_enterprise_only), Depends(_computers)],
+    description="Every member's cloud computer, running ones first. Requires org.computers.",
+)
+async def list_computers(server: Any = Depends(get_server)) -> list[MemberComputerInfo]:
+    def run() -> list[MemberComputerInfo]:
+        manager = _computer_manager(server)
+        if manager is None:
+            return []
+        return [
+            MemberComputerInfo(**vars(c))
+            for c in computer_policy.member_computers(server.services.repos, manager)
+        ]
+
+    return await asyncio.to_thread(run)
+
+
+async def _batch(server: Any, user: User, action: str, body: ComputerBatch) -> ComputerBatchResult:
+    def run() -> ComputerBatchResult:
+        manager = _computer_manager(server)
+        if manager is None:
+            return ComputerBatchResult(done=[], failed=list(dict.fromkeys(body.agent_ids)))
+        done, failed = computer_policy.bulk(
+            server.services.repos, manager, action, body.agent_ids, actor=user.username
+        )
+        return ComputerBatchResult(done=done, failed=failed)
+
+    return await asyncio.to_thread(run)
+
+
+@router.post(
+    "/computers/pause",
+    summary="Pause members' cloud computers",
+    response_model=ComputerBatchResult,
+    dependencies=[Depends(_enterprise_only)],
+    description="Pauses each listed computer; files stay and the Bot resumes it on next use. "
+    "Audited as enterprise.computers.pause. Requires org.computers.",
+)
+async def pause_computers(
+    body: ComputerBatch, user: User = Depends(_computers), server: Any = Depends(get_server)
+) -> ComputerBatchResult:
+    return await _batch(server, user, "pause", body)
+
+
+@router.post(
+    "/computers/delete",
+    summary="Delete members' cloud computers",
+    response_model=ComputerBatchResult,
+    dependencies=[Depends(_enterprise_only)],
+    description="Deletes each listed computer and its files for good; the Bot gets a new one "
+    "on its next use if policy allows. Audited as enterprise.computers.delete. Requires "
+    "org.computers.",
+)
+async def delete_computers(
+    body: ComputerBatch, user: User = Depends(_computers), server: Any = Depends(get_server)
+) -> ComputerBatchResult:
+    return await _batch(server, user, "delete", body)

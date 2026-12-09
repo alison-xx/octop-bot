@@ -224,6 +224,27 @@ EXEC_LOCAL_DIRS = register(
 )
 
 
+COMPUTER_ALLOWED = register(PolicySpec("computer.allowed", "bool", True, True, ceiling=True))
+COMPUTER_MAX_SPEC = register(
+    PolicySpec(
+        "computer.max_spec",
+        "enum",
+        "standard",
+        "pro",
+        ceiling=True,
+        options=("standard", "pro"),
+    )
+)
+COMPUTER_MAX_RUNNING = register(
+    PolicySpec("computer.max_running", "int", 1, None, ceiling=True, minimum=1, maximum=100)
+)
+COMPUTER_IDLE_PAUSE = register(
+    # Minutes; the server pauses an idle computer after 10 anyway, so only shorter counts.
+    PolicySpec(
+        "computer.idle_pause_minutes", "int", None, None, ceiling=True, minimum=1, maximum=10
+    )
+)
+
 # ---------------------------------------------------------------- resolution
 
 

@@ -10988,7 +10988,8 @@
         "usage": "Usage & quotas",
         "policies": "Policies",
         "handover": "Handover",
-        "secrets": "Team secrets"
+        "secrets": "Team secrets",
+        "computers": "Cloud computers"
       },
       "models": {
         "title": "Company models",
@@ -11282,6 +11283,26 @@
             "title": "Folders members may share",
             "text": "When connecting a computer, members may only pick these folders or folders inside them; a change reaches connected computers at their next step. Use absolute paths, or ~/ for the member's home folder. With No limit unchecked and no folders listed, no folder is allowed.",
             "placeholder": "For example ~/Documents/Work, press Enter to add"
+          },
+          "computer_allowed": {
+            "title": "Allow cloud computers",
+            "text": "When off, members' Bots cannot start cloud computers, and running ones pause within a minute. Files are kept."
+          },
+          "computer_max_spec": {
+            "title": "Largest cloud computer",
+            "text": "The largest size a member's cloud computer may use.",
+            "options": {
+              "standard": "Standard",
+              "pro": "Pro"
+            }
+          },
+          "computer_max_running": {
+            "title": "Cloud computers running at once",
+            "text": "How many cloud computers one member may run at the same time. The server allows at most 2."
+          },
+          "computer_idle_pause_minutes": {
+            "title": "Pause when idle (minutes)",
+            "text": "How long a cloud computer may sit unused before it pauses. The server pauses after 10 minutes anyway, so only a shorter time has an effect."
           }
         }
       },
@@ -11321,6 +11342,26 @@
         "save": "Save",
         "saved": "Saved {{name}}",
         "saveFailed": "Could not save"
+      },
+      "computers": {
+        "intro": "Cloud computers used by members' Bots. Pausing keeps the files and the Bot resumes it on next use. Deleting removes the files too; the Bot gets a new computer on next use if company policy allows.",
+        "all": "Select all",
+        "pause": "Pause",
+        "delete": "Delete",
+        "deleteTitle": "Delete {{count}} cloud computers?",
+        "deleteText": "Files on them are deleted too and cannot be recovered.",
+        "pauseDone": "Paused {{count}}",
+        "deleteDone": "Deleted {{count}}",
+        "partly": "{{done}} done, {{failed}} did not work. Try again later.",
+        "failed": "Could not finish",
+        "loadFailed": "Could not load cloud computers",
+        "empty": "Members have no cloud computers yet.",
+        "since": "running since {{time}}",
+        "state": {
+          "running": "Running",
+          "paused": "Paused",
+          "none": "Not started"
+        }
       }
     }
   },

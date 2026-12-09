@@ -31,6 +31,8 @@ from octop.infra.cloud.computers.handoff import (
     SingleComputerController,
     current_background_turn,
 )
+from octop.infra.desktop import bot_enterprise_enabled
+from octop.infra.enterprise.computer_policy import NO_LIMITS, ComputerLimits, limits
 from octop.infra.errors import ErrorCode, OctopError
 
 if TYPE_CHECKING:
@@ -466,6 +468,12 @@ class ComputerManager:
     def _save(self, record: ComputerRecord) -> None:
         self._services.settings_repo.set(self._key(record.agent_id), record.dump())
 
+    def limits(self, user_id: int) -> ComputerLimits:
+        """Company policy for this account's computers (none off an enterprise instance)."""
+        if not bot_enterprise_enabled():
+            return NO_LIMITS
+        return limits(self._services.repos, user_id)
+
     def is_running(self, agent_id: str, user_id: int) -> bool:
         return self.record(agent_id, user_id).running
 
@@ -606,6 +614,9 @@ class ComputerManager:
             record = self.record(agent_id, user_id)
             if not create and not record.instance_id:
                 raise OctopError.localized(ErrorCode.BOT_COMPUTER_NOT_CREATED)
+            policy = self.limits(user_id)
+            if not policy.allowed or not policy.spec_allowed(record.spec):
+                raise OctopError.localized(ErrorCode.ENTERPRISE_POLICY_DENIED)
             now = self._clock()
             turn = self._observe_use(agent_id, user_id)
             record.active_at = now
@@ -632,6 +643,11 @@ class ComputerManager:
                 )
                 if running >= MAX_RUNNING_COMPUTERS_PER_USER:
                     raise OctopError.localized(ErrorCode.BOT_COMPUTER_LIMIT)
+                if policy.max_running is not None and running >= policy.max_running:
+                    raise OctopError.localized(
+                        ErrorCode.ENTERPRISE_POLICY_DENIED,
+                        details={"limit": policy.max_running, "running": running},
+                    )
                 record.starting = True
                 record.starting_at = now
                 self._save(record)
@@ -1005,9 +1021,17 @@ class ComputerManager:
             return
         if record.takeover:
             record = self._viewer_record(record.agent_id, record.user_id)
+        policy = self.limits(record.user_id)
+        if not policy.allowed or not policy.spec_allowed(record.spec):
+            # Company policy no longer lets this account run it: pause even mid-use.
+            self.pause(record.agent_id, record.user_id)
+            return
+        idle_after: float = IDLE_PAUSE_SECONDS
+        if policy.idle_seconds is not None:
+            idle_after = min(idle_after, policy.idle_seconds)
         busy = self._busy.get(record.agent_id, 0) > 0
         watched = now - record.viewed_at < VIEWER_GRACE_SECONDS
-        if not (busy or watched) and now - record.active_at >= IDLE_PAUSE_SECONDS:
+        if not (busy or watched) and now - record.active_at >= idle_after:
             self.pause(record.agent_id, record.user_id)
             return
         self._settle_elapsed(record.agent_id, record.user_id, now)
@@ -1086,6 +1110,21 @@ class ComputerManager:
             record.started_at = None
             record.instance_id = None
             self._save(record)
+
+    def records(self) -> list[ComputerRecord]:
+        """Every computer this server keeps a record of."""
+        out: list[ComputerRecord] = []
+        for raw in self._services.settings_repo.with_prefix("octop_bot:computer:").values():
+            if isinstance(raw, str):
+                try:
+                    out.append(ComputerRecord.load(raw))
+                except Exception:  # noqa: BLE001 - a broken record is the reaper's to report
+                    continue
+        return out
+
+    def discard(self, agent_id: str, user_id: int) -> None:
+        """Delete the computer and its files for good; the Bot gets a new one on next use."""
+        self._release(agent_id, user_id)
 
     def _release(self, agent_id: str, user_id: int) -> None:
         """The Bot was deleted: stop its computer for good and drop the record."""
