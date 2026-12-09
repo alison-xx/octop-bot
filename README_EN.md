@@ -169,8 +169,8 @@ Open a one-to-one chat with a Bot and tap the phone button at the top to talk to
 
 Calls use Alibaba Cloud's Qwen realtime voice model (`qwen-audio-3.1-realtime-flash`), which can search the web. There are two ways to connect:
 
-- **Lynxce line**: always used in the cloud workspace and the web app at bot.lynxce.cn, and available on your own computer once you sign in with Lynxce. Calls cost 10 credits a minute, billed by the second. The app checks your balance before dialing and warns when credits run low; call usage shows under Usage.
-- **Your own Qwen API key**: local and self-hosted servers only. Enter an Alibaba Cloud Model Studio (Bailian) API key in Settings → Voice calls and calls go straight to Alibaba Cloud, billed to that key's account instead of Lynxce credits. The key is stored encrypted on the server and never sent to any client.
+- **Lynxce line**: always used in the cloud workspace and the web app at bot.lynxce.cn, and available on your own computer once you sign in with Lynxce.
+- **Your own Qwen API key**: local and self-hosted servers only. Enter an Alibaba Cloud Model Studio (Bailian) API key in Settings → Voice calls and calls go straight to Alibaba Cloud. The key is stored encrypted on the server and never sent to any client.
 
 Browsers only allow the microphone on HTTPS addresses (or localhost).
 
