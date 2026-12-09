@@ -9,21 +9,30 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.providers.resolved import list_resolved_models
-from octop.infra.desktop import bot_enterprise_enabled
-from octop.infra.enterprise import directory, distribution, expert_library, watermark
+from octop.infra.desktop import bot_enterprise_enabled, bot_enterprise_org_id
+from octop.infra.enterprise import (
+    directory,
+    distribution,
+    expert_library,
+    lynxce_app,
+    watermark,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT_TEMPLATE, RESOURCE_MODEL, model_resource_key
 from octop.infra.users.identity import User
 from octop.infra.users.permissions import ORG_PERMISSION_KEYS, user_has_permission
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
+_webhook_tasks: set[asyncio.Task[None]] = set()
 
 
 def _enterprise_only() -> None:
@@ -156,9 +165,10 @@ async def list_members(
     summary="Refresh departments and members from Lynxce",
     response_model=SyncResult,
     dependencies=[Depends(_enterprise_only)],
-    description="Reads the company directory through the caller's own Lynxce session and "
-    "applies it: departments, roles, main departments, and members who left are disabled and "
-    "signed out. Requires org.members and a Lynxce sign-in.",
+    description="Reads the company directory and applies it: departments, roles, main "
+    "departments, and members who left are disabled and signed out. With the company's Lynxce "
+    "application configured it reads with the application secret; otherwise through the "
+    "caller's own Lynxce session, so the caller needs a Lynxce sign-in. Requires org.members.",
 )
 async def sync_directory(
     response: Response,
@@ -172,6 +182,62 @@ async def sync_directory(
         departments=len(result.departments),
         members=len(result.members),
     )
+
+
+class WebhookAck(BaseModel):
+    received: bool = Field(description="True when the event will be applied; false when ignored.")
+
+
+async def _apply_event(server: Any, event: lynxce_app.Event) -> None:
+    try:
+        if event.type == lynxce_app.DEPARTMENTS_EVENT:
+            await directory.sync_from_app(server.services, server.user_manager)
+        elif event.account_id is not None:
+            await directory.apply_member_change(
+                server.services, server.user_manager, event.account_id
+            )
+    except Exception:  # noqa: BLE001 - the 15-minute reconcile applies it instead
+        logger.exception("Lynxce webhook %s (%s) not applied", event.id, event.type)
+
+
+@router.post(
+    "/directory/webhook",
+    summary="Lynxce member-change webhook",
+    response_model=WebhookAck,
+    status_code=202,
+    dependencies=[Depends(_enterprise_only)],
+    description="Called by Lynxce, not by people: signed with the company application's "
+    "webhook secret (`X-Lynxce-Signature: t=…,v1=…`, HMAC-SHA256 over `<t>.<body>`, five "
+    "minutes either side). Member events read that member back from Lynxce and apply what it "
+    "says now; `org.departments.changed` reloads the directory. Applied in the background after "
+    "the 202; the 15-minute reconcile catches anything that fails. 401 on a bad signature, 502 "
+    "before provisioning set the secret.",
+)
+async def directory_webhook(request: Request, server: Any = Depends(get_server)) -> WebhookAck:
+    secret = lynxce_app.webhook_secret()
+    if secret is None:
+        # Not provisioned yet: a 5xx makes Lynxce retry later.
+        raise OctopError.localized(ErrorCode.ENTERPRISE_DIRECTORY_UNAVAILABLE)
+    body = await request.body()
+    if not lynxce_app.verify_signature(secret, request.headers.get("X-Lynxce-Signature"), body):
+        raise OctopError(ErrorCode.AUTH_FAILED, "bad webhook signature")
+    event = lynxce_app.parse_event(body)
+    creds = lynxce_app.credentials()
+    if (
+        event is None
+        or event.organization_id != bot_enterprise_org_id()
+        or (creds is not None and event.app_id not in (None, creds.client_id))
+    ):
+        # Signed but not for this company or not understood: acknowledge so Lynxce stops
+        # retrying; the reconcile is the record anyway.
+        logger.warning("Lynxce webhook ignored: %s", event.type if event else "unreadable body")
+        return WebhookAck(received=False)
+    if event.type != lynxce_app.DEPARTMENTS_EVENT and event.type not in lynxce_app.MEMBER_EVENTS:
+        return WebhookAck(received=False)
+    task = asyncio.create_task(_apply_event(server, event))
+    _webhook_tasks.add(task)
+    task.add_done_callback(_webhook_tasks.discard)
+    return WebhookAck(received=True)
 
 
 class AssignmentRule(BaseModel):

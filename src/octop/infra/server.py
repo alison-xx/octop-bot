@@ -769,6 +769,13 @@ class OctopServer:
                 handover.install_purge_job(
                     cron_mgr, lambda: self.services, lambda: self.app_runtime
                 )
+                from octop.infra.enterprise import (
+                    directory as enterprise_directory,  # noqa: PLC0415
+                )
+
+                enterprise_directory.install_reconcile_job(
+                    cron_mgr, lambda: self.services, lambda: self.app_runtime
+                )
         from octop.infra.knowledge.gate import (  # noqa: PLC0415
             warn_if_local_embedding_deps_missing,
         )
