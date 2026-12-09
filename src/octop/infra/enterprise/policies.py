@@ -224,6 +224,31 @@ EXEC_LOCAL_DIRS = register(
 )
 
 
+def _connector_kind(item: str) -> str:
+    from octop.infra.connectors.catalog import get_catalog_entry  # noqa: PLC0415
+    from octop.infra.connectors.custom_mcp import is_custom_mcp_kind  # noqa: PLC0415
+
+    kind = item.lower()
+    if is_custom_mcp_kind(kind) or get_catalog_entry(kind) is None:
+        raise ValueError(f"unknown connector {item!r}")
+    return kind
+
+
+# Connectors members connect themselves (``infra/connectors/policy.py``). Company
+# connectors (E2d ``org_owned``) are the administrator's choice and are not affected.
+CONNECTORS_PERSONAL = register(
+    PolicySpec("connectors.personal_oauth", "bool", True, True, ceiling=True)
+)
+CONNECTORS_ALLOWLIST = register(
+    PolicySpec(
+        "connectors.allowlist", "list", None, None, ceiling=True, normalize_item=_connector_kind
+    )
+)
+CONNECTORS_CUSTOM_MCP = register(
+    PolicySpec("connectors.custom_mcp", "bool", True, True, ceiling=True)
+)
+
+
 COMPUTER_ALLOWED = register(PolicySpec("computer.allowed", "bool", True, True, ceiling=True))
 COMPUTER_MAX_SPEC = register(
     PolicySpec(

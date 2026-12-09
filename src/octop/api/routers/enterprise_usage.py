@@ -192,7 +192,8 @@ class PreviewItem(BaseModel):
     )
     source: member_preview.Source = Field(
         description="rules: decided by the listed rules; open: no rules, everyone keeps it; "
-        "not_named: rules exist and none names the member."
+        "not_named: rules exist and none names the member; unassigned: a company connector "
+        "no rule gives to anyone."
     )
     rules: list[RuleOut] = Field(description="The rules that name the member.")
     knowledge_permission: str | None = Field(
@@ -215,6 +216,9 @@ class MemberPreview(BaseModel):
     models: list[PreviewItem]
     bots: list[PreviewItem] = Field(description="Company Bot templates.")
     knowledge: list[PreviewItem] = Field(description="Knowledge bases with rules or grants.")
+    connectors: list[PreviewItem] = Field(
+        default_factory=list, description="Company connectors (no credentials)."
+    )
 
 
 def _items(items: list[member_preview.Item]) -> list[PreviewItem]:
@@ -237,7 +241,8 @@ def _items(items: list[member_preview.Item]) -> list[PreviewItem]:
     summary="See the company's resources as one member",
     response_model=MemberPreview,
     dependencies=[Depends(_enterprise_only)],
-    description="Which models, company Bots and knowledge bases the member gets, and the rules "
+    description="Which models, company Bots, knowledge bases and company connectors the member "
+    "gets, and the rules "
     "behind each. Nothing is changed. Requires org.members.",
 )
 async def preview_member(
@@ -265,6 +270,7 @@ async def preview_member(
             models=_items(seen.models),
             bots=_items(seen.bots),
             knowledge=_items(seen.knowledge),
+            connectors=_items(seen.connectors),
         )
 
     return await asyncio.to_thread(run)

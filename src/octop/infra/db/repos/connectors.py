@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from octop.infra.db.lease import cell, claim_lease_sql, release_lease_sql
 from octop.infra.db.pool import DatabasePool
@@ -32,6 +32,8 @@ class ConnectorRow:
     cred_lease_owner: str | None = None
     cred_lease_token: str | None = None
     cred_lease_until: int | None = None
+    org_owned: bool = False
+    """The company owns it: members get it by distribution rules; ``user_id`` maintains it."""
 
     @classmethod
     def from_row(cls, r: DbRow) -> ConnectorRow:
@@ -57,6 +59,7 @@ class ConnectorRow:
                 if cell(r, "cred_lease_until") not in (None, "")
                 else None
             ),
+            org_owned=bool(cell(r, "org_owned") or 0),
         )
 
     @property
@@ -103,9 +106,20 @@ class ConnectorOAuthStateRow:
         )
 
 
+class UsagePolicy(Protocol):
+    def filter(self, user_id: int, rows: list[Any]) -> list[Any]: ...
+
+
 class ConnectorRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
+        self.usage_policy: Any = None
+        """The company connector policies (``infra/connectors/policy.py``), set at boot."""
+
+    def set_usage_policy(self, policy: UsagePolicy | None) -> None:
+        """``list_visible`` passes its rows through *policy*, so every turn leaves out
+        connectors the company policies refuse."""
+        self.usage_policy = policy
 
     def create(
         self,
@@ -169,18 +183,63 @@ class ConnectorRepo:
             ).fetchall()
         return map_rows(rows, ConnectorRow)
 
-    def list_visible(self, user_id: int) -> list[ConnectorRow]:
-        """Owned instances plus shared ones that pass the per-instance group layer."""
+    def list_visible(self, user_id: int, *, apply_policy: bool = True) -> list[ConnectorRow]:
+        """Owned instances plus shared ones that pass the per-instance group layer.
+
+        A company connector (``org_owned``) reaches its maintainer, and anyone else only
+        through a matching ``available`` / ``default`` / ``required`` rule: with no such rule
+        it stays hidden, where a member's shared connector with no rule is open to all.
+        Unless *apply_policy* is false, connectors the company policies refuse are left out.
+        """
         with self._db.connect() as conn:
             clause = group_visibility_sql(RESOURCE_CONNECTOR, "c.instance_id")
+            granted = (
+                "EXISTS (SELECT 1 FROM org_assignments g WHERE g.resource_type = "
+                f"'{RESOURCE_CONNECTOR}' AND g.resource_key = c.instance_id "
+                "AND g.mode <> 'denied')"
+            )
             rows = conn.execute(
                 "SELECT c.* FROM connectors c "
                 "WHERE (c.user_id = ? OR c.shared = 1) "
-                f"AND (c.user_id = ? OR {clause}) "
+                f"AND (c.user_id = ? OR ({clause} AND (c.org_owned = 0 OR {granted}))) "
                 "ORDER BY c.display_name, c.instance_id",
                 (user_id, user_id, user_id),
             ).fetchall()
+        visible = map_rows(rows, ConnectorRow)
+        if apply_policy and self.usage_policy is not None:
+            visible = self.usage_policy.filter(user_id, visible)
+        return visible
+
+    def list_org_owned(self) -> list[ConnectorRow]:
+        """The company's connectors."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM connectors WHERE org_owned = 1 ORDER BY display_name, instance_id"
+            ).fetchall()
         return map_rows(rows, ConnectorRow)
+
+    def set_org_owned(self, instance_id: str, org_owned: bool, *, maintainer: int) -> bool:
+        """Hand a connector to the company, or back to ``maintainer`` as a private one.
+
+        Only a row ``maintainer`` holds changes, so a stale request cannot move a
+        connector another administrator already took over.
+        """
+        with self._db.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE connectors SET org_owned = ?, shared = ?, updated_at = ? "
+                "WHERE instance_id = ? AND user_id = ?",
+                (bool_int(org_owned), bool_int(org_owned), now_ts(), instance_id, maintainer),
+            )
+            return int(cur.rowcount or 0) > 0
+
+    def set_maintainer(self, instance_id: str, user_id: int) -> None:
+        """Change who maintains a company connector (re-authorizes it on their page)."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE connectors SET user_id = ?, updated_at = ? "
+                "WHERE instance_id = ? AND org_owned = 1",
+                (user_id, now_ts(), instance_id),
+            )
 
     def connector_feature_allows(self, user_id: int) -> bool:
         """Deprecated feature-wide gate. Always True; visibility is per instance."""

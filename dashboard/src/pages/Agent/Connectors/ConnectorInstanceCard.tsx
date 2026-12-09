@@ -136,15 +136,25 @@ export function ConnectorInstanceCard({
             <OctopCardName title={instance.display_name}>
               {instance.display_name}
             </OctopCardName>
-            <OctopCardState
-              style={
-                active
-                  ? { color: "#52c41a", background: "rgba(82, 196, 26, 0.12)" }
-                  : undefined
-              }
-            >
-              {active ? t("common.enabled") : t("common.disabled")}
-            </OctopCardState>
+            {instance.usable === false ? (
+              // The company policies keep it out of every conversation.
+              <OctopCardState title={t("connectors.policyBlockedHint")}>
+                {t("connectors.policyBlocked")}
+              </OctopCardState>
+            ) : (
+              <OctopCardState
+                style={
+                  active
+                    ? {
+                        color: "#52c41a",
+                        background: "rgba(82, 196, 26, 0.12)",
+                      }
+                    : undefined
+                }
+              >
+                {active ? t("common.enabled") : t("common.disabled")}
+              </OctopCardState>
+            )}
             <SharedResourceBadge
               shared={instance.shared && isOwner}
               owned

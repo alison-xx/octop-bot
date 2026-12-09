@@ -82,6 +82,9 @@ def test_merge_turn_mcp_servers_unions_extra_defaults() -> None:
         def list_active_mcp_server_names(self, _uid: int) -> list[str]:
             return ["always", "expert"]
 
+        def company_turn_modes(self, _uid: int) -> dict[str, str]:
+            return {}
+
     svc = _Svc()
     assert ConnectorService.merge_turn_mcp_servers(
         svc,  # type: ignore[arg-type]
