@@ -6,6 +6,7 @@ import SettingsEnterpriseBots from "./SettingsEnterpriseBots";
 import SettingsEnterpriseAudit from "./SettingsEnterpriseAudit";
 import SettingsEnterpriseConnectors from "./SettingsEnterpriseConnectors";
 import SettingsEnterpriseInvites from "./SettingsEnterpriseInvites";
+import SettingsEnterpriseHandover from "./SettingsEnterpriseHandover";
 import SettingsEnterpriseKnowledge from "./SettingsEnterpriseKnowledge";
 import SettingsEnterpriseLicense from "./SettingsEnterpriseLicense";
 import SettingsEnterpriseMembers from "./SettingsEnterpriseMembers";
@@ -23,6 +24,7 @@ type Tab =
   | "knowledge"
   | "usage"
   | "connectors"
+  | "handover"
   | "secrets"
   | "license";
 
@@ -69,6 +71,11 @@ const TABS = [
     key: "connectors",
     labelKey: "botSettings.enterprise.tabs.connectors",
     permission: "org.connectors",
+  },
+  {
+    key: "handover",
+    labelKey: "botSettings.enterprise.tabs.handover",
+    permission: "org.handover",
   },
   {
     // Write-only environment variables for Bots' scripts on this instance.
@@ -128,6 +135,8 @@ export default function SettingsEnterprise({
         <SettingsEnterpriseUsage quotas={!license} />
       ) : active === "connectors" ? (
         <SettingsEnterpriseConnectors />
+      ) : active === "handover" ? (
+        <SettingsEnterpriseHandover />
       ) : active === "secrets" ? (
         <SettingsEnterpriseSecrets />
       ) : active === "license" ? (

@@ -348,6 +348,14 @@ class ConnectorRepo:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM connectors WHERE instance_id = ?", (instance_id,))
 
+    def set_user(self, instance_id: str, user_id: int) -> None:
+        """Give the connector a new maintainer (offboarding handover)."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE connectors SET user_id = ?, updated_at = ? WHERE instance_id = ?",
+                (user_id, now_ts(), instance_id),
+            )
+
     def list_active_mcp_server_names_for_user(self, user_id: int) -> list[str]:
         with self._db.connect() as conn:
             rows = conn.execute(
