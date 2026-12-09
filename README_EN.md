@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/7da8ded6-3612-43c6-9c3a-3b8ac402f155
 - **Your files stay on your computer.** Local Bots work directly with the files, scripts and apps on this machine. Attachments, tool records and reasoning stay local by default.
 - **Bring any model.** Sign in to Lynxce, add an API key from another provider, or use a local model. Switch models from the message box at any time.
 - **Every capability, for any Bot.** MCP connectors, skills, knowledge bases, long-term memory, IM channels such as Feishu, WeCom and Telegram, and external agents such as Claude Code, OpenCode and Qwen Code.
-- **Call your Bot.** Talk to a Bot in real time on your phone or in the web app and interrupt it whenever you like. Ask it to do a task mid-call and it tells you the result when it is done; leave the app and the call carries on in a floating window.
+- **Call your Bot.** Talk to a Bot in real time from the desktop app, the web app or your phone, and interrupt it whenever you like. Ask it to do a task mid-call and it tells you the result when it is done; leave the app and the call carries on in a floating window, and the transcript stays in the chat. See [Call your Bot](#call-your-bot).
 - **A ready-made Bot Market.** Pick an industry expert, from e-commerce and sales to legal and engineering, add it to your directory in one click and adjust it from there.
 - **Always within reach.** `Ctrl+K` (`⌘K` on Mac) searches members, groups and past chats. A floating desktop orb keeps Chief one click away, and the tray keeps local schedules running after you close the window.
 - **Runs where you are.** Besides the Windows and Mac apps, open the web app at [bot.lynxce.cn](https://bot.lynxce.cn), deploy it to Docker or an fnOS NAS and use it in a browser, or chat on the go with the native iPhone, iPad and Android apps.
@@ -152,6 +152,27 @@ Open **Capabilities** at the top of **Account and models**, or choose **Skills &
 | Knowledge & memory | Build knowledge bases for Bots to search; review and clean up long-term memory. |
 | Channels & plugins | Put Bots on Feishu, WeCom, Telegram and other IM apps; manage plugins. |
 | Agents & automation | Bring in external agents such as Claude Code, OpenCode and Qwen Code; see every schedule in one place. |
+
+### Call your Bot
+
+Open a one-to-one chat with a Bot and tap the phone button at the top to talk to it in real time. Calls work in the Windows and Mac apps, the web app, on iPhone and iPad, and on Android.
+
+| What | How |
+| --- | --- |
+| Interrupt | Start talking while the Bot speaks, or tap its avatar; it stops and listens. |
+| Pick a voice | 12 voices: Chinese male and female voices plus a British and an American English voice, each with a portrait and a preview. Set a default in Settings → Voice calls, or give each Bot its own; switching mid-call takes about a second. |
+| Greeting | By default the Bot says hello when the call connects; turn it off to speak first. |
+| Hand it a task | Ask for real work during the call, such as looking something up, sending an email, editing a file or setting a scheduled task. The Bot runs it in the same chat as if you had typed it, and the call screen shows progress; approve by saying yes or tapping the button. Hanging up does not stop the task, and the result lands in the chat. |
+| Leave the app | The call carries on in a floating window: Picture in Picture and the Dynamic Island on iPhone, an overlay on Android, Picture in Picture in the web app, and an always-on-top mini window in the desktop app. |
+| Call history | When you hang up, the transcript is written back to the chat as a call card with the duration, the voice and expandable captions. Keep typing afterwards and the Bot remembers what was said on the call. |
+| Bad network | The call reconnects on its own if the connection drops for up to 30 seconds. A call lasts up to 60 minutes, with a warning before the limit. |
+
+Calls use Alibaba Cloud's Qwen realtime voice model (`qwen-audio-3.1-realtime-flash`), which can search the web. There are two ways to connect:
+
+- **Lynxce line**: always used in the cloud workspace and the web app at bot.lynxce.cn, and available on your own computer once you sign in with Lynxce. Calls cost 10 credits a minute, billed by the second. The app checks your balance before dialing and warns when credits run low; call usage shows under Usage.
+- **Your own Qwen API key**: local and self-hosted servers only. Enter an Alibaba Cloud Model Studio (Bailian) API key in Settings → Voice calls and calls go straight to Alibaba Cloud, billed to that key's account instead of Lynxce credits. The key is stored encrypted on the server and never sent to any client.
+
+Browsers only allow the microphone on HTTPS addresses (or localhost).
 
 ### Local or cloud?
 
