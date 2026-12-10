@@ -1,14 +1,15 @@
-"""Two providers at once: new computers on CVM, computers made earlier stay where they are.
+"""Two providers at once: new computers on the primary, computers made earlier stay where they are.
 
-Switching a server from AGS to CVM must not strand the Bots that already have an AGS computer
-(their files are on its disk). Each call goes to the provider that owns the instance: CVM ids
-start with ``ins-``; anything else was made by AGS. New computers start on the primary.
+Switching a server between AGS and CVM must not strand the Bots that already have a computer on
+the other provider (their files are on its disk). Each call goes to the provider that owns the
+instance: CVM ids start with ``ins-``; anything else was made by AGS. New computers start on the
+primary (AGS unless the server opts into CVM).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from octop.infra.cloud.computers.driver import AgsDriver, Instance, Spec, State
 
@@ -21,13 +22,15 @@ def billing_provider(driver: Any, instance_id: str | None) -> str | None:
     """Which cloud a computer runs on, as Lynxce's compute billing names it (shown in its ledger).
 
     An existing instance is judged by its id; a computer that is about to start goes to the
-    driver's primary (CVM for the mixed driver). ``None`` for drivers Lynxce does not know.
+    driver's primary. ``None`` for drivers Lynxce does not know.
     """
     from octop.infra.cloud.computers.cvm import CvmDriver  # noqa: PLC0415
 
     if instance_id:
         return "tencent_cvm" if is_cvm_instance(instance_id) else "tencent_ags"
-    if isinstance(driver, (MixedDriver, CvmDriver)):
+    if isinstance(driver, MixedDriver):
+        return "tencent_cvm" if driver.primary == "cvm" else "tencent_ags"
+    if isinstance(driver, CvmDriver):
         return "tencent_cvm"
     if isinstance(driver, AgsDriver):
         return "tencent_ags"
@@ -35,15 +38,17 @@ def billing_provider(driver: Any, instance_id: str | None) -> str | None:
 
 
 class MixedDriver:
-    def __init__(self, cvm: Any, ags: AgsDriver) -> None:
+    def __init__(self, cvm: Any, ags: AgsDriver, *, primary: Literal["cvm", "ags"] = "cvm") -> None:
         self._cvm = cvm
         self._ags = ags
+        self.primary = primary
 
     def _for(self, instance_id: str) -> Any:
         return self._cvm if is_cvm_instance(instance_id) else self._ags
 
     def start(self, *, spec: Spec, labels: Mapping[str, str]) -> str:
-        return str(self._cvm.start(spec=spec, labels=labels))
+        new = self._cvm if self.primary == "cvm" else self._ags
+        return str(new.start(spec=spec, labels=labels))
 
     def instances(self) -> list[Instance]:
         return [*self._cvm.instances(), *self._ags.instances()]

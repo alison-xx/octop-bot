@@ -86,6 +86,10 @@ MAKE_ROOM_IDLE_SECONDS = 2 * 60
 DISK_RETRY_SECONDS = 10 * 60
 # Display fallback; Lynxce's admin price is the source of truth for charges.
 DISK_DAILY_CREDITS_PER_GB = 4.80
+# A computer nobody has used for this many days is reclaimed (with OCTOP_COMPUTER_RECLAIM on);
+# its owner is told RECLAIM_NOTICE_DAYS before.
+IDLE_RECLAIM_DAYS = 30
+RECLAIM_NOTICE_DAYS = 7
 _BEIJING_OFFSET_SECONDS = 8 * 3600
 
 
@@ -524,8 +528,8 @@ class ComputerManager:
                     first + timedelta(days=29), daytime.min, tzinfo=timezone(timedelta(hours=8))
                 ).timestamp()
                 return idle_days, "pending_reclaim" if now >= deadline else "reminded", deadline
-        if not record.running and last and idle_days >= 30:
-            deadline = last + 37 * 86400
+        if not record.running and last and idle_days >= IDLE_RECLAIM_DAYS - RECLAIM_NOTICE_DAYS:
+            deadline = last + IDLE_RECLAIM_DAYS * 86400
             if not valid_notice:
                 deadline = max(deadline, now + 7 * 86400)
             return idle_days, "pending_reclaim" if now >= deadline else "reminded", deadline
@@ -1464,23 +1468,27 @@ def shutdown_manager() -> None:
 
 
 def computer_driver() -> ComputerDriver | None:
-    """The configured cloud-computer provider: Tencent Cloud CVM or AGS.
+    """The configured cloud-computer provider: Tencent Cloud Agent Runtime (AGS) or CVM.
 
-    ``OCTOP_COMPUTER_PROVIDER`` picks one (``cvm`` / ``ags``). Unset, new computers start on
-    CVM when it is configured, and when AGS is configured too, computers made on AGS before the
-    switch keep running there. ``None`` when nothing usable is configured.
+    New computers start on AGS by default. ``OCTOP_COMPUTER_PROVIDER=cvm`` opts into CVM;
+    ``ags`` uses AGS only. When both are configured (and the choice is not ``ags``), computers
+    already made on the other provider keep running there. Unset with only CVM configured, CVM
+    is used. ``None`` when nothing usable is configured.
     """
     from octop.infra.cloud.computers.cvm import CvmConfig, CvmDriver  # noqa: PLC0415
     from octop.infra.cloud.computers.mixed import MixedDriver  # noqa: PLC0415
 
     choice = (os.environ.get("OCTOP_COMPUTER_PROVIDER") or "").strip().lower()
     cvm_config = CvmConfig.from_env() if choice in ("", "cvm") else None
-    ags_config = AgsConfig.from_env() if choice in ("", "ags") else None
+    ags_config = AgsConfig.from_env() if choice in ("", "ags", "cvm") else None
+    if choice == "cvm" and cvm_config is None:
+        return None
     if cvm_config is not None and ags_config is not None:
-        return MixedDriver(CvmDriver(cvm_config), AgsDriver(ags_config))
-    if cvm_config is not None:
-        return CvmDriver(cvm_config)
-    return AgsDriver(ags_config) if ags_config is not None else None
+        primary: Literal["cvm", "ags"] = "cvm" if choice == "cvm" else "ags"
+        return MixedDriver(CvmDriver(cvm_config), AgsDriver(ags_config), primary=primary)
+    if ags_config is not None:
+        return AgsDriver(ags_config)
+    return CvmDriver(cvm_config) if cvm_config is not None else None
 
 
 def computer_manager(services: SharedServices) -> ComputerManager | None:
