@@ -11,7 +11,8 @@
   min-height: 0;
   color: var(--fn-text-primary);
   background: var(--fn-bg-elevated);
-  button {
+  // Plain buttons only: antd Buttons and Switches keep their own styles.
+  button:not(:global(.octop-btn)):not(:global(.octop-switch)) {
     font: inherit;
     color: inherit;
     cursor: pointer;
@@ -20,7 +21,7 @@
     outline: 2px solid var(--ant-color-primary, #ef667b);
     outline-offset: 2px;
   }
-  button:disabled {
+  button:not(:global(.octop-btn)):not(:global(.octop-switch)):disabled {
     opacity: 0.55;
     cursor: default;
   }

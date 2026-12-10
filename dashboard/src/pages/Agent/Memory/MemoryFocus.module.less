@@ -5,7 +5,8 @@
   .memory-colors();
   min-width: 0;
   color: var(--mem-ink);
-  button,
+  // antd Buttons keep their own font size.
+  button:not(:global(.octop-btn)),
   select {
     font: inherit;
   }
