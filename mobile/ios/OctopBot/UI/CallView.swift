@@ -206,8 +206,9 @@ struct CallView: View {
 
     private func orb(size: CGFloat) -> some View {
         CallOrb(call: call, voice: voice, avatarURL: voice.flatMap { model.server?.callAvatarURL($0) }, size: size)
-            // The floating window grows out of the portrait (its layer sits underneath).
-            .background { CallPiPSource(pip: pip).frame(width: size * 0.75, height: size) }
+            // The floating window grows out of the portrait. Its layer shows the window's own dark tile,
+            // so it stays small enough to hide under the opaque portrait at its smallest (0.92×).
+            .background { CallPiPSource(pip: pip).frame(width: size * 0.45, height: size * 0.6) }
             .onTapGesture { call.interrupt() }
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: [call.bot.name, voice?.name].compactMap { $0 }.joined(separator: "，")))
@@ -440,6 +441,8 @@ private struct CallOrb: View {
                     CharacterView(look: call.bot.look, size: size * 0.72, motion: call.motion, seed: call.bot.id)
                 }
             }
+            // Opaque, so neither a see-through portrait nor the tinted fallback shows the layer beneath.
+            .background(Palette.background, in: Circle())
             .overlay(Circle().stroke(Palette.background.opacity(0.6), lineWidth: 2))
             .saturation(call.phase == .live ? 1 : 0.55)
             .scaleEffect(avatarScale(level: level))
