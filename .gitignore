@@ -140,3 +140,4 @@ scripts/lh_image_install_octop_tencentos.sh
 *.p12
 *.p8
 *signing.properties
+deploy/tencent-market/listing/**/*.pdf
