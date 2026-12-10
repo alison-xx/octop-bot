@@ -81,6 +81,8 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
 
     LaunchedEffect(Unit) {
         if (address.isEmpty()) store.lastServer()?.let { address = it }
+        // The challenge is not saved with the screen: after the process was recreated, sign in again.
+        if (step == Step.Mfa && mfa == null) step = Step.Password
     }
     // After probing, the first field of the sign-in step takes focus.
     LaunchedEffect(step) {
@@ -141,7 +143,11 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                 }
                 onConnected(backend)
             }
-            Step.Password -> run {
+            // Captcha-protected sign-in needs the web page; the server's own wording ("captcha token") is for developers.
+            Step.Password -> run({ failure ->
+                if ((failure as? ApiException)?.code == "CAPTCHA_REQUIRED") resources.getString(R.string.server_captcha_unsupported)
+                else resources.describe(failure)
+            }) {
                 val (backend, challenge) = ServerBackend.signInWithPassword(base, username.trim(), password, store)
                 if (backend != null) onConnected(backend) else {
                     mfa = challenge

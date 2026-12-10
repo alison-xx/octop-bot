@@ -380,6 +380,7 @@
     <string name="server_password">Password</string>
     <string name="server_mfa_hint">Enter the 6-digit code from your authenticator app, or a recovery code.</string>
     <string name="server_mfa_unsupported">This account only has a passkey as its second step, which the app can\'t use yet. Sign in on the web, or ask your admin.</string>
+    <string name="server_captcha_unsupported">Signing in to this server needs a captcha, which the app can\'t show yet. Sign in on the web, or ask your admin.</string>
     <string name="server_mfa_code">Verification code</string>
     <string name="server_legacy_password">Old local password (only this once)</string>
     <string name="server_legacy_hint">This server used a local password. Enter it once with your first Lynxce sign-in; after that only your Lynxce account is needed.</string>

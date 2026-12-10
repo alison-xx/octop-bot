@@ -234,12 +234,13 @@ class ServerBackend(
 
         /** Second step of a password sign-in: six digits are an authenticator code, anything else a recovery code. */
         suspend fun verifyMfa(base: String, challenge: MfaChallenge, code: String, store: AppStore, username: String): ServerBackend {
-            val trimmed = code.trim()
-            val method = if (trimmed.length == 6 && trimmed.all(Char::isDigit) && "totp" in challenge.methods) "totp" else "recovery"
+            // Authenticator codes are often shown grouped ("123 456").
+            val digits = code.filterNot(Char::isWhitespace)
+            val totp = digits.length == 6 && digits.all(Char::isDigit) && "totp" in challenge.methods
             val body = buildJsonObject {
                 put("mfa_token", challenge.token)
-                put("method", method)
-                put("code", trimmed)
+                put("method", if (totp) "totp" else "recovery")
+                put("code", if (totp) digits else code.trim())
             }
             return finish(base, anonymous(base, "POST", "/api/auth/mfa/verify", body), store, username)
         }

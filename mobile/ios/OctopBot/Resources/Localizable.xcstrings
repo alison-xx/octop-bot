@@ -14070,6 +14070,38 @@
           }
         }
       }
+    },
+    "server.mfa.back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the password again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新输入密码"
+          }
+        }
+      }
+    },
+    "server.captcha.unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing in to this server needs a captcha, which the app can't show yet. Sign in on the web, or ask your admin."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台服务器登录要先做人机验证，App 暂不支持。请在网页登录，或联系管理员。"
+          }
+        }
+      }
     }
   }
 }

@@ -234,9 +234,11 @@ final class ServerBackend: ChatBackend {
 
     /// Second step of a password sign-in: six digits are an authenticator code, anything else a recovery code.
     static func verifyMfa(_ base: URL, challenge: MfaChallenge, code: String, username: String) async throws -> ServerBackend {
+        // Authenticator codes are often shown grouped ("123 456").
+        let digits = code.filter { !$0.isWhitespace }
+        let totp = digits.count == 6 && digits.allSatisfy { $0.isASCII && $0.isNumber } && challenge.methods.contains("totp")
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        let totp = trimmed.count == 6 && trimmed.allSatisfy { $0.isASCII && $0.isNumber } && challenge.methods.contains("totp")
-        let json = ["mfa_token": challenge.token, "method": totp ? "totp" : "recovery", "code": trimmed]
+        let json = ["mfa_token": challenge.token, "method": totp ? "totp" : "recovery", "code": totp ? digits : trimmed]
         let body = try await anonymous(base, .post, "/api/auth/mfa/verify", json: json)
         return try finish(base, body, fallbackName: username)
     }

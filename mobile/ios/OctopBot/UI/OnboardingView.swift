@@ -445,6 +445,14 @@ struct ServerConnectView: View {
                             Text(mfa.methods.contains("totp") || mfa.methods.contains("recovery") ? "server.mfa.footer" : "server.mfa.unsupported")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                            // The challenge lasts five minutes; after that only a new password sign-in helps.
+                            Button("server.mfa.back") {
+                                self.mfa = nil
+                                mfaCode = ""
+                                error = nil
+                            }
+                            .foregroundStyle(Palette.text)
+                            .accessibilityIdentifier("serverMfaBack")
                         } else {
                             TextField("server.username", text: $account)
                                 .textContentType(.username)
@@ -588,6 +596,9 @@ struct ServerConnectView: View {
                 }
                 await model.use(backend)
                 dismiss()
+            } catch let error as APIError where error.code == "CAPTCHA_REQUIRED" {
+                // Captcha-protected sign-in needs the web page; the server's wording ("captcha token") is for developers.
+                self.error = L("server.captcha.unsupported")
             } catch is CancellationError {
                 // The member closed the browser sheet.
             } catch let error as APIError where error.code == EnterpriseLogin.browserRequired {

@@ -361,6 +361,7 @@
     <string name="server_password">密码</string>
     <string name="server_mfa_hint">输入验证器 App 里的 6 位验证码，或一个恢复码。</string>
     <string name="server_mfa_unsupported">这个账号的二次验证只有通行密钥，App 暂不支持。请在网页登录，或联系管理员。</string>
+    <string name="server_captcha_unsupported">这台服务器登录要先做人机验证，App 暂不支持。请在网页登录，或联系管理员。</string>
     <string name="server_mfa_code">验证码</string>
     <string name="server_legacy_password">原来的本地登录密码（只需这一次）</string>
     <string name="server_legacy_hint">这台服务器以前用本地密码登录。第一次用灵策账号登录时再输入一次原密码，之后只用灵策账号。</string>
