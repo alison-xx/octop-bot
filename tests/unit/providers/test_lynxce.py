@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import AsyncMock
 
 import pytest
@@ -269,3 +272,103 @@ def test_lynxce_requests_say_they_come_from_octop_bot():
         lynxce.CloudAccountModel(1, "cloud", "tencent/auto"),
     ):
         assert model.provider(None).headers == {"X-Lynxce-App": "octopbot"}
+
+
+def _stub_gateway(seen: list[str]) -> ThreadingHTTPServer:
+    """An OpenAI-compatible chat endpoint on loopback that records the bearer it got."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802 - http.server naming
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            seen.append(self.headers.get("Authorization") or "")
+            body = json.dumps(
+                {
+                    "id": "c1",
+                    "object": "chat.completion",
+                    "created": 0,
+                    "model": "tencent/chat",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": "distilled"},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: object) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+async def test_memory_distillation_calls_the_tenant_model_synchronously(monkeypatch):
+    """Distillation invokes its model from a worker thread; the key still comes from the loop."""
+    from octop_harness.config import HarnessAgentConfig
+    from octop_harness.llm.factory import ChatModelFactory
+    from octop_harness.memory.llm_client import HarnessAgentLLMClient
+
+    fetched_on: list[str] = []
+
+    async def key(_services, user_id):
+        fetched_on.append(threading.current_thread().name)
+        return f"sk-tenant-{user_id}"
+
+    monkeypatch.setattr(lynxce, "cloud_model_key", key)
+    seen: list[str] = []
+    server = _stub_gateway(seen)
+    monkeypatch.setattr(lynxce, "GATEWAY_URL", f"http://127.0.0.1:{server.server_port}/v1")
+    model = lynxce.CloudAccountModel(7, "cloud", "tencent/chat")
+    config = model.harness_config(HarnessAgentConfig(), object(), "A1")
+    factory = ChatModelFactory(config.providers)
+    try:
+        assert [p.id for p in config.providers] == ["lynxce", lynxce.MEMORY_PROVIDER_ID]
+        assert config.default_model == "lynxce/tencent/chat"
+        assert config.memory_aux_light_model == config.memory_aux_heavy_model == model.memory_ref
+        client = HarnessAgentLLMClient(factory, light_model=config.memory_aux_light_model)
+        out = await asyncio.to_thread(client.call_llm, "summarise", tier="light")
+    finally:
+        await factory.aclose()
+        server.shutdown()
+        server.server_close()
+    assert out == "distilled"
+    assert seen == ["Bearer sk-tenant-7"]
+    assert fetched_on == [threading.main_thread().name]
+
+
+async def test_blocking_key_refuses_to_wait_on_its_own_loop():
+    async def fetch() -> str:
+        return "token"
+
+    key = lynxce.blocking_key(fetch)
+    assert await asyncio.to_thread(key) == "token"
+    with pytest.raises(RuntimeError, match="block the event loop"):
+        key()
+
+
+def test_blocking_key_built_off_a_loop_fetches_on_its_own():
+    async def fetch() -> str:
+        await asyncio.sleep(0)
+        return "token"
+
+    assert lynxce.blocking_key(fetch)() == "token"
+
+
+async def test_blocking_key_keeps_the_sign_in_error():
+    from octop_harness.config import HarnessAgentConfig
+
+    config = lynxce.CloudAccountModel(1, "cloud", "tencent/chat").harness_config(
+        HarnessAgentConfig(), None
+    )
+    key = config.providers[1].api_key
+    with pytest.raises(OctopError) as exc:
+        await asyncio.to_thread(key)
+    assert exc.value.code == ErrorCode.CONNECTOR_AUTH_REQUIRED

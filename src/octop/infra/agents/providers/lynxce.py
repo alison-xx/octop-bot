@@ -6,6 +6,7 @@ import asyncio
 import json
 import math
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
@@ -25,6 +26,10 @@ if TYPE_CHECKING:
 BASE_URL = "https://center.lynxce.cn/api/v1"
 # Lynxce's open gateway, which takes personal API keys (cloud mode).
 GATEWAY_URL = "https://api.lynxce.cn/api/v1"
+# The same Lynxce line, for memory distillation: its model calls are synchronous.
+MEMORY_PROVIDER_ID = "lynxce-memory"
+# Longest wait for a request key fetched on the event loop for a synchronous model call.
+BLOCKING_KEY_SECONDS = 60.0
 
 
 def lynxce_chat_models(catalog: object) -> list[dict[str, str]]:
@@ -62,6 +67,10 @@ class AccountModel:
     def ref(self) -> str:
         return f"lynxce/{self.model_id}"
 
+    @property
+    def memory_ref(self) -> str:
+        return f"{MEMORY_PROVIDER_ID}/{self.model_id}"
+
     def provider(
         self, services: SharedServices | None, bot_id: str | None = None
     ) -> ProviderConfig:
@@ -97,15 +106,25 @@ class AccountModel:
     ) -> HarnessAgentConfig:
         from octop.infra.agents.middleware.model_failover import SafeModelFailoverMiddleware
 
+        provider = self.provider(services, bot_id)
+        # Memory distillation calls its model synchronously from a worker thread, which an
+        # async key cannot serve. Its own provider entry takes the key through the event loop.
+        memory = replace(
+            provider,
+            id=MEMORY_PROVIDER_ID,
+            api_key=cast(
+                "str", blocking_key(cast("Callable[[], Awaitable[str]]", provider.api_key))
+            ),
+        )
         return replace(
             config,
-            providers=[self.provider(services, bot_id)],
+            providers=[provider, memory],
             default_model=self.ref,
             multimodal_model=None,
             model_selector=None,
             role_bindings=None,
-            memory_aux_light_model=self.ref,
-            memory_aux_heavy_model=self.ref,
+            memory_aux_light_model=self.memory_ref,
+            memory_aux_heavy_model=self.memory_ref,
             middleware=[
                 m
                 for m in (config.middleware or [])
@@ -200,6 +219,36 @@ async def cloud_model_key(services: SharedServices, user_id: int) -> str:
         return key.secret
     _key_checked[user_id] = now
     return key.secret
+
+
+def blocking_key(fetch: Callable[[], Awaitable[str]]) -> Callable[[], str]:
+    """A synchronous request key that runs *fetch* on the event loop that built it.
+
+    Token rotation and the per-tenant key lock belong to the server's loop, so a model call
+    made from a worker thread (memory distillation) waits for the key there. Built off a
+    running loop, the key is fetched on a short-lived loop of its own.
+    """
+    try:
+        loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    def key() -> str:
+        if loop is None or not loop.is_running():
+            return asyncio.run(_awaited(fetch))
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop:
+            raise RuntimeError("a synchronous Lynxce model call would block the event loop")
+        return asyncio.run_coroutine_threadsafe(_awaited(fetch), loop).result(BLOCKING_KEY_SECONDS)
+
+    return key
+
+
+async def _awaited(fetch: Callable[[], Awaitable[str]]) -> str:
+    return await fetch()
 
 
 def _auth_required() -> OctopError:
