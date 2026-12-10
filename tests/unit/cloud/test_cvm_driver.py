@@ -24,7 +24,7 @@ from octop.infra.cloud.computers.cvm import (
     cvm_state,
 )
 from octop.infra.cloud.computers.driver import AgsDriver
-from octop.infra.cloud.computers.mixed import MixedDriver
+from octop.infra.cloud.computers.mixed import MixedDriver, billing_provider
 
 ENV = {
     "OCTOP_CVM_SECRET_ID": "AKID-test",
@@ -231,16 +231,25 @@ def test_provider_choice(monkeypatch: pytest.MonkeyPatch) -> None:
     assert type(computers.computer_driver()) is AgsDriver
     for key, value in ENV.items():
         monkeypatch.setenv(key, value)
-    # Both configured: new computers on CVM, earlier AGS computers stay on AGS.
-    assert isinstance(computers.computer_driver(), MixedDriver)
+    # Both configured: new computers on AGS, earlier CVM computers stay on CVM.
+    default = computers.computer_driver()
+    assert isinstance(default, MixedDriver) and default.primary == "ags"
     monkeypatch.setenv("OCTOP_COMPUTER_PROVIDER", "cvm")
-    assert isinstance(computers.computer_driver(), CvmDriver)
+    opted = computers.computer_driver()
+    assert isinstance(opted, MixedDriver) and opted.primary == "cvm"
     monkeypatch.setenv("OCTOP_COMPUTER_PROVIDER", "ags")
     assert type(computers.computer_driver()) is AgsDriver
     monkeypatch.setenv("OCTOP_COMPUTER_PROVIDER", "cvm")
     for key in ENV:
         monkeypatch.delenv(key)
     assert computers.computer_driver() is None
+    # Only CVM configured and nothing chosen: CVM.
+    monkeypatch.delenv("OCTOP_COMPUTER_PROVIDER")
+    for key in ("OCTOP_AGS_SECRET_ID", "OCTOP_AGS_SECRET_KEY", "OCTOP_AGS_TOOL"):
+        monkeypatch.delenv(key)
+    for key, value in ENV.items():
+        monkeypatch.setenv(key, value)
+    assert isinstance(computers.computer_driver(), CvmDriver)
 
 
 class Recorder:
@@ -284,3 +293,15 @@ def test_only_cvm_computers_have_a_billed_disk(cvm: Any) -> None:
     mixed.disk_gb("old-ags-instance")
     assert ags.calls[-1][0] == "disk_gb"
     assert AgsDriver(config=None).disk_gb("old-ags-instance") == 0  # type: ignore[arg-type]
+
+
+def test_mixed_with_ags_primary_starts_new_computers_on_ags(cvm: Any) -> None:
+    cvm_driver, _fake = cvm
+    ags = Recorder("ags")
+    mixed = MixedDriver(cvm_driver, ags, primary="ags")  # type: ignore[arg-type]
+    assert mixed.start(spec="standard", labels={}) == "ags:start"
+    assert billing_provider(mixed, None) == "tencent_ags"
+    # A computer made on CVM before the switch is still served by CVM.
+    old = MixedDriver(cvm_driver, ags).start(spec="standard", labels={})
+    assert mixed.state(old) == "running"
+    assert billing_provider(mixed, old) == "tencent_cvm"

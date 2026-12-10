@@ -1383,6 +1383,10 @@ def test_inconclusive_disk_charge_cancels_unpaid_reclaim(
         raise failure
 
     monkeypatch.setattr(billing, "charge_disk", unavailable)
+    # Recently used, so the idle reclaim (23 days without use) stays out of this.
+    recent = manager.record("bot", 1)
+    recent.active_at = clock.now - 86400
+    manager._save(recent)
     manager.tick()
     record = manager.record("bot", 1)
     assert manager.disk_status(record) == (40, 0)
@@ -1522,7 +1526,9 @@ def test_billing_tells_lynxce_which_cloud_the_computer_runs_on(
     billing = computers.Billing(Services(), driver=mixed)  # type: ignore[arg-type]
     billing.reserve(computers.ComputerRecord(agent_id="bot1", user_id=7, instance_id="ins-9"), 5)
     billing.reserve(computers.ComputerRecord(agent_id="bot2", user_id=7, instance_id="ags-old"), 5)
-    billing.reserve(computers.ComputerRecord(agent_id="bot3", user_id=7), 5)  # starts on CVM
+    billing.reserve(
+        computers.ComputerRecord(agent_id="bot3", user_id=7), 5
+    )  # starts on the primary (CVM here)
     assert [body["provider"] for body in sent] == ["tencent_cvm", "tencent_ags", "tencent_cvm"]
     # A driver Lynxce does not know (tests, self-hosted): nothing is sent, the field stays optional.
     sent.clear()
@@ -1553,7 +1559,11 @@ def test_idle_reclaim_switch_and_use_cancel(setup: Any, monkeypatch: pytest.Monk
     manager.pause("idle", 1)
     manager.ensure_running("other", 2)
     manager.pause("other", 2)
-    clock.now += 30 * 86400
+    clock.now += 22 * 86400
+    manager.touch("other", 2)
+    manager.tick()
+    assert manager.reclaim_status(manager.record("idle", 1))[1] is None
+    clock.now += 1 * 86400  # 23 days idle: the owner is told 7 days ahead
     manager.touch("other", 2)
     monkeypatch.delenv("OCTOP_COMPUTER_RECLAIM", raising=False)
     manager.tick()
@@ -1571,10 +1581,12 @@ def test_idle_reclaim_switch_and_use_cancel(setup: Any, monkeypatch: pytest.Monk
     assert len(sent) == 1
     manager.touch("idle", 1)
     assert manager.record("idle", 1).reminded_at is None
-    clock.now += 30 * 86400
+    last_use = clock.now
+    clock.now += 23 * 86400
     manager.touch("other", 2)
     manager.tick()
     assert len(sent) == 2
+    assert sent[-1][1] == last_use + 30 * 86400  # reclaimed 30 days after the last use
     clock.now += 7 * 86400
     manager.tick()
     assert manager.record("idle", 1).instance_id is None
