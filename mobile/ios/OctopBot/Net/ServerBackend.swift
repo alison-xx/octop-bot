@@ -95,6 +95,19 @@ final class ServerBackend: ChatBackend {
         case unsupported
         /// A company's enterprise space: members authorize with Lynxce in a browser.
         case browser
+        /// A private company deployment: accounts are the server's own (or its directory's).
+        case password
+    }
+
+    /// A password sign-in that still needs a second factor (an authenticator code or a recovery code).
+    struct MfaChallenge: Equatable {
+        let token: String
+        let methods: [String]
+    }
+
+    enum PasswordSignIn {
+        case signedIn(ServerBackend)
+        case mfa(MfaChallenge)
     }
 
     /// Accepts "nas.local:8080" as well as a full URL.
@@ -122,9 +135,13 @@ final class ServerBackend: ChatBackend {
 
     static func probe(_ base: URL) async throws -> SignInMode {
         // Older servers have no server-info, or no `sign_in` in it.
-        if let info = try? await anonymous(base, .get, "/api/octop-bot/server-info"), isBrowserSignIn(info) { return .browser }
+        let info = try? await anonymous(base, .get, "/api/octop-bot/server-info")
+        if let info, isBrowserSignIn(info) { return .browser }
         let status = try await anonymous(base, .get, "/api/setup/status")
-        guard status["lynxce_login"] as? Bool == true else { return .unsupported }
+        guard status["lynxce_login"] as? Bool == true else {
+            if let info, isPasswordSignIn(info) { return .password }
+            return .unsupported
+        }
         let identity = try? await anonymous(base, .get, "/api/auth/lynxce/status")
         // Octop Bot cloud: every Lynxce account signs in to its own account, nothing to claim.
         if identity?["cloud"] as? Bool == true { return .cloud }
@@ -200,17 +217,45 @@ final class ServerBackend: ChatBackend {
         info["sign_in"] as? [String] == ["lynxce_browser"]
     }
 
+    /// A private deployment signs in only with the server's own accounts.
+    static func isPasswordSignIn(_ info: [String: Any]) -> Bool {
+        info["sign_in"] as? [String] == ["password"]
+    }
+
+    /// Sign in with an account of the server itself.
+    static func signInWithPassword(_ base: URL, username: String, password: String) async throws -> PasswordSignIn {
+        let body = try await anonymous(base, .post, "/api/auth/login", json: ["username": username, "password": password])
+        if body["mfa_required"] as? Bool == true {
+            guard let token = body["mfa_token"] as? String else { throw APIError(kind: .server, status: 502, message: nil) }
+            return .mfa(MfaChallenge(token: token, methods: body["methods"] as? [String] ?? []))
+        }
+        return .signedIn(try finish(base, body, fallbackName: username))
+    }
+
+    /// Second step of a password sign-in: six digits are an authenticator code, anything else a recovery code.
+    static func verifyMfa(_ base: URL, challenge: MfaChallenge, code: String, username: String) async throws -> ServerBackend {
+        // Authenticator codes are often shown grouped ("123 456").
+        let digits = code.filter { !$0.isWhitespace }
+        let totp = digits.count == 6 && digits.allSatisfy { $0.isASCII && $0.isNumber } && challenge.methods.contains("totp")
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let json = ["mfa_token": challenge.token, "method": totp ? "totp" : "recovery", "code": totp ? digits : trimmed]
+        let body = try await anonymous(base, .post, "/api/auth/mfa/verify", json: json)
+        return try finish(base, body, fallbackName: username)
+    }
+
     /// The one-time code the browser sign-in returned (valid 2 minutes, once).
     static func signInWithEnterpriseCode(_ base: URL, code: String) async throws -> ServerBackend {
         let body = try await anonymous(base, .post, "/api/auth/oidc/exchange", json: ["code": code])
         return try finish(base, body)
     }
 
-    private static func finish(_ base: URL, _ body: [String: Any]) throws -> ServerBackend {
+    /// `fallbackName`: a password sign-in's username, shown when the account has no display name.
+    private static func finish(_ base: URL, _ body: [String: Any], fallbackName: String? = nil) throws -> ServerBackend {
         guard let token = body["access_token"] as? String else { throw APIError(kind: .server, status: 502, message: nil) }
         let user = body["user"] as? [String: Any]
         // Never the username (`sso_…`, `owner`): with no display name the UI shows a generic name.
-        let name = displayName(user)
+        let shown = displayName(user)
+        let name = shown.isEmpty ? (fallbackName ?? "") : shown
         // Octop Bot cloud says so in its sign-in response; it then also serves the Lynxce wallet.
         let session = Session(baseURL: base, token: token, displayName: name, cloud: body["cloud"] as? Bool == true ? true : nil,
                               signupExpiryDay: body["cloud"] as? Bool == true ? signupExpiryDayUTC(body) : nil,

@@ -375,6 +375,13 @@
     <string name="computer_float_toggle">Cloud computer</string>
     <string name="computer_float_yours">You\'re in control</string>
     <string name="server_unsupported">This server can\'t sign in with a Lynxce account. Ask its admin to update Octop Bot.</string>
+    <string name="server_sign_in_password">Sign in with your account on this server (from your admin, or your company directory).</string>
+    <string name="server_username">Username or email</string>
+    <string name="server_password">Password</string>
+    <string name="server_mfa_hint">Enter the 6-digit code from your authenticator app, or a recovery code.</string>
+    <string name="server_mfa_unsupported">This account only has a passkey as its second step, which the app can\'t use yet. Sign in on the web, or ask your admin.</string>
+    <string name="server_captcha_unsupported">Signing in to this server needs a captcha, which the app can\'t show yet. Sign in on the web, or ask your admin.</string>
+    <string name="server_mfa_code">Verification code</string>
     <string name="server_legacy_password">Old local password (only this once)</string>
     <string name="server_legacy_hint">This server used a local password. Enter it once with your first Lynxce sign-in; after that only your Lynxce account is needed.</string>
     <!-- Account, credits and recharge -->

@@ -43,6 +43,10 @@ class EnterpriseTest {
         assertTrue(EnterpriseLogin.isBrowserSignIn(signIn("""{"sign_in":["lynxce_browser"]}""")))
         assertFalse(EnterpriseLogin.isBrowserSignIn(signIn("""{"sign_in":["lynxce"]}""")))
         assertFalse(EnterpriseLogin.isBrowserSignIn(signIn("""{}""")))
+        // A private deployment (enterprise license) signs in with the server's own accounts.
+        assertTrue(EnterpriseLogin.isPasswordSignIn(signIn("""{"sign_in":["password"]}""")))
+        assertFalse(EnterpriseLogin.isPasswordSignIn(signIn("""{"sign_in":["lynxce","password"]}""")))
+        assertFalse(EnterpriseLogin.isPasswordSignIn(signIn("""{}""")))
         assertEquals("https://acme.bot.lynxce.cn/api/enterprise/login?client=app", EnterpriseLogin.startUrl("https://acme.bot.lynxce.cn"))
         assertEquals(EnterpriseLogin.Outcome.Code("a-b_c"), EnterpriseLogin.outcome("octop-bot://enterprise-login#code=a-b_c"))
         assertEquals(EnterpriseLogin.Outcome.Failed("not_member"), EnterpriseLogin.outcome("octop-bot://enterprise-login#error=not_member"))

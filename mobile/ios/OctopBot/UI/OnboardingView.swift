@@ -386,13 +386,17 @@ struct ServerConnectView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var browserSignIn = EnterpriseBrowserSignIn()
+    /// A private deployment's password sign-in that still needs its second factor.
+    @State private var mfa: ServerBackend.MfaChallenge?
+    @State private var mfaCode = ""
 
-    private var lynxceCode: Bool { probe != .unsupported && !lynxcePassword }
+    private var lynxceCode: Bool { probe != .unsupported && probe != .password && !lynxcePassword }
 
     private var ready: Bool {
         guard !address.isEmpty else { return false }
         guard let probe else { return true }
         if probe == .browser { return true }
+        if probe == .password { return mfa == nil ? !account.isEmpty && !password.isEmpty : !mfaCode.isEmpty }
         if probe == .unsupported || (probe == .legacy && legacyPassword.isEmpty) { return false }
         return lynxceCode ? LynxceBackend.CodeTarget(account) != nil && entry.isComplete : !password.isEmpty
     }
@@ -406,7 +410,7 @@ struct ServerConnectView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onChange(of: address) {
-                            if address != probedAddress { probe = nil; entry.reset() }
+                            if address != probedAddress { probe = nil; entry.reset(); mfa = nil; mfaCode = "" }
                         }
                         .onSubmit(next)
                         .focused($addressFocused)
@@ -428,6 +432,41 @@ struct ServerConnectView: View {
                         .accessibilityIdentifier("enterpriseBrowserSignIn")
                     } footer: {
                         Text("enterprise.login.footer")
+                    }
+                } else if probe == .password {
+                    Section {
+                        if let mfa {
+                            TextField("server.mfa.code", text: $mfaCode)
+                                .textContentType(.oneTimeCode)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .onSubmit(next)
+                                .accessibilityIdentifier("serverMfaCode")
+                            Text(mfa.methods.contains("totp") || mfa.methods.contains("recovery") ? "server.mfa.footer" : "server.mfa.unsupported")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            // The challenge lasts five minutes; after that only a new password sign-in helps.
+                            Button("server.mfa.back") {
+                                self.mfa = nil
+                                mfaCode = ""
+                                error = nil
+                            }
+                            .foregroundStyle(Palette.text)
+                            .accessibilityIdentifier("serverMfaBack")
+                        } else {
+                            TextField("server.username", text: $account)
+                                .textContentType(.username)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .focused($accountFocused)
+                                .accessibilityIdentifier("serverUsername")
+                            SecureField("onboarding.password", text: $password)
+                                .textContentType(.password)
+                                .onSubmit(next)
+                                .accessibilityIdentifier("serverPassword")
+                        }
+                    } footer: {
+                        Text("server.password.footer")
                     }
                 } else if let probe {
                     Section {
@@ -517,7 +556,7 @@ struct ServerConnectView: View {
                     probedAddress = reachable.absoluteString
                     address = reachable.absoluteString
                     self.probe = found
-                    if found == .legacy {
+                    if found == .legacy || found == .password {
                         // The fields appear in this update; focus the first once it exists.
                         try? await Task.sleep(for: .milliseconds(150))
                         accountFocused = true
@@ -527,6 +566,22 @@ struct ServerConnectView: View {
                 if probe == .browser {
                     let code = try await browserSignIn.code(url)
                     await model.use(try await ServerBackend.signInWithEnterpriseCode(url, code: code))
+                    dismiss()
+                    return
+                }
+                if probe == .password {
+                    if let mfa {
+                        await model.use(try await ServerBackend.verifyMfa(url, challenge: mfa, code: mfaCode, username: account))
+                    } else {
+                        switch try await ServerBackend.signInWithPassword(url, username: account.trimmingCharacters(in: .whitespaces), password: password) {
+                        case let .signedIn(backend):
+                            await model.use(backend)
+                        case let .mfa(challenge):
+                            mfa = challenge
+                            mfaCode = ""
+                            return
+                        }
+                    }
                     dismiss()
                     return
                 }
@@ -541,6 +596,9 @@ struct ServerConnectView: View {
                 }
                 await model.use(backend)
                 dismiss()
+            } catch let error as APIError where error.code == "CAPTCHA_REQUIRED" {
+                // Captcha-protected sign-in needs the web page; the server's wording ("captcha token") is for developers.
+                self.error = L("server.captcha.unsupported")
             } catch is CancellationError {
                 // The member closed the browser sheet.
             } catch let error as APIError where error.code == EnterpriseLogin.browserRequired {
