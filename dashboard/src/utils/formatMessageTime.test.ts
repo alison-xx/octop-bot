@@ -90,3 +90,19 @@ describe("formatServerYmd / formatServerHourMinute / calendarDaysAgo", () => {
     expect(calendarDaysAgo("2026-07-09T08:00:00Z", "UTC", now)).toBe(1);
   });
 });
+
+describe("server datetimes follow the UI language", () => {
+  const epoch = Date.UTC(2026, 11, 11, 0, 29, 38) / 1000;
+
+  it("formats in the given locale, whatever the browser locale is", () => {
+    expect(formatServerDateTime(epoch, "Asia/Shanghai", "zh")).toBe(
+      "2026/12/11 08:29:38",
+    );
+    expect(
+      formatServerIsoDateTime("2026-12-11T00:29:38Z", "Asia/Shanghai", "zh"),
+    ).toBe("2026/12/11 08:29:38");
+    expect(formatServerDateTime(epoch, "UTC", "en")).toBe(
+      "12/11/2026, 12:29:38 AM",
+    );
+  });
+});

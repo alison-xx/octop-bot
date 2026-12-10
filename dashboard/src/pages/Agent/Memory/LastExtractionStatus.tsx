@@ -9,7 +9,7 @@ import { useServerTimezone } from "../../../hooks/useServerTimezone";
 import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
 
 function ServerExtraction({ run }: { run: LastExtractRun }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
 
   const reason = run.failure_reason?.trim();
@@ -32,7 +32,7 @@ function ServerExtraction({ run }: { run: LastExtractRun }) {
         <>
           {run.timestamp && (
             <Typography.Text type="secondary">
-              {formatServerIsoDateTime(run.timestamp, timeZone)}
+              {formatServerIsoDateTime(run.timestamp, timeZone, i18n.language)}
             </Typography.Text>
           )}
           {reason && (
@@ -79,7 +79,7 @@ export default function LastExtractionStatus({
   codex?: CodexReviewRun | null;
   flat?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
   const review = codex && (
     <Alert
@@ -103,7 +103,11 @@ export default function LastExtractionStatus({
           </div>
           <Typography.Text type="secondary">
             {t("memory.pipeline.codexEvidenceTime", "本轮原文时间 {{time}}", {
-              time: formatServerIsoDateTime(codex.timestamp, timeZone),
+              time: formatServerIsoDateTime(
+                codex.timestamp,
+                timeZone,
+                i18n.language,
+              ),
             })}
             {codex.model && ` · ${codex.model}`}
           </Typography.Text>
@@ -147,7 +151,8 @@ export default function LastExtractionStatus({
         {review}
         <details style={{ marginBottom: 16 }}>
           <summary>
-            {serverLabel} · {formatServerIsoDateTime(run.timestamp, timeZone)}
+            {serverLabel} ·{" "}
+            {formatServerIsoDateTime(run.timestamp, timeZone, i18n.language)}
           </summary>
           <ServerExtraction run={run} />
         </details>

@@ -34,7 +34,7 @@ export default function CodexModelSetup({
   view,
   onConfigure,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [choice, setChoice] = useState("codex");
   const [savedChoice, setSavedChoice] = useState("codex");
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
@@ -287,7 +287,11 @@ export default function CodexModelSetup({
               {observed && (
                 <Typography.Text type="secondary">
                   {t("memory.mcp.lastModeReport", "最近上报 {{time}}", {
-                    time: formatServerIsoDateTime(observed.timestamp, timeZone),
+                    time: formatServerIsoDateTime(
+                      observed.timestamp,
+                      timeZone,
+                      i18n.language,
+                    ),
                   })}
                 </Typography.Text>
               )}
@@ -304,6 +308,7 @@ export default function CodexModelSetup({
                       {formatServerIsoDateTime(
                         status.last_run.timestamp,
                         timeZone,
+                        i18n.language,
                       )}
                     </Typography.Text>
                   </>

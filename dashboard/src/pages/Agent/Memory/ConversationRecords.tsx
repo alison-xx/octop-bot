@@ -72,8 +72,12 @@ interface HistoryMessage {
   timestamp?: number;
 }
 
-function formatThreadTime(epochSec: number, timeZone: string): string {
-  return formatServerDateTime(epochSec, timeZone);
+function formatThreadTime(
+  epochSec: number,
+  timeZone: string,
+  locale: string,
+): string {
+  return formatServerDateTime(epochSec, timeZone, locale);
 }
 
 function ConversationChannel({ channel }: { channel: string }) {
@@ -125,7 +129,7 @@ function ConversationThreadCard({
   onView,
   onDelete,
 }: ConversationThreadCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const title = thread.title?.trim() || t("memory.untitledThread");
 
   return (
@@ -150,7 +154,7 @@ function ConversationThreadCard({
             {t("memory.conversationColumns.lastActive")}
           </span>
           <span className={styles.conversationTimeCell}>
-            {formatThreadTime(thread.last_active, timeZone)}
+            {formatThreadTime(thread.last_active, timeZone, i18n.language)}
           </span>
         </div>
         <div className={styles.conversationCardMetaRow}>
@@ -158,7 +162,7 @@ function ConversationThreadCard({
             {t("memory.conversationColumns.createdAt")}
           </span>
           <span className={styles.conversationTimeCell}>
-            {formatThreadTime(thread.created_at, timeZone)}
+            {formatThreadTime(thread.created_at, timeZone, i18n.language)}
           </span>
         </div>
       </div>
@@ -189,7 +193,7 @@ function ConversationThreadCard({
 export default function ConversationRecords({
   agentId,
 }: ConversationRecordsProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isMobile = useIsMobile();
   const serverTimezone = useServerTimezone();
   const [threads, setThreads] = useState<OctopThread[]>([]);
@@ -456,7 +460,7 @@ export default function ConversationRecords({
         width: "max(150px, 17%)",
         render: (ts: number) => (
           <span className={styles.conversationTimeCell}>
-            {formatThreadTime(ts, serverTimezone)}
+            {formatThreadTime(ts, serverTimezone, i18n.language)}
           </span>
         ),
         sorter: (a, b) => a.last_active - b.last_active,
@@ -468,7 +472,7 @@ export default function ConversationRecords({
         width: "max(150px, 17%)",
         render: (ts: number) => (
           <span className={styles.conversationTimeCell}>
-            {formatThreadTime(ts, serverTimezone)}
+            {formatThreadTime(ts, serverTimezone, i18n.language)}
           </span>
         ),
         sorter: (a, b) => a.created_at - b.created_at,
@@ -504,7 +508,7 @@ export default function ConversationRecords({
         ),
       },
     ],
-    [confirmDelete, deletingId, openThread, serverTimezone, t],
+    [confirmDelete, deletingId, i18n.language, openThread, serverTimezone, t],
   );
 
   const threadPaginationTotal = (total: number) =>

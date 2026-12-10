@@ -40,7 +40,7 @@ const bytes = (value?: number | null): string => {
 };
 
 export default function MemoryStorage({ agentId }: { agentId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
   const [inspection, setInspection] = useState<MemoryStorageInspection | null>(
     null,
@@ -244,7 +244,11 @@ export default function MemoryStorage({ agentId }: { agentId: string }) {
       {inspection && (
         <Typography.Text type="secondary" role="status">
           {t("memory.storage.lastChecked", {
-            time: formatServerDateTime(inspection.checked_at, timeZone),
+            time: formatServerDateTime(
+              inspection.checked_at,
+              timeZone,
+              i18n.language,
+            ),
           })}
         </Typography.Text>
       )}
