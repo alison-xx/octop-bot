@@ -6777,7 +6777,8 @@
       "upgradeRequired": "当前版本尚不支持全部调用设置",
       "callParametersTitle": "提炼调用参数",
       "builtinKeepSummary": "默认保留稳定的偏好、明确的决定、后续任务和可复用的经验。",
-      "builtinSkipSummary": "默认跳过一次性提问、寒暄、未经确认的猜测，以及重试或超时等临时运行信息。"
+      "builtinSkipSummary": "默认跳过一次性提问、寒暄、未经确认的猜测，以及重试或超时等临时运行信息。",
+      "extractModelCloud": "提炼记忆时使用你在「模型」设置里选择的对话模型；想换模型，切换对话模型即可。"
     },
     "overview": {
       "dashboardTitle": "记忆概览",
