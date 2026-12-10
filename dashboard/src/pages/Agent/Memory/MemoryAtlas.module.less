@@ -12,7 +12,8 @@
   color: var(--mem-ink);
   background: var(--map-ground);
   font-family: inherit;
-  button {
+  // antd Buttons (e.g. ExtractionPanel in the empty state) keep their own colors.
+  button:not(:global(.octop-btn)) {
     font-family: inherit;
     cursor: pointer;
     color: inherit;
