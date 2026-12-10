@@ -7369,7 +7369,10 @@
       "pendingHintNoIdle": "Distillation runs on its own once a conversation goes quiet. To see results now, distill now. Distilling calls the memory extraction model.",
       "failed": "The last distillation didn't finish",
       "failedHint": "Existing memories are unaffected. Distill again; if it keeps failing, check the memory extraction model in settings.",
-      "done": "All conversation memory is distilled ({{n}} conversations)"
+      "done": "All conversation memory is distilled ({{n}} conversations)",
+      "pendingHintInterval": "Distillation runs on its own every {{every}}. To see results now, distill now. Distilling calls the memory extraction model.",
+      "everyHours": "{{n}} h",
+      "everyMinutes": "{{n}} min"
     }
   },
   "personalization": {

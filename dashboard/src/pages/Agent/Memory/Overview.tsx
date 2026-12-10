@@ -265,6 +265,11 @@ export default function Overview({
                     ? null
                     : state.config?.extract_idle_seconds
                 }
+                intervalSeconds={
+                  state.config?.extract_trigger_mode === "interval"
+                    ? state.config?.extract_interval_seconds
+                    : null
+                }
                 readOnly={readOnly}
                 revision={extractionRevision}
                 onExtracted={() => {

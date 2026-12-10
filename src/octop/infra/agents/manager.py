@@ -38,10 +38,11 @@ from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory.turn_extraction import (
     ExtractionJob,
     ExtractionJobs,
+    ExtractSchedule,
     ParkedTurnAgents,
     PendingExtraction,
+    extraction_schedule,
     host_driven_extraction,
-    idle_delay_seconds,
     turn_session_id,
 )
 from octop.infra.agents.memory_shared_access import shared_memory_tools
@@ -677,7 +678,7 @@ class AgentManager:
         self._pending_account_models: dict[tuple[str, str], AccountModel] = {}
         # Per-turn agents extract their conversation once it goes quiet (see turn_extraction).
         self._parked_turn_agents = ParkedTurnAgents()
-        self._turn_extract_delays: dict[tuple[str, str], float] = {}
+        self._turn_extract_delays: dict[tuple[str, str], ExtractSchedule] = {}
         self._extraction_jobs = ExtractionJobs()
         # Background workspace archives of CubeSandbox turns (one task per agent).
         self._archive_tasks: dict[str, asyncio.Task[None]] = {}
@@ -2814,10 +2815,10 @@ class AgentManager:
                 factory = None
             # The agent is closed after this turn, which would cancel the harness idle
             # timer; the host runs that extraction instead (ParkedTurnAgents).
-            extract_delay = idle_delay_seconds(config)
-            if extract_delay is not None:
+            schedule = extraction_schedule(config)
+            if schedule is not None:
                 config = host_driven_extraction(config)
-                self._turn_extract_delays[cache_key] = extract_delay
+                self._turn_extract_delays[cache_key] = schedule
             else:
                 self._turn_extract_delays.pop(cache_key, None)
             agent = await asyncio.to_thread(
@@ -2853,10 +2854,10 @@ class AgentManager:
                 await close_event_stream(stream)
         finally:
             if not paused and self._room_agents.pop(cache_key, None) is agent:
-                extract_delay = self._turn_extract_delays.pop(cache_key, None)
+                schedule = self._turn_extract_delays.pop(cache_key, None)
                 session_id = turn_session_id(request)
-                if extract_delay is not None and session_id:
-                    self._parked_turn_agents.park(cache_key, agent, session_id, extract_delay)
+                if schedule is not None and session_id:
+                    self._parked_turn_agents.park(cache_key, agent, session_id, schedule)
                 else:
                     await agent.aclose()
 

@@ -8,7 +8,9 @@ cancels the timer, so the conversation is captured but never distilled.
 ``ParkedTurnAgents`` keeps such an agent after its turn and runs extraction
 once the conversation has been quiet for the configured idle window. The next
 turn on the same conversation closes the parked agent instead; its own agent
-is parked in turn and extracts every event not yet distilled.
+is parked in turn and extracts every event not yet distilled. In fixed-interval
+mode a new turn does not restart the wait: extraction runs one interval after
+the first turn still waiting for it, even while the conversation goes on.
 
 ``ExtractionJobs`` runs extraction on demand, for conversations captured
 before this fix or while waiting for the idle window is not wanted.
@@ -36,18 +38,34 @@ _HARNESS_TIMER_OFF_SECONDS = 30 * 24 * 3600.0
 MAX_SESSIONS_PER_JOB = 50
 
 
-def idle_delay_seconds(config: Any) -> float | None:
-    """Seconds to wait after a turn before extracting, or ``None`` when extraction is off."""
+@dataclass(frozen=True)
+class ExtractSchedule:
+    """When a per-turn agent extracts: after *seconds* of quiet, or every *seconds* (fixed)."""
+
+    seconds: float
+    fixed: bool = False
+
+
+def extraction_schedule(config: Any) -> ExtractSchedule | None:
+    """The expert's extraction timing, or ``None`` when extraction is off."""
     if not getattr(config, "memory_enabled", True):
         return None
     if not getattr(config, "memory_capture_enabled", True):
         return None
     if not getattr(config, "memory_extract_on_session_end", True):
         return None
-    delay = getattr(config, "memory_extract_idle_seconds", 300.0)
-    if not isinstance(delay, int | float) or isinstance(delay, bool) or delay <= 0:
-        return 300.0
-    return float(delay)
+    if getattr(config, "memory_extract_trigger_mode", "idle") == "interval":
+        return ExtractSchedule(
+            _positive(getattr(config, "memory_extract_interval_seconds", None), 21600.0),
+            fixed=True,
+        )
+    return ExtractSchedule(_positive(getattr(config, "memory_extract_idle_seconds", None), 300.0))
+
+
+def _positive(value: Any, default: float) -> float:
+    if not isinstance(value, int | float) or isinstance(value, bool) or value <= 0:
+        return default
+    return float(value)
 
 
 def host_driven_extraction(config: Any) -> Any:
@@ -148,12 +166,22 @@ class ParkedTurnAgents:
 
     def __init__(self) -> None:
         self._parked: dict[tuple[str, str], _Parked] = {}
+        # Fixed-interval mode: when each conversation's next extraction is due (loop time).
+        self._due: dict[tuple[str, str], float] = {}
 
     def __len__(self) -> int:
         return len(self._parked)
 
-    def park(self, key: tuple[str, str], agent: Any, session_id: str, delay: float) -> None:
-        """Keep *agent* and extract *session_id* after *delay* seconds of quiet."""
+    def park(
+        self, key: tuple[str, str], agent: Any, session_id: str, schedule: ExtractSchedule
+    ) -> None:
+        """Keep *agent* and extract *session_id* when *schedule* says so."""
+        delay = schedule.seconds
+        if schedule.fixed:
+            now = asyncio.get_running_loop().time()
+            delay = max(0.0, self._due.setdefault(key, now + schedule.seconds) - now)
+        else:
+            self._due.pop(key, None)
         entry = _Parked(agent=agent, session_id=session_id)
         self._parked[key] = entry
         entry.task = asyncio.create_task(
@@ -176,6 +204,8 @@ class ParkedTurnAgents:
         """Close parked agents (all, or one expert's) without waiting for the idle window."""
         keys = [key for key in self._parked if agent_id is None or key[0] == agent_id]
         entries = [self._parked.pop(key) for key in keys]
+        for key in [key for key in self._due if agent_id is None or key[0] == agent_id]:
+            self._due.pop(key, None)
         for entry in entries:
             await self._cancel(entry)
 
@@ -201,6 +231,8 @@ class ParkedTurnAgents:
         try:
             await asyncio.sleep(delay)
             entry.extracting = True
+            # Turns from now on wait for the next interval.
+            self._due.pop(key, None)
             await asyncio.to_thread(entry.agent.end_session, entry.session_id, background=False)
         except asyncio.CancelledError:
             raise

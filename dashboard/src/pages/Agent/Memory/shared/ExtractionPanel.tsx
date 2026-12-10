@@ -19,6 +19,8 @@ interface Props {
   agentId: string;
   /** Idle window from the expert's memory settings, used in the hint. */
   idleSeconds?: number | null;
+  /** Fixed extraction interval, when the expert extracts on a schedule instead. */
+  intervalSeconds?: number | null;
   readOnly?: boolean;
   /** Called after an on-demand run ends, to reload what the page shows. */
   onExtracted?: () => void;
@@ -31,6 +33,7 @@ interface Props {
 export default function ExtractionPanel({
   agentId,
   idleSeconds,
+  intervalSeconds,
   readOnly = false,
   onExtracted,
   centered = false,
@@ -148,7 +151,13 @@ export default function ExtractionPanel({
           {action}
         </div>
         <p className={styles.note}>
-          {minutes
+          {intervalSeconds && intervalSeconds > 0
+            ? t(
+                "memory.extraction.pendingHintInterval",
+                "每 {{every}}自动提炼一次；想马上看到结果，可以现在提炼。提炼会调用记忆提取模型。",
+                { every: intervalLabel(intervalSeconds, t) },
+              )
+            : minutes
             ? t(
                 "memory.extraction.pendingHint",
                 "对话安静 {{m}} 分钟后会自动提炼；想马上看到结果，可以现在提炼。提炼会调用记忆提取模型。",
@@ -179,4 +188,16 @@ export default function ExtractionPanel({
   }
 
   return null;
+}
+
+function intervalLabel(
+  seconds: number,
+  t: ReturnType<typeof useTranslation>["t"],
+): string {
+  if (seconds >= 3600) {
+    const hours = Math.round(seconds / 360) / 10;
+    return t("memory.extraction.everyHours", "{{n}} 小时", { n: hours });
+  }
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return t("memory.extraction.everyMinutes", "{{n}} 分钟", { n: minutes });
 }
