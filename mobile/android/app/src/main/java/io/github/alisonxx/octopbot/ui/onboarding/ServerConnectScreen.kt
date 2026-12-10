@@ -51,9 +51,9 @@ import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
 import kotlinx.coroutines.launch
 
-private enum class Step { Address, Lynxce, Unsupported, Browser }
+private enum class Step { Address, Lynxce, Unsupported, Browser, Password, Mfa }
 
-/** URL → probe (https, then http when no scheme was typed) → Lynxce sign-in, the only way in. */
+/** URL → probe (https, then http when no scheme was typed) → Lynxce sign-in, or the server's own accounts on a private deployment. */
 @Composable
 fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit, enterprise: Boolean = false) {
     val resources = LocalResources.current
@@ -70,6 +70,11 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
     // Set up earlier with a local password: asked once, to bind the Lynxce owner.
     var legacy by rememberSaveable { mutableStateOf(false) }
     var legacyPassword by rememberSaveable { mutableStateOf("") }
+    // A private company deployment: the server's own (or its directory's) account.
+    var username by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var mfaCode by rememberSaveable { mutableStateOf("") }
+    var mfa by remember { mutableStateOf<ServerBackend.Companion.MfaChallenge?>(null) }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
@@ -79,7 +84,7 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
     }
     // After probing, the first field of the sign-in step takes focus.
     LaunchedEffect(step) {
-        if (step == Step.Lynxce) runCatching { focus.requestFocus() }
+        if (step == Step.Lynxce || step == Step.Password || step == Step.Mfa) runCatching { focus.requestFocus() }
     }
 
     fun run(describe: (Throwable) -> String = { resources.describe(it) }, action: suspend () -> Unit) {
@@ -105,6 +110,9 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                     base = probe.base
                     lynxce.password = ""
                     legacyPassword = ""
+                    password = ""
+                    mfaCode = ""
+                    mfa = null
                     val mode = probe.mode
                     unclaimed = mode is ServerBackend.Companion.SignInMode.Lynxce && !mode.claimed
                     multiTenant = mode is ServerBackend.Companion.SignInMode.Lynxce && mode.cloud
@@ -112,6 +120,7 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                     step = when (mode) {
                         ServerBackend.Companion.SignInMode.Unsupported -> Step.Unsupported
                         ServerBackend.Companion.SignInMode.Browser -> Step.Browser
+                        ServerBackend.Companion.SignInMode.Password -> Step.Password
                         else -> Step.Lynxce
                     }
                 }
@@ -131,6 +140,18 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                     ServerBackend.signInWithLynxce(base, lynxce.account.trim(), lynxce.password, store, old)
                 }
                 onConnected(backend)
+            }
+            Step.Password -> run {
+                val (backend, challenge) = ServerBackend.signInWithPassword(base, username.trim(), password, store)
+                if (backend != null) onConnected(backend) else {
+                    mfa = challenge
+                    mfaCode = ""
+                    step = Step.Mfa
+                }
+            }
+            Step.Mfa -> run {
+                val challenge = mfa ?: return@run
+                onConnected(ServerBackend.verifyMfa(base, challenge, mfaCode, store, username.trim()))
             }
             Step.Unsupported -> Unit
             Step.Browser -> {
@@ -161,13 +182,15 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
         Step.Lynxce -> lynxce.canSubmit && (!legacy || legacyPassword.isNotEmpty())
         Step.Unsupported -> false
         Step.Browser -> true
+        Step.Password -> username.isNotBlank() && password.isNotEmpty()
+        Step.Mfa -> mfa != null && mfaCode.isNotBlank()
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(leading = {
             BackButton {
                 if (step == Step.Address) onBack() else {
-                    step = Step.Address
+                    step = if (step == Step.Mfa) Step.Password else Step.Address
                     error = null
                 }
             }
@@ -226,6 +249,44 @@ fun ServerConnectScreen(onBack: () -> Unit, onConnected: (ServerBackend) -> Unit
                 Step.Browser -> {
                     Text(base, style = MaterialTheme.typography.titleMedium)
                     Hint(stringResource(R.string.enterprise_login_footer))
+                }
+                Step.Password -> {
+                    Text(base, style = MaterialTheme.typography.titleMedium)
+                    Hint(stringResource(R.string.server_sign_in_password))
+                    FormField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = stringResource(R.string.server_username),
+                        modifier = Modifier.focusRequester(focus),
+                        enabled = !busy,
+                    )
+                    FormField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = stringResource(R.string.server_password),
+                        password = true,
+                        imeAction = ImeAction.Go,
+                        onDone = ::next,
+                        enabled = !busy,
+                    )
+                }
+                Step.Mfa -> {
+                    Text(base, style = MaterialTheme.typography.titleMedium)
+                    val methods = mfa?.methods.orEmpty()
+                    Hint(
+                        stringResource(
+                            if ("totp" in methods || "recovery" in methods) R.string.server_mfa_hint else R.string.server_mfa_unsupported,
+                        ),
+                    )
+                    FormField(
+                        value = mfaCode,
+                        onValueChange = { mfaCode = it },
+                        label = stringResource(R.string.server_mfa_code),
+                        modifier = Modifier.focusRequester(focus),
+                        imeAction = ImeAction.Go,
+                        onDone = ::next,
+                        enabled = !busy,
+                    )
                 }
             }
             // The Lynxce fields show their own error line.

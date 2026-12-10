@@ -135,7 +135,12 @@ class ServerBackend(
             data object Unsupported : SignInMode
             /** A company's enterprise space: members authorize with Lynxce in a browser. */
             data object Browser : SignInMode
+            /** A private company deployment: accounts are the server's own (or its directory's). */
+            data object Password : SignInMode
         }
+
+        /** A password sign-in that still needs a second factor (an authenticator code or a recovery code). */
+        class MfaChallenge(val token: String, val methods: List<String>)
 
         class Probe(val base: String, val mode: SignInMode)
 
@@ -165,7 +170,9 @@ class ServerBackend(
             val info = runCatching { anonymous(base, "GET", "/api/octop-bot/server-info") }.getOrNull()
             if (EnterpriseLogin.isBrowserSignIn(info?.get("sign_in"))) return SignInMode.Browser
             val status = anonymous(base, "GET", "/api/setup/status")
-            if (status.bool("lynxce_login") != true) return SignInMode.Unsupported
+            if (status.bool("lynxce_login") != true) {
+                return if (EnterpriseLogin.isPasswordSignIn(info?.get("sign_in"))) SignInMode.Password else SignInMode.Unsupported
+            }
             val identity = runCatching { anonymous(base, "GET", "/api/auth/lynxce/status") }.getOrNull()
             // Octop Bot cloud: every Lynxce account signs in to its own account, nothing to claim.
             if (identity?.bool("cloud") == true) return SignInMode.Lynxce(claimed = true, cloud = true)
@@ -206,6 +213,37 @@ class ServerBackend(
             return finish(base, anonymous(base, "POST", "/api/auth/lynxce/code-login", body), store)
         }
 
+        /** Sign in with an account of the server itself; null backend when a second factor is needed. */
+        suspend fun signInWithPassword(base: String, username: String, password: String, store: AppStore): Pair<ServerBackend?, MfaChallenge?> {
+            val body = anonymous(
+                base,
+                "POST",
+                "/api/auth/login",
+                buildJsonObject {
+                    put("username", username)
+                    put("password", password)
+                },
+            )
+            if (body.bool("mfa_required") == true) {
+                val token = body.str("mfa_token") ?: throw ApiException.badResponse()
+                val methods = (body["methods"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+                return null to MfaChallenge(token, methods)
+            }
+            return finish(base, body, store, username) to null
+        }
+
+        /** Second step of a password sign-in: six digits are an authenticator code, anything else a recovery code. */
+        suspend fun verifyMfa(base: String, challenge: MfaChallenge, code: String, store: AppStore, username: String): ServerBackend {
+            val trimmed = code.trim()
+            val method = if (trimmed.length == 6 && trimmed.all(Char::isDigit) && "totp" in challenge.methods) "totp" else "recovery"
+            val body = buildJsonObject {
+                put("mfa_token", challenge.token)
+                put("method", method)
+                put("code", trimmed)
+            }
+            return finish(base, anonymous(base, "POST", "/api/auth/mfa/verify", body), store, username)
+        }
+
         /** The one-time code the browser sign-in returned (valid 2 minutes, once). */
         suspend fun signInWithEnterpriseCode(base: String, code: String, store: AppStore): ServerBackend =
             finish(base, anonymous(base, "POST", "/api/auth/oidc/exchange", buildJsonObject { put("code", code) }), store)
@@ -219,11 +257,12 @@ class ServerBackend(
             }
         }.getOrDefault(false)
 
-        private suspend fun finish(base: String, body: JsonObject, store: AppStore): ServerBackend {
+        /** [fallbackName]: a password sign-in's username, shown when the account has no display name. */
+        private suspend fun finish(base: String, body: JsonObject, store: AppStore, fallbackName: String? = null): ServerBackend {
             val token = body.str("access_token") ?: throw ApiException.badResponse()
             val user = body.obj("user")
             // Only a display name is ever shown; without one the UI says "Lynxce user".
-            val name = user?.str("display_name")?.trim().orEmpty()
+            val name = user?.str("display_name")?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackName.orEmpty()
             // Octop Bot cloud says so in its sign-in response.
             val cloud = body.bool("cloud") == true
             val session = ServerSession(base, token, name, cloud, if (cloud) signupExpiryDayUTC(body) else null, attachmentCacheId = UUID.randomUUID().toString())

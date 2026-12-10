@@ -4634,13 +4634,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Username"
+            "value": "Username or email"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用户名"
+            "value": "用户名或邮箱"
           }
         }
       }
@@ -14003,6 +14003,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "公司的企业空间地址。用管理员添加的灵策账号登录。"
+          }
+        }
+      }
+    },
+    "server.password.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with your account on this server (from your admin, or your company directory)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用这台服务器上的账号登录（管理员给你的账号，或公司目录账号）。"
+          }
+        }
+      }
+    },
+    "server.mfa.code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verification code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验证码"
+          }
+        }
+      }
+    },
+    "server.mfa.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the 6-digit code from your authenticator app, or a recovery code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入验证器 App 里的 6 位验证码，或一个恢复码。"
+          }
+        }
+      }
+    },
+    "server.mfa.unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account only has a passkey as its second step, which the app can't use yet. Sign in on the web, or ask your admin."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个账号的二次验证只有通行密钥，App 暂不支持。请在网页登录，或联系管理员。"
           }
         }
       }

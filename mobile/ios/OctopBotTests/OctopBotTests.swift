@@ -2701,6 +2701,10 @@ final class EnterpriseOfferTests: XCTestCase {
         XCTAssertTrue(ServerBackend.isBrowserSignIn(["sign_in": ["lynxce_browser"]]))
         XCTAssertFalse(ServerBackend.isBrowserSignIn(["sign_in": ["lynxce"]]))
         XCTAssertFalse(ServerBackend.isBrowserSignIn([:]))
+        // A private deployment (enterprise license) signs in with the server's own accounts.
+        XCTAssertTrue(ServerBackend.isPasswordSignIn(["sign_in": ["password"]]))
+        XCTAssertFalse(ServerBackend.isPasswordSignIn(["sign_in": ["lynxce", "password"]]))
+        XCTAssertFalse(ServerBackend.isPasswordSignIn([:]))
         let base = URL(string: "https://acme.bot.lynxce.cn")!
         XCTAssertEqual(EnterpriseLogin.startURL(base).absoluteString, "https://acme.bot.lynxce.cn/api/enterprise/login?client=app")
         XCTAssertEqual(EnterpriseLogin.outcome(URL(string: "octop-bot://enterprise-login#code=a-b_c")!), .code("a-b_c"))

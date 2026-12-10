@@ -29,6 +29,10 @@ object EnterpriseLogin {
     fun isBrowserSignIn(signIn: JsonElement?): Boolean =
         (signIn as? JsonArray)?.map { (it as? JsonPrimitive)?.content } == listOf("lynxce_browser")
 
+    /** A private deployment signs in only with the server's own accounts (`sign_in == ["password"]`). */
+    fun isPasswordSignIn(signIn: JsonElement?): Boolean =
+        (signIn as? JsonArray)?.map { (it as? JsonPrimitive)?.content } == listOf("password")
+
     fun startUrl(base: String): String = "$base/api/enterprise/login?client=app"
 
     fun isReturn(url: String?): Boolean = url != null && outcome(url) != null
