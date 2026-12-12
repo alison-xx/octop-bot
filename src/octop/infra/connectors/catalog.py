@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from importlib import resources
 from typing import Any, Literal, get_args
@@ -275,6 +276,15 @@ def get_catalog_entry(kind: str) -> ConnectorCatalogEntry | None:
     return None
 
 
+def branded_catalog_text(kind: str, text: str | None) -> str | None:
+    """Computer use names the product: Octop Bot editions say "Octop Bot", not "Octop"."""
+    if text is None or kind != "open-computer-use":
+        return text
+    from octop.infra.desktop import bot_product_enabled  # noqa: PLC0415
+
+    return re.sub(r"Octop(?! Bot)", "Octop Bot", text) if bot_product_enabled() else text
+
+
 def _resolve_optional(text: LocalizedText | None, locale: str) -> str | None:
     return None if text is None else text.resolve(locale)
 
@@ -287,8 +297,8 @@ def catalog_entry_to_dict(
     oauth_mode = oauth_mode_for_kind(entry.kind)
     return {
         "kind": entry.kind,
-        "name": entry.name.resolve(locale),
-        "description": entry.description.resolve(locale),
+        "name": branded_catalog_text(entry.kind, entry.name.resolve(locale)),
+        "description": branded_catalog_text(entry.kind, entry.description.resolve(locale)),
         "auth_kind": entry.auth_kind,
         "doc_url": entry.doc_url,
         "icon": entry.icon,
@@ -300,7 +310,7 @@ def catalog_entry_to_dict(
         "login_url": entry.login_url,
         "guide_url": entry.guide_url or entry.doc_url,
         "manual_url": entry.manual_url or entry.guide_url or entry.doc_url,
-        "auth_hint": _resolve_optional(entry.auth_hint, locale),
+        "auth_hint": branded_catalog_text(entry.kind, _resolve_optional(entry.auth_hint, locale)),
         "oauth_mode": oauth_mode,
         "oauth_ready": oauth_ready,
         "credential_fields": [

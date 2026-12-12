@@ -44,6 +44,7 @@ import { isBotOnlyDesktop } from "../../utils/desktopBridge";
 import styles from "./BotDetailsPanel.module.less";
 import BotActivityLibrary from "./BotActivityLibrary";
 import BotComputerCard from "./BotComputerCard";
+import ComputerUseCard from "../Agent/Tools/ComputerUseCard";
 import BotSchedulesDialog from "./BotSchedulesDialog";
 import BotUsageDialog from "./BotUsageDialog";
 import ComputerTargetPicker from "./ComputerTargetPicker";
@@ -366,6 +367,11 @@ export default function BotDetailsPanel({
                 {t("octopBot.computer.section")}
               </h4>
               <BotComputerCard key={bot.agent_id} botId={bot.agent_id} />
+              <ComputerUseCard
+                key={`cu-${bot.agent_id}`}
+                agentId={bot.agent_id}
+                compact
+              />
             </section>
           )}
         {cloud && agent && !agent.is_shared && (

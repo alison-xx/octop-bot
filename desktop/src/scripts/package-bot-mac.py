@@ -147,6 +147,7 @@ def install_wheel(stage: Path, uv: str, version: str) -> None:
             ]
         )
     shutil.copy2(PORTABLE / "templates" / "launch.py", portable / "launch.py")
+    bundle_computer_use(python, "darwin-arm64", portable)
     (portable / "version.json").write_text(json.dumps({"version": version}), encoding="utf-8")
     packages = portable / "packages"
     if not (packages / "octop" / "dashboard" / "index.html").is_file():
@@ -174,6 +175,21 @@ def install_wheel(stage: Path, uv: str, version: str) -> None:
         )
 
 
+def bundle_computer_use(python: str | Path, plat: str, portable: Path) -> None:
+    """Computer use runtime under tools/ (pinned, SHA-256 checked); launch.py adds tools/bin to PATH."""
+    run(
+        [
+            python,
+            "-I",
+            PORTABLE / "bundle_open_computer_use.py",
+            plat,
+            portable,
+            PORTABLE / ".cache/ocu",
+        ],
+        cwd=REPO,
+    )
+
+
 def clean_env(home: str) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("OCTOP_", "PYTHON"))}
     env["OCTOP_HOME"] = home
@@ -183,8 +199,18 @@ def clean_env(home: str) -> dict[str, str]:
 def verify_runtime(app: Path, node: str) -> None:
     resources = app / "Contents" / "Resources"
     sidecar = resources / "sidecar"
-    if {p.name for p in sidecar.iterdir()} != {"packages", "runtime", "launch.py", "version.json"}:
+    if {p.name for p in sidecar.iterdir()} != {
+        "packages",
+        "runtime",
+        "tools",
+        "launch.py",
+        "version.json",
+    }:
         raise SystemExit("Unexpected files at the packaged sidecar root.")
+    computer_use = sidecar / "tools/bin/open-computer-use"
+    if not os.access(computer_use, os.X_OK):
+        raise SystemExit(f"Missing computer use runtime: {computer_use}")
+    run([computer_use, "version"], cwd=SHELL)
     check_metadata = """
 import {extractFile} from '@electron/asar';
 const metadata = JSON.parse(extractFile(process.argv[1], 'package.json'));

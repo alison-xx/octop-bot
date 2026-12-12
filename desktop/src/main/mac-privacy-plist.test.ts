@@ -37,3 +37,10 @@ test("打包资源目录写入中英文 InfoPlist.strings", () => {
   assert.match(english.toString("utf16le"), /NSMicrophoneUsageDescription/);
   assert.match(chinese.toString("utf16le"), /Octop 录制屏幕/);
 });
+
+test("Octop Bot 的用途说明写 Octop Bot", () => {
+  const info = macPrivacyExtendInfo("Octop Bot");
+  assert.match(info.NSScreenCaptureUsageDescription, /^Octop Bot records the screen/);
+  assert.match(infoPlistStrings("zh", "Octop Bot"), /"NSScreenCaptureUsageDescription" = "Octop Bot 录制屏幕/);
+  assert.doesNotMatch(infoPlistStrings("zh", "Octop Bot"), /"= "Octop [^B]/);
+});
