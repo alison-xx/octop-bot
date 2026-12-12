@@ -318,6 +318,36 @@ img.choiceIcon {
   :global(input) {
     font-size: 14px;
   }
+  > :global(.octop-btn) {
+    flex: none;
+  }
+}
+@media (max-width: 680px) {
+  // Phones: smaller icons; the badge wraps under the name in one piece.
+  .choice {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px;
+  }
+  .choiceIcon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  img.choiceIcon {
+    padding: 4px;
+  }
+  .choice strong {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .choice em {
+    white-space: nowrap;
+  }
+  form.choice {
+    grid-template-columns: 28px minmax(0, 1fr);
+    align-items: start;
+  }
 }
 :global(html[data-theme="dark"]) .split {
   --paper: #232125;

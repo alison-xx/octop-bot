@@ -1,4 +1,5 @@
 import { request } from "../request";
+import { botServerOnly } from "./botServerOnly";
 
 export type OnboardingStatus = "pending" | "active" | "done" | "skipped";
 export type OnboardingStep = "welcome" | "ask" | "team_ready" | "first_message";
@@ -58,8 +59,9 @@ export type OnboardingChange =
 const path = "/octop-bot/onboarding";
 
 export const botOnboardingApi = {
-  read: () => request<OnboardingState>(path),
-  options: () => request<OnboardingOptions>(path + "/options"),
+  read: () => botServerOnly(() => request<OnboardingState>(path)),
+  options: () =>
+    botServerOnly(() => request<OnboardingOptions>(path + "/options")),
   change: (change: OnboardingChange) =>
     request<OnboardingState>(path, {
       method: "PUT",

@@ -67,6 +67,7 @@ import { navAllowed } from "../../utils/permissions";
 import { isBotClient, isOctopTheme } from "../../utils/desktopBridge";
 import { BotCharacter, octopCharacter, GroupCharacter } from "./BotCharacter";
 import { useBotMotion } from "./useBotMotion";
+import { LynxceTip, useLynxcePrompt } from "./LynxcePrompt";
 import { useBotInbox } from "./useBotInbox";
 import AppearanceModal, {
   AppearancePicker,
@@ -151,8 +152,9 @@ function Workspace() {
   const location = useLocation();
   const { agentId, threadId, groupId, friendView, friendId } = useParams();
   const standalone = isBotClient();
-  // A stock Octop server: no market, friends or groups (see isOctopTheme).
+  // A stock Octop server has no market, friends or groups: they ask for Lynxce.
   const theme = isOctopTheme();
+  const promptLynxce = useLynxcePrompt();
   const onFriends =
     standalone && location.pathname.startsWith(BOT_HOME + "/friends");
   const [directoryTab, setDirectoryTab] = useState<"bots" | "friends">(
@@ -491,17 +493,25 @@ function Workspace() {
   const openCreation = useCallback(
     (kind: "bot" | "managed" | "group", section?: string, seed?: GroupSeed) => {
       setShowList(false);
+      if (kind === "group" && theme) {
+        promptLynxce("groups");
+        return;
+      }
       setCreateIn(section);
       setGroupSeed(seed);
       setNewLook(null);
       setDialog(kind);
     },
-    [],
+    [theme, promptLynxce],
   );
   const openMarket = useCallback(() => {
     setShowList(false);
+    if (theme) {
+      promptLynxce("market");
+      return;
+    }
     navigate(BOT_MARKET, { state: { from: location.pathname } });
-  }, [navigate, location.pathname]);
+  }, [navigate, location.pathname, theme, promptLynxce]);
   const startGroupWithMembers = useCallback(
     (group: BotGroup) => {
       const section = workspace?.sections.find((s) =>
@@ -1244,7 +1254,7 @@ function Workspace() {
             onClick={() => setSearchOpen(true)}
           />
         )}
-        {standalone && !theme && navAllowed(user, "experts") && (
+        {standalone && navAllowed(user, "experts") && (
           <Button
             type="text"
             className={directory.iconButton}
@@ -1278,14 +1288,10 @@ function Workspace() {
                     { key: "bot", label: t("octopBot.newBot") },
                     ...(!standalone
                       ? [{ key: "managed", label: t("octopBot.newManaged") }]
-                      : theme
-                      ? []
                       : [{ key: "market", label: t("botMarket.menuEntry") }]),
                   ]
                 : []),
-              ...(theme
-                ? []
-                : [{ key: "group", label: t("octopBot.newGroup") }]),
+              { key: "group", label: t("octopBot.newGroup") },
             ],
             onClick: ({ key }) => {
               if (key === "market") {
@@ -1425,7 +1431,6 @@ function Workspace() {
                   </Button>
                 )}
               {!compactDirectory &&
-                !theme &&
                 all.length === 1 &&
                 navAllowed(user, "experts") && (
                   <Button
@@ -1460,6 +1465,7 @@ function Workspace() {
           )}
         </div>
       )}
+      {theme && !compactDirectory && <LynxceTip />}
       {standalone ? (
         <div
           className={
@@ -1759,14 +1765,10 @@ function Workspace() {
           onChoose={setNewLook}
           onClose={close}
           onCreated={onBotCreated}
-          onBrowseMarket={
-            theme
-              ? undefined
-              : () => {
-                  close();
-                  openMarket();
-                }
-          }
+          onBrowseMarket={() => {
+            close();
+            openMarket();
+          }}
         />
       )}
       {dialog === "bot" && !standalone && (

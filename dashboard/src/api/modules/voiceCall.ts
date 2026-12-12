@@ -1,5 +1,6 @@
 import { getApiUrl, getWsUrl } from "../config";
 import { getAuthToken, request, requestBlob } from "../request";
+import { botServerOnly } from "./botServerOnly";
 
 /** Realtime voice calls with a Bot (mobile/PROTOCOL.md §V). */
 
@@ -65,12 +66,12 @@ let voicesCache: Promise<VoiceCallVoices> | null = null;
 export const voiceCallApi = {
   /** The voice catalog; cached for the page's lifetime (it changes only with releases). */
   voices(): Promise<VoiceCallVoices> {
-    voicesCache ??= request<VoiceCallVoices>("/voice-call/voices").catch(
-      (error) => {
-        voicesCache = null;
-        throw error;
-      },
-    );
+    voicesCache ??= botServerOnly(() =>
+      request<VoiceCallVoices>("/voice-call/voices"),
+    ).catch((error) => {
+      voicesCache = null;
+      throw error;
+    });
     return voicesCache;
   },
   /** A ~5 s sample of the voice (needs the Bearer token, so fetched as a blob). */
@@ -80,7 +81,9 @@ export const voiceCallApi = {
     );
   },
   botSettings(agentId: string) {
-    return request<BotVoiceCallSettings>(agentPath(agentId));
+    return botServerOnly(() =>
+      request<BotVoiceCallSettings>(agentPath(agentId)),
+    );
   },
   /** ``null`` follows the account default. */
   setBotVoice(agentId: string, voice: string | null) {

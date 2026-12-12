@@ -369,7 +369,16 @@
     "defaultBody": "这台服务器的所有用户都会改用 Octop 自带的控制台。以后可以在「应用设置 → 主题」里再选用 Octop Bot。",
     "defaultOk": "切回",
     "groupsHint": "群聊、Bot 市场和云电脑需要 Octop Bot 服务器。登录灵策智算或连接云端实例即可使用。",
-    "back": "返回选择登录方式"
+    "back": "返回选择登录方式",
+    "locked": {
+      "groups": "群聊需要灵策智算账号",
+      "market": "Bot 市场需要灵策智算账号"
+    },
+    "lockedBody": "群聊、Bot 市场和云电脑在灵策智算上提供。登录后在 bot.lynxce.cn 使用，这台 Octop 上的专家和对话仍保留在这里。",
+    "later": "暂不",
+    "tipTitle": "解锁群聊和 Bot 市场",
+    "tipBody": "登录灵策智算账号，拉 Bot 进群协作、从市场添加 Bot，还能用云电脑。",
+    "tipClose": "关闭提示"
   },
   "botOnboarding": {
     "signingIntoCloud": "正在登录云端账号…",

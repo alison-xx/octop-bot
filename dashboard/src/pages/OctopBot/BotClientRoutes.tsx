@@ -26,7 +26,11 @@ import {
   botClientDestination,
   botSettingsPath,
 } from "../../utils/botClientRoute";
-import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
+import {
+  getDesktopBridge,
+  isBotWebClient,
+  isOctopTheme,
+} from "../../utils/desktopBridge";
 import { useBotServerInfo } from "./useBotServerInfo";
 import styles from "./index.module.less";
 import {
@@ -285,11 +289,23 @@ export default function BotClientRoutes() {
               path="/octop-bot/bots/:agentId/:threadId?"
               element={<Workspace />}
             />
-            <Route path="/octop-bot/groups/:groupId" element={<Workspace />} />
-            <Route
-              path="/octop-bot/friends/:friendView?/:friendId?"
-              element={<Workspace />}
-            />
+            {/* A stock Octop server (theme build) has no groups, friends or market. */}
+            {!isOctopTheme() && (
+              <>
+                <Route
+                  path="/octop-bot/groups/:groupId"
+                  element={<Workspace />}
+                />
+                <Route
+                  path="/octop-bot/friends/:friendView?/:friendId?"
+                  element={<Workspace />}
+                />
+                <Route
+                  path={BOT_MARKET + "/:slug?/:action?"}
+                  element={<Market />}
+                />
+              </>
+            )}
             <Route
               path={BOT_SETTINGS + "/:section?/:tab?"}
               element={<Settings />}
@@ -304,10 +320,6 @@ export default function BotClientRoutes() {
                   }
                 />
               ))}
-            <Route
-              path={BOT_MARKET + "/:slug?/:action?"}
-              element={<Market />}
-            />
             <Route
               path="/admin/models"
               element={<Navigate replace to={botSettingsPath("models")} />}

@@ -369,7 +369,16 @@
     "defaultBody": "Everyone on this server will use the dashboard that ships with Octop. You can choose Octop Bot again under Application Settings → Themes.",
     "defaultOk": "Switch back",
     "groupsHint": "Group chats, the Bot market and cloud computers need an Octop Bot server. Sign in with Lynxce or connect a cloud instance to use them.",
-    "back": "Other ways to sign in"
+    "back": "Other ways to sign in",
+    "locked": {
+      "groups": "Group chats need a Lynxce account",
+      "market": "The Bot market needs a Lynxce account"
+    },
+    "lockedBody": "Group chats, the Bot market and cloud computers are provided by Lynxce. Sign in to use them on bot.lynxce.cn; the experts and chats on this Octop stay here.",
+    "later": "Not now",
+    "tipTitle": "Unlock group chats and the Bot market",
+    "tipBody": "Sign in with a Lynxce account to put Bots in group chats, add Bots from the market and use cloud computers.",
+    "tipClose": "Dismiss"
   },
   "botOnboarding": {
     "signingIntoCloud": "Signing in to your cloud account…",

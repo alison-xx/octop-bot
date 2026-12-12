@@ -1,0 +1,59 @@
+.promptIcon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 12px;
+  border-radius: 6px;
+}
+.tip {
+  position: relative;
+  margin: 8px 12px;
+  padding: 12px;
+  border: 1px solid var(--fn-border);
+  border-radius: 14px;
+  background: var(--fn-bg-secondary);
+  color: var(--bot-ink, var(--fn-text-primary));
+  strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline-end: 20px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  strong img {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+  }
+  p {
+    margin: 6px 0 10px;
+    color: var(--bot-muted, var(--fn-text-secondary));
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  :global(.octop-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+}
+.close {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--bot-muted, var(--fn-text-secondary));
+  cursor: pointer;
+  &:hover {
+    background: var(--bot-hover, var(--fn-bg-hover));
+  }
+}
