@@ -228,7 +228,8 @@ export default function BotClientRoutes() {
   const localAdmin =
     !web || serverInfo?.capabilities?.enterprise_license === true;
   // Until the server answers, an admin page opened directly waits instead of going home.
-  const adminPending = web && serverInfo === null;
+  // A stock Octop server (theme build) never answers: its admin pages go home at once.
+  const adminPending = web && !isOctopTheme() && serverInfo === null;
   // IPC callbacks subscribe once and read the route through this ref.
   const current = useRef({ navigate, path: location.pathname });
   useEffect(() => {

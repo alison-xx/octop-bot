@@ -196,6 +196,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Bot client capabilities in the settings centre", () => {
@@ -341,6 +342,23 @@ describe("Bot client capabilities in the settings centre", () => {
     await screen.findByText(/^workspace/);
     expect(where()).toBe("/octop-bot");
   });
+
+  it.each([
+    "/admin/advanced?tab=themes",
+    "/octop-bot/market",
+    "/octop-bot/groups/project",
+    "/octop-bot/friends",
+  ])(
+    "sends %s home at once on a stock Octop server (theme build)",
+    async (path) => {
+      // Switching themes reloads the Themes page; server-info never answers there.
+      vi.stubEnv("VITE_OCTOP_THEME", "1");
+      mocks.web = true;
+      open(path);
+      await screen.findByText(/^workspace/);
+      expect(where()).toBe("/octop-bot");
+    },
+  );
 
   it("only shows the sections and tabs the account may open", async () => {
     mocks.user = {
