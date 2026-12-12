@@ -17,11 +17,12 @@ _RENDER_VERSION = b"1"
 _VERSION_MARKER = f"{OCTOP_BUILTIN_SKILLS_ROOT}/.octop-version"
 
 # Built-ins that depend on software an execution environment may lack (for
-# office-documents: python-docx/openpyxl/python-pptx, LibreOffice, Poppler).
-# They are seeded into every workspace like the others but stay off until the
-# owner enables them for an expert, which records the slug in
-# ``skills_enabled``.
-OPT_IN_BUILTIN_SKILLS: frozenset[str] = frozenset({"office-documents"})
+# office-documents: python-docx/openpyxl/python-pptx, LibreOffice, Poppler;
+# for open-computer-use: the Open Computer Use runtime and a logged-in desktop
+# session it may operate). They are seeded into every workspace like the others
+# but stay off until the owner enables them for an expert, which records the
+# slug in ``skills_enabled``.
+OPT_IN_BUILTIN_SKILLS: frozenset[str] = frozenset({"office-documents", "open-computer-use"})
 
 
 def _str_set(raw: object) -> set[str]:
