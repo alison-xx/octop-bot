@@ -12,6 +12,7 @@ import {
   Routes,
   useLocation,
   useNavigate,
+  useParams,
 } from "react-router-dom";
 import { ConfigProvider, theme as antdTheme, type ThemeConfig } from "antd";
 import BrandLoading from "../../components/BrandLoading";
@@ -26,7 +27,11 @@ import {
   botClientDestination,
   botSettingsPath,
 } from "../../utils/botClientRoute";
-import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
+import {
+  getDesktopBridge,
+  isBotWebClient,
+  isOctopTheme,
+} from "../../utils/desktopBridge";
 import { useBotServerInfo } from "./useBotServerInfo";
 import styles from "./index.module.less";
 import {
@@ -201,6 +206,19 @@ export function BotClientSetupRoute() {
 }
 
 /** Legacy chat links and upstream dashboard paths land on their Bot page. */
+/** Octop theme: a group is an Octop team, which chats at its own Bot address. */
+function TeamRedirect() {
+  const { groupId = "" } = useParams();
+  const location = useLocation();
+  return (
+    <Navigate
+      replace
+      to={BOT_HOME + "/bots/" + encodeURIComponent(groupId)}
+      state={location.state}
+    />
+  );
+}
+
 function BotRedirect() {
   const location = useLocation();
   const mapped = botClientDestination(location.pathname);
@@ -224,7 +242,8 @@ export default function BotClientRoutes() {
   const localAdmin =
     !web || serverInfo?.capabilities?.enterprise_license === true;
   // Until the server answers, an admin page opened directly waits instead of going home.
-  const adminPending = web && serverInfo === null;
+  // A stock Octop server (theme build) never answers: its admin pages go home at once.
+  const adminPending = web && !isOctopTheme() && serverInfo === null;
   // IPC callbacks subscribe once and read the route through this ref.
   const current = useRef({ navigate, path: location.pathname });
   useEffect(() => {
@@ -285,11 +304,23 @@ export default function BotClientRoutes() {
               path="/octop-bot/bots/:agentId/:threadId?"
               element={<Workspace />}
             />
-            <Route path="/octop-bot/groups/:groupId" element={<Workspace />} />
+            {/* A stock Octop server (theme build) has no friends or market; its groups are teams. */}
             <Route
-              path="/octop-bot/friends/:friendView?/:friendId?"
-              element={<Workspace />}
+              path="/octop-bot/groups/:groupId"
+              element={isOctopTheme() ? <TeamRedirect /> : <Workspace />}
             />
+            {!isOctopTheme() && (
+              <>
+                <Route
+                  path="/octop-bot/friends/:friendView?/:friendId?"
+                  element={<Workspace />}
+                />
+                <Route
+                  path={BOT_MARKET + "/:slug?/:action?"}
+                  element={<Market />}
+                />
+              </>
+            )}
             <Route
               path={BOT_SETTINGS + "/:section?/:tab?"}
               element={<Settings />}
@@ -304,10 +335,6 @@ export default function BotClientRoutes() {
                   }
                 />
               ))}
-            <Route
-              path={BOT_MARKET + "/:slug?/:action?"}
-              element={<Market />}
-            />
             <Route
               path="/admin/models"
               element={<Navigate replace to={botSettingsPath("models")} />}

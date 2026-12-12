@@ -1,4 +1,14 @@
 import { request, requestBlob, requestUpload } from "../request";
+import { isOctopTheme } from "../../utils/desktopBridge";
+import { botServerOnly } from "./botServerOnly";
+import {
+  createThemeGroup,
+  deleteThemeGroup,
+  saveThemeLayout,
+  setThemeLook,
+  themeWorkspace,
+  updateThemeGroup,
+} from "./themeWorkspace";
 
 export interface WorkspaceBot {
   computer?: "local" | "cloud";
@@ -35,19 +45,27 @@ interface ImportedPhoto {
   name: string;
 }
 export const botAppearanceApi = {
+  // A stock Octop (theme build) keeps the chosen character in this browser.
   set: (id: string, shape: string, color: string) =>
-    request<BotAppearance>(
-      "/octop-bot/bots/" + encodeURIComponent(id) + "/appearance",
-      body("PUT", { shape, color }),
-    ),
+    isOctopTheme()
+      ? Promise.resolve(setThemeLook(id, { shape, color }))
+      : request<BotAppearance>(
+          "/octop-bot/bots/" + encodeURIComponent(id) + "/appearance",
+          body("PUT", { shape, color }),
+        ),
   reset: (id: string) =>
-    request<BotAppearance>(
-      "/octop-bot/bots/" + encodeURIComponent(id) + "/appearance",
-      { method: "DELETE" },
-    ),
+    isOctopTheme()
+      ? Promise.resolve(setThemeLook(id, null))
+      : request<BotAppearance>(
+          "/octop-bot/bots/" + encodeURIComponent(id) + "/appearance",
+          { method: "DELETE" },
+        ),
+  // The photo library is an Octop Bot server feature.
   photos: (offset = 0) =>
-    request<{ items: AvatarPhoto[]; total: number; next: number | null }>(
-      "/octop-bot/avatar-library?limit=48&offset=" + offset,
+    botServerOnly(() =>
+      request<{ items: AvatarPhoto[]; total: number; next: number | null }>(
+        "/octop-bot/avatar-library?limit=48&offset=" + offset,
+      ),
     ),
   import: (files: File[]) => {
     const form = new FormData();
@@ -63,9 +81,11 @@ export const botAppearanceApi = {
       method: "DELETE",
     }),
   photo: (agentId: string, photo_id: string) =>
-    request<{ icon_url: string }>(
-      "/octop-bot/bots/" + encodeURIComponent(agentId) + "/avatar-photo",
-      body("PUT", { photo_id }),
+    botServerOnly(() =>
+      request<{ icon_url: string }>(
+        "/octop-bot/bots/" + encodeURIComponent(agentId) + "/avatar-photo",
+        body("PUT", { photo_id }),
+      ),
     ),
 };
 
@@ -276,15 +296,25 @@ function body(method: string, value: unknown): RequestInit {
 
 export const octopBotApi = {
   workspace: () =>
-    request<BotWorkspace>(root + "/workspace", { cache: "no-store" }),
+    isOctopTheme()
+      ? themeWorkspace()
+      : request<BotWorkspace>(root + "/workspace", { cache: "no-store" }),
   saveLayout: (layout: BotLayout) =>
-    request<BotLayout>(root + "/layout", body("PUT", layout)),
+    isOctopTheme()
+      ? Promise.resolve(saveThemeLayout(layout))
+      : request<BotLayout>(root + "/layout", body("PUT", layout)),
   createGroup: (group: NewBotGroup) =>
-    request<BotGroup>(root + "/groups", body("POST", group)),
+    isOctopTheme()
+      ? createThemeGroup(group)
+      : request<BotGroup>(root + "/groups", body("POST", group)),
   updateGroup: (id: string, group: BotGroupPatch) =>
-    request<BotGroup>(groupPath(id), body("PATCH", group)),
+    isOctopTheme()
+      ? updateThemeGroup(id, group)
+      : request<BotGroup>(groupPath(id), body("PATCH", group)),
   deleteGroup: (id: string) =>
-    request<void>(groupPath(id), { method: "DELETE" }),
+    isOctopTheme()
+      ? deleteThemeGroup(id)
+      : request<void>(groupPath(id), { method: "DELETE" }),
   messages: (id: string, after?: string) =>
     request<GroupMessage[]>(
       groupPath(id) +

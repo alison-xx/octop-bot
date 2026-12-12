@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { ConfigProvider } from "antd";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   octopBotApi,
   type BotGroup,
@@ -45,10 +45,17 @@ vi.mock("./BotCharacter", () => ({
   octopCharacter: {},
 }));
 vi.mock("./BotChat", () => ({
-  default: function BotChat({ onOpenList }: { onOpenList?: () => void }) {
+  default: function BotChat({
+    bot,
+    onOpenList,
+  }: {
+    bot: { name: string };
+    onOpenList?: () => void;
+  }) {
     const location = useLocation();
     return (
       <>
+        <span data-testid="chat-with">{bot.name}</span>
         {location.state?.newChat && <output>{location.pathname}</output>}
         {onOpenList && <button onClick={onOpenList}>Directory</button>}
       </>
@@ -153,6 +160,7 @@ beforeEach(() => {
     return saved;
   });
 });
+afterEach(() => vi.unstubAllEnvs());
 function Location() {
   return <span data-testid="location">{useLocation().pathname}</span>;
 }
@@ -752,5 +760,28 @@ describe("directory sections", () => {
     expect(
       screen.queryByRole("button", { name: "botCloud.title" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Octop theme: groups are Octop teams", () => {
+  it("chats with a team at its own address and starts new chats there", async () => {
+    vi.stubEnv("VITE_OCTOP_THEME", "1");
+    openDirectory("/octop-bot/bots/chief");
+    fireEvent.click(await screen.findByRole("button", { name: "Editorial" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/octop-bot/bots/team",
+      ),
+    );
+    expect(screen.getByTestId("chat-with")).toHaveTextContent("Editorial");
+    await actions("Editorial");
+    fireEvent.click(
+      await screen.findByRole("menuitem", {
+        name: "botTheme.newGroupThread",
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "/octop-bot/bots/team",
+    );
   });
 });

@@ -1,5 +1,6 @@
 import { request } from "../request";
 import { parseApiError } from "../../utils/apiError";
+import { botServerOnly } from "./botServerOnly";
 
 /** What `/api/octop-bot/server-info` says about this server. */
 export interface BotServerInfo {
@@ -121,7 +122,8 @@ async function computerRequest<T>(
 }
 
 export const botCloudComputerApi = {
-  serverInfo: () => request<BotServerInfo>("/octop-bot/server-info"),
+  serverInfo: () =>
+    botServerOnly(() => request<BotServerInfo>("/octop-bot/server-info")),
   status: (id: string) => computerRequest<CloudComputerStatus>(endpoint(id)),
   pause: (id: string) =>
     computerRequest<CloudComputerStatus>(endpoint(id) + "/pause", {

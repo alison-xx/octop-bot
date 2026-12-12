@@ -1,0 +1,69 @@
+.promptIcon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 12px;
+  border-radius: 6px;
+}
+.tip {
+  position: relative;
+  margin: 8px 12px;
+  padding: 12px;
+  border: 1px solid var(--fn-border);
+  border-radius: 14px;
+  background: var(--fn-bg-secondary);
+  color: var(--bot-ink, var(--fn-text-primary));
+  strong {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding-inline-end: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  strong img {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    border-radius: 4px;
+  }
+  /* Larger text wraps at the space ("解锁群聊和 / Bot 市场"), never inside a word. */
+  strong span {
+    min-width: 0;
+    word-break: keep-all;
+    text-wrap: balance;
+  }
+  p {
+    margin: 6px 0 10px;
+    color: var(--bot-muted, var(--fn-text-secondary));
+    font-size: 12px;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  :global(.octop-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+}
+.close {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--bot-muted, var(--fn-text-secondary));
+  cursor: pointer;
+  &:hover {
+    background: var(--bot-hover, var(--fn-bg-hover));
+  }
+}

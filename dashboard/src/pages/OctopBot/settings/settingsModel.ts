@@ -27,6 +27,7 @@ import {
   type BotCapabilitySection,
   type BotSettingsSection,
 } from "../../../utils/botClientRoute";
+import { isOctopTheme } from "../../../utils/desktopBridge";
 
 export const SECTION_ICONS: Record<BotSettingsSection, LucideIcon> = {
   overview: LayoutGrid,
@@ -102,6 +103,8 @@ export function visibleTabs(
 ): SettingsTab[] {
   return BOT_SETTINGS_TABS[section].filter((tab) => {
     if (tab === "acp" && scope.cloudTenant) return false;
+    // The phone app and API tokens need an Octop Bot server.
+    if ((tab === "phone" || tab === "api") && isOctopTheme()) return false;
     // Knowledge bases are switched on per host; the hosted cloud does not
     // offer them, and a tenant cannot turn them on.
     if (tab === "knowledge" && scope.cloudTenant) return false;
@@ -121,6 +124,9 @@ export function visibleTabs(
 export function visibleSections(scope: SettingsScope): BotSettingsSection[] {
   return NAV_SECTIONS.filter((section) => {
     if (section === "enterprise") return enterpriseSectionMode(scope) !== null;
+    // Usage and voice calling are Octop Bot server features a stock Octop lacks.
+    if ((section === "usage" || section === "voice") && isOctopTheme())
+      return false;
     return !isTabbedSection(section) || visibleTabs(section, scope).length > 0;
   });
 }

@@ -2,6 +2,7 @@ import { memo, useMemo } from "react";
 import { Button, Dropdown, type DropdownProps, type MenuProps } from "antd";
 import { Ellipsis, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { isOctopTheme } from "../../utils/desktopBridge";
 import type { BotGroup, WorkspaceBot } from "../../api/modules/octopBot";
 import { BotCharacter, GroupCharacter, type BotMotion } from "./BotCharacter";
 import type { DirectoryMenuEvents } from "./useDirectoryContextMenu";
@@ -76,11 +77,15 @@ export const DirectoryItem = memo(function DirectoryItem({
 }) {
   const { t } = useTranslation();
   const menu = useMemo<MenuProps>(() => {
+    // In the Octop theme a group is an Octop team: its owner deletes it, others cannot leave.
+    const theme = isOctopTheme();
     const conversationAction = {
       key: "newChat",
       label: t(
         item.bot
           ? "botDirectory.newPrivateChat"
+          : theme
+          ? "botTheme.newGroupThread"
           : "botDirectory.newGroupWithMembers",
       ),
     };
@@ -129,7 +134,7 @@ export const DirectoryItem = memo(function DirectoryItem({
                   },
                 ]
               : []),
-            ...(item.group
+            ...(item.group && !(theme && item.group.is_owner === false)
               ? [
                   {
                     key: "deleteGroup",

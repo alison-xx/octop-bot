@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Button, Dropdown, type MenuProps } from "antd";
+import { Button, Dropdown, Input, Modal, type MenuProps } from "antd";
 import {
   ArrowLeftRight,
   ArrowRight,
   Building2,
+  Cloud,
   CalendarClock,
   Cpu,
   ExternalLink,
@@ -11,6 +12,7 @@ import {
   IdCard,
   LockKeyhole,
   LogOut,
+  PanelsTopLeft,
   Settings2,
   Unplug,
 } from "lucide-react";
@@ -27,13 +29,17 @@ import { clearAuthToken } from "../../api/request";
 import { holdDesktopLocalAutoLogin } from "../../api/desktopSession";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { applyGuestLocale, applyUserLocale } from "../../utils/locale";
-import { isBotOnlyDesktop } from "../../utils/desktopBridge";
+import { isBotOnlyDesktop, isOctopTheme } from "../../utils/desktopBridge";
 import { switchSurface } from "../../utils/surfaceMode";
 import {
   BOT_CAPABILITY_UPSTREAM,
   BOT_SETTINGS,
   botSettingsPath,
+  cloudLoginUrl,
 } from "../../utils/botClientRoute";
+import { CLOUD_LOGIN } from "../../api/modules/botWebLogin";
+import { activateDefaultTheme } from "../../api/modules/themeWorkspace";
+import { modal } from "../../utils/antdModal";
 import { canAccessPath } from "../../utils/permissions";
 import { LynxceAccountAvatar } from "../../components/LynxceAccountAvatar";
 import { useLynxceAccount } from "../../context/LynxceAccountContext";
@@ -128,15 +134,41 @@ export default function AccountMenu({
   const lynxceAccount = account?.account_id;
   const lynxceName = account?.display_name || lynxceAccount;
   const desktop = isBotOnlyDesktop();
+  // A theme on a stock Octop server: a local account, with Lynxce and cloud one step away.
+  const theme = isOctopTheme();
   const serverInfo = useBotServerInfo();
   // A private enterprise deployment has no Lynxce: people sign in to company accounts here.
   const company =
     !desktop && serverInfo?.capabilities?.enterprise_license === true;
-  const lynxce = desktop ? Boolean(lynxceName) : !company;
+  const lynxce = theme ? false : desktop ? Boolean(lynxceName) : !company;
   const [open, setOpen] = useState(false);
+  const [cloud, setCloud] = useState<string | null>(null);
+  const openCloud = () => {
+    const url = cloudLoginUrl(cloud ?? "");
+    if (!url) {
+      message.error(t("botTheme.cloudInvalid"));
+      return;
+    }
+    window.location.assign(url);
+  };
+  const useDefault = () =>
+    modal.confirm({
+      title: t("botTheme.defaultTitle"),
+      content: t("botTheme.defaultBody"),
+      okText: t("botTheme.defaultOk"),
+      onOk: async () => {
+        try {
+          await activateDefaultTheme();
+        } catch (error) {
+          message.error(apiErrorMessage(error, t("octopBot.failed"), t));
+          return;
+        }
+        window.location.assign("/");
+      },
+    });
   const name =
     lynxceName ||
-    (desktop
+    (desktop || theme
       ? user?.username || ""
       : botAccountName(user, t("botClient.account.lynxceUser")));
   const source = t(
@@ -195,12 +227,17 @@ export default function AccountMenu({
   ) => ({ key, icon, label, extra, onClick: () => go(path) });
   // Straight to the places people open most; everything else is in Settings.
   const items: MenuProps["items"] = [
-    plain(
-      "usage",
-      <Gauge size={16} />,
-      t("botSettings.sections.usage"),
-      botSettingsPath("usage"),
-    ),
+    // A stock Octop server keeps no usage series for the theme to chart.
+    ...(theme
+      ? []
+      : [
+          plain(
+            "usage",
+            <Gauge size={16} />,
+            t("botSettings.sections.usage"),
+            botSettingsPath("usage"),
+          ),
+        ]),
     plain(
       "models",
       <Cpu size={16} />,
@@ -246,12 +283,34 @@ export default function AccountMenu({
       <kbd className={styles.shortcut}>{isMac ? "⌘," : "Ctrl+,"}</kbd>,
     ),
     { type: "divider" as const },
-    {
-      key: "classic",
-      icon: <ArrowLeftRight size={16} />,
-      label: t("surfaceMode.classic"),
-      onClick: () => switchSurface("classic", "/chat"),
-    },
+    // The theme's "classic" is Octop's own dashboard, which only an admin can bring back.
+    ...(theme
+      ? [
+          {
+            key: "cloud",
+            icon: <Cloud size={16} />,
+            label: t("botTheme.menuCloud"),
+            onClick: () => setCloud(""),
+          },
+          ...(user?.role === "admin"
+            ? [
+                {
+                  key: "default",
+                  icon: <PanelsTopLeft size={16} />,
+                  label: t("botTheme.menuDefault"),
+                  onClick: useDefault,
+                },
+              ]
+            : []),
+        ]
+      : [
+          {
+            key: "classic",
+            icon: <ArrowLeftRight size={16} />,
+            label: t("surfaceMode.classic"),
+            onClick: () => switchSurface("classic", "/chat"),
+          },
+        ]),
     // Desktop without Lynxce has neither an account centre nor a sign-out.
     ...(lynxce || !desktop ? [{ type: "divider" as const }] : []),
     // Orders, plans and invoices live on the website, opened in the system browser.
@@ -371,12 +430,13 @@ export default function AccountMenu({
           </small>
         </span>
       </div>
-      <p>{t("botClient.menu.localHint")}</p>
+      <p>{t(theme ? "botTheme.groupsHint" : "botClient.menu.localHint")}</p>
       <Button
         type="primary"
         onClick={() => {
           setOpen(false);
-          void openLynxceSignIn(user?.username, navigate);
+          if (theme) window.location.assign(CLOUD_LOGIN);
+          else void openLynxceSignIn(user?.username, navigate);
         }}
       >
         {t("botClient.menu.lynxceSignIn")}
@@ -385,44 +445,66 @@ export default function AccountMenu({
     </div>
   );
   return (
-    <Dropdown
-      trigger={["click"]}
-      placement="topLeft"
-      open={open}
-      onOpenChange={setOpen}
-      menu={{
-        items,
-        className: styles.menu,
-        onClick: () => setOpen(false),
-      }}
-      popupRender={(menu) => (
-        <div className={styles.panel}>
-          {card}
-          {menu}
-        </div>
-      )}
-      overlayClassName={styles.overlay}
-    >
-      <button
-        type="button"
-        className={styles.trigger}
-        data-compact={compact || undefined}
-        aria-label={name + " · " + t("botClient.menu.settings")}
-        title={compact ? name + " · " + source : undefined}
-      >
-        <span className={styles.avatarWrap}>
-          {avatar}
-          {badge}
-        </span>
-        {!compact && (
-          <span className={styles.who}>
-            <span className={styles.name}>{name}</span>
-            <small>
-              {credits.wallet ? <CreditsAmount credits={credits} /> : source}
-            </small>
-          </span>
+    <>
+      <Dropdown
+        trigger={["click"]}
+        placement="topLeft"
+        open={open}
+        onOpenChange={setOpen}
+        menu={{
+          items,
+          className: styles.menu,
+          onClick: () => setOpen(false),
+        }}
+        popupRender={(menu) => (
+          <div className={styles.panel}>
+            {card}
+            {menu}
+          </div>
         )}
-      </button>
-    </Dropdown>
+        overlayClassName={styles.overlay}
+      >
+        <button
+          type="button"
+          className={styles.trigger}
+          data-compact={compact || undefined}
+          aria-label={name + " · " + t("botClient.menu.settings")}
+          title={compact ? name + " · " + source : undefined}
+        >
+          <span className={styles.avatarWrap}>
+            {avatar}
+            {badge}
+          </span>
+          {!compact && (
+            <span className={styles.who}>
+              <span className={styles.name}>{name}</span>
+              <small>
+                {credits.wallet ? <CreditsAmount credits={credits} /> : source}
+              </small>
+            </span>
+          )}
+        </button>
+      </Dropdown>
+      {theme && (
+        <Modal
+          open={cloud !== null}
+          title={t("botTheme.menuCloud")}
+          okText={t("botTheme.cloudOpen")}
+          onOk={openCloud}
+          onCancel={() => setCloud(null)}
+          destroyOnHidden
+        >
+          <p>{t("botTheme.cloudHint")}</p>
+          <Input
+            autoFocus
+            value={cloud ?? ""}
+            placeholder="https://bot.example.com"
+            aria-label={t("botTheme.cloudAddress")}
+            onChange={(event) => setCloud(event.target.value)}
+            onPressEnter={openCloud}
+          />
+        </Modal>
+      )}
+    </>
   );
 }

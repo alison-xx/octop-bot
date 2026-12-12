@@ -38,9 +38,9 @@ import {
   defaultModelToForm,
   modelOptionValue,
 } from "../../utils/modelOptions";
-import { BotCharacter, type BotMotion } from "./BotCharacter";
+import { BotCharacter, GroupCharacter, type BotMotion } from "./BotCharacter";
 import { useLynxceStatus } from "../../hooks/useLynxceStatus";
-import { isBotOnlyDesktop } from "../../utils/desktopBridge";
+import { isBotOnlyDesktop, isOctopTheme } from "../../utils/desktopBridge";
 import styles from "./BotDetailsPanel.module.less";
 import BotActivityLibrary from "./BotActivityLibrary";
 import BotComputerCard from "./BotComputerCard";
@@ -55,8 +55,16 @@ import ModelName from "./ModelName";
 import BotVoiceSetting from "./BotVoiceSetting";
 import ModelSelect, { type ModelItem } from "./ModelSelect";
 
+/** Octop theme: the Bot is an Octop team shown as a group chat. */
+export interface TeamProfile {
+  members: WorkspaceBot[];
+  canDelete: boolean;
+  onSettings: () => void;
+}
+
 interface Props {
   bot: WorkspaceBot;
+  team?: TeamProfile;
   motion?: BotMotion;
   onClose: () => void;
   onHistory: () => void;
@@ -71,6 +79,7 @@ interface Props {
 
 export default function BotDetailsPanel({
   bot,
+  team,
   motion,
   onClose,
   onHistory,
@@ -210,11 +219,20 @@ export default function BotDetailsPanel({
           },
         ]
       : []),
-    { icon: MessagesSquare, label: t("octopBot.side"), open: onSide },
-    { icon: NotebookPen, label: t("octopBot.teamMemory"), open: onMemory },
-    ...(!bot.is_main
-      ? [{ icon: Shield, label: t("octopBot.privacy"), open: onPrivacy }]
-      : []),
+    // Side chat, team memory and group privacy need an Octop Bot server.
+    ...(isOctopTheme()
+      ? []
+      : [
+          { icon: MessagesSquare, label: t("octopBot.side"), open: onSide },
+          {
+            icon: NotebookPen,
+            label: t("octopBot.teamMemory"),
+            open: onMemory,
+          },
+          ...(!bot.is_main
+            ? [{ icon: Shield, label: t("octopBot.privacy"), open: onPrivacy }]
+            : []),
+        ]),
   ];
   const modelValue = defaultModelToForm(agent?.default_model);
   const items: ModelItem[] = (models ?? []).map((m) => ({
@@ -230,10 +248,10 @@ export default function BotDetailsPanel({
     <section
       className={styles.contents}
       data-bot-profile
-      aria-label={t("botClient.profile.title")}
+      aria-label={t(team ? "botTheme.groupProfile" : "botClient.profile.title")}
     >
       <header className={styles.top}>
-        <h2>{t("botClient.profile.title")}</h2>
+        <h2>{t(team ? "botTheme.groupProfile" : "botClient.profile.title")}</h2>
         <button
           ref={closeButton}
           type="button"
@@ -247,25 +265,33 @@ export default function BotDetailsPanel({
       </header>
       <div className={styles.scroller}>
         <div className={styles.identity}>
-          <button
-            className={styles.portrait}
-            onClick={onAppearance}
-            type="button"
-            aria-label={t("botClient.profile.look")}
-            title={t("botClient.profile.look")}
-          >
-            <BotCharacter bot={bot} size={74} state={motion} badges={false} />
-            <span className={styles.editPhoto}>
-              <Image size={12} />
-            </span>
-          </button>
+          {team ? (
+            <div className={styles.portrait}>
+              <GroupCharacter members={team.members} size={74} />
+            </div>
+          ) : (
+            <button
+              className={styles.portrait}
+              onClick={onAppearance}
+              type="button"
+              aria-label={t("botClient.profile.look")}
+              title={t("botClient.profile.look")}
+            >
+              <BotCharacter bot={bot} size={74} state={motion} badges={false} />
+              <span className={styles.editPhoto}>
+                <Image size={12} />
+              </span>
+            </button>
+          )}
           <h3>{bot.name}</h3>
           <span>
-            {t(
-              bot.is_main
-                ? "botClient.profile.chief"
-                : "botClient.profile.member",
-            )}
+            {team
+              ? team.members.map((member) => member.name).join(" · ")
+              : t(
+                  bot.is_main
+                    ? "botClient.profile.chief"
+                    : "botClient.profile.member",
+                )}
           </span>
         </div>
         {bot.description && (
@@ -338,7 +364,8 @@ export default function BotDetailsPanel({
             </small>
           )}
         </section>
-        {agent?.is_owner === true && !agent.bridge && (
+        {/* Voice calls need an Octop Bot server; the theme build hides them. */}
+        {agent?.is_owner === true && !agent.bridge && !isOctopTheme() && (
           <BotVoiceSetting
             key={`voice-${bot.agent_id}`}
             agentId={bot.agent_id}
@@ -357,6 +384,8 @@ export default function BotDetailsPanel({
             />
           )}
         {!cloud &&
+          // The Bot's own computer is an Octop Bot server feature.
+          !isOctopTheme() &&
           agent?.kind === "expert" &&
           !agent.is_shared &&
           canAccessPath(user, "/remote-desktop/desktop") && (
@@ -409,15 +438,15 @@ export default function BotDetailsPanel({
         <button
           type="button"
           className={styles.edit}
-          onClick={onEdit}
+          onClick={team ? team.onSettings : onEdit}
           disabled={!agent}
         >
           <Pencil size={14} />
-          {t("botClient.profile.edit")}
+          {t(team ? "octopBot.groupSettings" : "botClient.profile.edit")}
         </button>
-        {!bot.is_main && (
+        {(team ? team.canDelete : !bot.is_main) && (
           <Button danger block type="text" onClick={onDelete}>
-            {t("octopBot.deleteBot")}
+            {t(team ? "octopBot.deleteGroup" : "octopBot.deleteBot")}
           </Button>
         )}
       </div>

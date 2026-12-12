@@ -59,7 +59,11 @@ import {
   releaseDesktopLocalAutoLogin,
   renewDesktopSession,
 } from "../../api/desktopSession";
-import { botBrand, isDesktopShell } from "../../utils/desktopBridge";
+import {
+  botBrand,
+  isDesktopShell,
+  isOctopTheme,
+} from "../../utils/desktopBridge";
 import botMascot from "../../assets/avatars/octop-mascot.webp";
 
 // Per page load, not per mount: the point is to stop a renew/refuse cycle from
@@ -965,12 +969,12 @@ export default function LoginPage() {
           </div>
         )}
 
-        {recoveringLocal && (
+        {(recoveringLocal || isOctopTheme()) && (
           <Button
             type="link"
             onClick={() => navigate("/login", { replace: true })}
           >
-            {t("botOnboarding.backToCloud")}
+            {t(recoveringLocal ? "botOnboarding.backToCloud" : "botTheme.back")}
           </Button>
         )}
         {showCreateLocal && !recoveringLocal && (
