@@ -1,6 +1,9 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import styles from "./BotViewRenderer.module.less";
+
+/** Tallest the frame grows to before its own scrollbar takes over. */
+const MAX_HEIGHT = 2400;
 
 export default function BotHtmlView({
   html,
@@ -50,12 +53,48 @@ export default function BotHtmlView({
       markup
     );
   }, [html]);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [height, setHeight] = useState<number>();
+  // Fit the frame to its page instead of a fixed box. Scripts stay off: the
+  // parent reads the height, which only a same-origin document allows.
+  const measure = useCallback(() => {
+    const root = frameRef.current?.contentDocument?.documentElement;
+    const h = root ? Math.ceil(root.getBoundingClientRect().height) : 0;
+    if (h > 0) setHeight(Math.min(h, MAX_HEIGHT));
+  }, []);
+  const onLoad = useCallback(() => {
+    measure();
+    frameRef.current?.contentDocument?.addEventListener(
+      "toggle",
+      measure,
+      true,
+    );
+  }, [measure]);
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (thumbnail || !frame || typeof ResizeObserver === "undefined") return;
+    // Re-measure on width changes only: pages sized in vh would otherwise
+    // grow every time the frame does. A hidden dock tab measures when shown.
+    let width = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (next && next !== width) {
+        width = next;
+        measure();
+      }
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [thumbnail, measure]);
   return (
     <iframe
+      ref={frameRef}
       className={styles.frame}
+      style={height ? { height } : undefined}
       title={title}
       tabIndex={thumbnail ? -1 : undefined}
-      sandbox=""
+      sandbox={thumbnail ? "" : "allow-same-origin"}
+      onLoad={thumbnail ? undefined : onLoad}
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
     />
