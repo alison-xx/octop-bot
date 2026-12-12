@@ -8,7 +8,7 @@ import { modal } from "../../utils/antdModal";
 import styles from "./LynxcePrompt.module.less";
 
 /** What the theme build leaves to Lynxce: a stock Octop server has none of it. */
-export type LynxceFeature = "groups" | "market";
+export type LynxceFeature = "market";
 
 const TIP_KEY = "octop-bot:theme-lynxce-tip";
 

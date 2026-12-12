@@ -1,11 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as requestModule from "../request";
 import {
+  createThemeGroup,
   defaultLook,
+  deleteThemeGroup,
   saveThemeLayout,
   setThemeLook,
   themeWorkspace,
+  updateThemeGroup,
 } from "./themeWorkspace";
+
+/** A stock Octop server: experts at /agents, teams at /teams. */
+function serve(agents: unknown[], teams: unknown[] = []) {
+  return vi
+    .spyOn(requestModule, "request")
+    .mockImplementation(async (path) => (path === "/teams" ? teams : agents));
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -14,28 +24,47 @@ afterEach(() => {
 
 describe("themeWorkspace", () => {
   it("builds the workspace from the user's experts, led by Chief", async () => {
-    vi.spyOn(requestModule, "request").mockResolvedValue([
-      { agent_id: "a1", name: "Writer", state: "running" },
-      { agent_id: "a2", name: "Chief", state: "starting" },
-      { agent_id: "t1", name: "Team", kind: "team", state: "running" },
-    ]);
+    serve(
+      [
+        { agent_id: "a1", name: "Writer", state: "running" },
+        { agent_id: "a2", name: "Chief", state: "starting" },
+        { agent_id: "t1", name: "Team", kind: "team", state: "running" },
+      ],
+      [
+        {
+          team_id: "t1",
+          name: "Team",
+          member_ids: ["a1", "gone"],
+          is_owner: false,
+        },
+      ],
+    );
     const workspace = await themeWorkspace();
     expect(requestModule.request).toHaveBeenCalledWith("/agents");
+    expect(requestModule.request).toHaveBeenCalledWith("/teams");
     expect(workspace.chief_id).toBe("a2");
-    expect(workspace.groups).toEqual([]);
+    // Octop's teams are the group chats; a team is not also a Bot.
+    expect(workspace.groups).toEqual([
+      {
+        group_id: "t1",
+        name: "Team",
+        admin_id: "",
+        member_ids: ["a1"],
+        reply_mode: "admin_first",
+        is_owner: false,
+      },
+    ]);
     expect(workspace.bots.map((bot) => bot.agent_id)).toEqual(["a1", "a2"]);
     expect(workspace.bots[1]).toMatchObject({
       is_main: true,
       preparing: true,
       computer: "local",
-      can_join_group: false,
+      can_join_group: true,
     });
   });
 
   it("falls back to the first expert and keeps the layout in this browser", async () => {
-    vi.spyOn(requestModule, "request").mockResolvedValue([
-      { agent_id: "a1", name: "Writer" },
-    ]);
+    serve([{ agent_id: "a1", name: "Writer" }]);
     const saved = saveThemeLayout({
       revision: 0,
       sections: [],
@@ -53,7 +82,7 @@ describe("themeWorkspace", () => {
   });
 
   it("draws the server's default characters instead of Octop's placeholder", async () => {
-    vi.spyOn(requestModule, "request").mockResolvedValue([
+    serve([
       {
         agent_id: "QKDC6Q",
         name: "Chief",
@@ -94,7 +123,7 @@ describe("themeWorkspace", () => {
       { agent_id: "A1B2C3", name: "Helper", color: "#000000" },
       { agent_id: "C1", name: "Chief" },
     ];
-    vi.spyOn(requestModule, "request").mockImplementation(async () => agents);
+    serve(agents);
     expect((await themeWorkspace()).bots[0].avatar?.color).toBe("red");
     // A colour saved later does not repaint the Bot, as on the server.
     agents[0].color = "#e85d75";
@@ -124,4 +153,27 @@ describe("themeWorkspace", () => {
       expect(defaultLook(id, name, "QKDC6Q")).toEqual({ shape, color });
     },
   );
+
+  it("saves groups as Octop teams, which coordinate their own members", async () => {
+    const team = { team_id: "t9", name: "Shop", member_ids: ["a1", "a2"] };
+    const request = vi.spyOn(requestModule, "request").mockResolvedValue(team);
+    const group = await createThemeGroup({
+      name: "Shop",
+      admin_id: "",
+      member_ids: ["a1", "a2"],
+      reply_mode: "admin_first",
+    });
+    expect(request).toHaveBeenCalledWith("/teams", {
+      method: "POST",
+      body: JSON.stringify({ name: "Shop", member_ids: ["a1", "a2"] }),
+    });
+    expect(group).toMatchObject({ group_id: "t9", member_ids: ["a1", "a2"] });
+    await updateThemeGroup("t9", { name: "Shop 2", max_hops: 3 });
+    expect(request).toHaveBeenLastCalledWith("/teams/t9", {
+      method: "PATCH",
+      body: JSON.stringify({ name: "Shop 2" }),
+    });
+    await deleteThemeGroup("t9");
+    expect(request).toHaveBeenLastCalledWith("/teams/t9", { method: "DELETE" });
+  });
 });

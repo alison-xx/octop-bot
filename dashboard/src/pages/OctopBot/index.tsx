@@ -133,10 +133,36 @@ const directoryTools = new Set([
   "octop_bot_set_photo",
   "octop_bot_delete",
 ]);
+// In the Octop theme a group is an Octop team, which chats at its own Bot address.
 const urlFor = (item: Item) =>
-  item.bot
-    ? BOT_HOME + "/bots/" + encodeURIComponent(item.bot.agent_id)
+  item.bot || isOctopTheme()
+    ? BOT_HOME +
+      "/bots/" +
+      encodeURIComponent(item.bot?.agent_id ?? item.group!.group_id)
     : BOT_HOME + "/groups/" + encodeURIComponent(item.group!.group_id);
+
+// One stable Bot per team, so its chat is not rebuilt on every render.
+const teamBots = new Map<string, WorkspaceBot>();
+function teamChatBot(group: BotGroup): WorkspaceBot {
+  const key = group.group_id + "\n" + group.name;
+  let bot = teamBots.get(key);
+  if (!bot) {
+    bot = {
+      agent_id: group.group_id,
+      name: group.name,
+      computer: "local",
+      kind: "team",
+      state: "running",
+      preparing: false,
+      last_error: null,
+      is_main: false,
+      is_private: false,
+      can_join_group: false,
+    };
+    teamBots.set(key, bot);
+  }
+  return bot;
+}
 
 export default function OctopBotPage() {
   return (
@@ -152,7 +178,7 @@ function Workspace() {
   const location = useLocation();
   const { agentId, threadId, groupId, friendView, friendId } = useParams();
   const standalone = isBotClient();
-  // A stock Octop server has no market, friends or groups: they ask for Lynxce.
+  // A stock Octop server has no market or friends: they ask for Lynxce. Groups are its teams.
   const theme = isOctopTheme();
   const promptLynxce = useLynxcePrompt();
   const onFriends =
@@ -351,7 +377,11 @@ function Workspace() {
     const unsubTools = onToolEvent((event) => {
       // A partially failed team can still leave real Bots. Read the directory
       // as soon as the tool finishes, before Chief's next model call.
-      if (event.kind === "toolDone" && directoryTools.has(event.toolName))
+      if (
+        event.kind === "toolDone" &&
+        (directoryTools.has(event.toolName) ||
+          (isOctopTheme() && event.toolName === "octop_api"))
+      )
         void refresh();
     });
     const focus = () => {
@@ -493,16 +523,12 @@ function Workspace() {
   const openCreation = useCallback(
     (kind: "bot" | "managed" | "group", section?: string, seed?: GroupSeed) => {
       setShowList(false);
-      if (kind === "group" && theme) {
-        promptLynxce("groups");
-        return;
-      }
       setCreateIn(section);
       setGroupSeed(seed);
       setNewLook(null);
       setDialog(kind);
     },
-    [theme, promptLynxce],
+    [],
   );
   const openMarket = useCallback(() => {
     setShowList(false);
@@ -585,7 +611,9 @@ function Workspace() {
           }
         : prev,
     );
-    jump(BOT_HOME + "/groups/" + encodeURIComponent(group.group_id));
+    // Settings saved from a team's chat keep that chat open.
+    if (!(theme && dialog === "editGroup"))
+      jump(BOT_HOME + "/groups/" + encodeURIComponent(group.group_id));
   };
   const setLayout = async (
     layout: Pick<BotLayout, "sections" | "pinned">,
@@ -747,7 +775,9 @@ function Workspace() {
   }
   const { bots, groups, sections, pinned } = workspace;
   const selectedBot = bots.find((bot) => bot.agent_id === agentId);
-  const selectedGroup = groups.find((group) => group.group_id === groupId);
+  const selectedGroup = groups.find(
+    (group) => group.group_id === (theme ? agentId : groupId),
+  );
   const teamGroup =
     guideTeam && groups.find((g) => g.group_id === guideTeam.group_id);
   const membersOf = (group: BotGroup) =>
@@ -797,7 +827,9 @@ function Workspace() {
       return it ? [<span key={id}>{portrait(it, 17)}</span>] : [];
     });
   };
-  const picked = groupId ? "group:" + groupId : "bot:" + agentId;
+  const picked = selectedGroup
+    ? "group:" + selectedGroup.group_id
+    : "bot:" + agentId;
   const moveItem = (key: string, destination?: number, reveal = false) => {
     if (layoutSaving || !byKey.has(key) || key === "bot:" + workspace.chief_id)
       return;
@@ -881,12 +913,18 @@ function Workspace() {
     const request = ++contactRequest.current;
     setSearchOpen(false);
     setShowList(false);
+    // In the theme a group chats like a Bot: its threads live at its own address.
+    const chatId = item.bot?.agent_id ?? (theme ? item.group?.group_id : "");
     if (
-      (item.bot && item.bot.agent_id === agentId && threadId) ||
+      (chatId && chatId === agentId && threadId) ||
       (item.group && item.group.group_id === groupId)
     )
       return;
-    if (item.bot && selectedGroup?.member_ids.includes(item.bot.agent_id)) {
+    if (
+      !theme &&
+      item.bot &&
+      selectedGroup?.member_ids.includes(item.bot.agent_id)
+    ) {
       const id = selectedGroup.group_id;
       const openMember = (rows: GroupMessage[]) => {
         if (!mounted.current || request !== contactRequest.current) return;
@@ -911,7 +949,7 @@ function Workspace() {
           });
       return;
     }
-    if (item.bot && agentId === item.bot.agent_id && !threadId) {
+    if (chatId && agentId === chatId && !threadId) {
       void octopThreadsApi
         .list(agentId)
         .then((rows) => {
@@ -945,6 +983,7 @@ function Workspace() {
   itemAction.current = (item, key) => {
     if (key === "newChat") {
       if (item.bot) startPrivateChat(item.bot.agent_id);
+      else if (item.group && theme) startPrivateChat(item.group.group_id);
       else if (item.group) startGroupWithMembers(item.group);
       return;
     }
@@ -1648,6 +1687,25 @@ function Workspace() {
             onNewChat={() => startPrivateChat(selectedBot.agent_id)}
             composerTop={chiefGuide}
           />
+        ) : theme && selectedGroup ? (
+          <BotChat
+            key={selectedGroup.group_id}
+            bot={teamChatBot(selectedGroup)}
+            team={{
+              members: membersOf(selectedGroup),
+              canDelete: selectedGroup.is_owner !== false,
+              onSettings: () => setDialog("editGroup"),
+            }}
+            motion={motion}
+            roster={bots}
+            threadId={threadId}
+            title={title}
+            onOpenList={listButton}
+            inGroup={false}
+            onChanged={() => void refresh()}
+            onDelete={() => setDeleteGroupTarget(selectedGroup)}
+            onNewChat={() => startPrivateChat(selectedGroup.group_id)}
+          />
         ) : selectedGroup ? (
           <>
             {!standalone && (
@@ -1836,7 +1894,7 @@ function Workspace() {
           onClose={() => setDeleteGroupTarget(null)}
           onDeleted={() => {
             setDeleteGroupTarget(null);
-            if (deleteGroupTarget.group_id === groupId) {
+            if (deleteGroupTarget.group_id === selectedGroup?.group_id) {
               jump(
                 BOT_HOME + "/bots/" + encodeURIComponent(workspace.chief_id),
               );

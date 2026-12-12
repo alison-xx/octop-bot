@@ -2,9 +2,12 @@ import { request, requestBlob, requestUpload } from "../request";
 import { isOctopTheme } from "../../utils/desktopBridge";
 import { botServerOnly } from "./botServerOnly";
 import {
+  createThemeGroup,
+  deleteThemeGroup,
   saveThemeLayout,
   setThemeLook,
   themeWorkspace,
+  updateThemeGroup,
 } from "./themeWorkspace";
 
 export interface WorkspaceBot {
@@ -301,11 +304,17 @@ export const octopBotApi = {
       ? Promise.resolve(saveThemeLayout(layout))
       : request<BotLayout>(root + "/layout", body("PUT", layout)),
   createGroup: (group: NewBotGroup) =>
-    request<BotGroup>(root + "/groups", body("POST", group)),
+    isOctopTheme()
+      ? createThemeGroup(group)
+      : request<BotGroup>(root + "/groups", body("POST", group)),
   updateGroup: (id: string, group: BotGroupPatch) =>
-    request<BotGroup>(groupPath(id), body("PATCH", group)),
+    isOctopTheme()
+      ? updateThemeGroup(id, group)
+      : request<BotGroup>(groupPath(id), body("PATCH", group)),
   deleteGroup: (id: string) =>
-    request<void>(groupPath(id), { method: "DELETE" }),
+    isOctopTheme()
+      ? deleteThemeGroup(id)
+      : request<void>(groupPath(id), { method: "DELETE" }),
   messages: (id: string, after?: string) =>
     request<GroupMessage[]>(
       groupPath(id) +

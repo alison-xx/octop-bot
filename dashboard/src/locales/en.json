@@ -352,6 +352,8 @@
     }
   },
   "botTheme": {
+    "groupProfile": "Group profile",
+    "newGroupThread": "Start a new chat",
     "intro": "Choose where your Octop Bot lives.",
     "lynxce": "Lynxce account",
     "lynxceHint": "Cloud Bots, group chats and cloud computers, with the same account as bot.lynxce.cn.",
@@ -368,16 +370,15 @@
     "defaultTitle": "Switch back to the Octop dashboard?",
     "defaultBody": "Everyone on this server will use the dashboard that ships with Octop. You can choose Octop Bot again under Application Settings → Themes.",
     "defaultOk": "Switch back",
-    "groupsHint": "Group chats, the Bot market and cloud computers need an Octop Bot server. Sign in with Lynxce or connect a cloud instance to use them.",
+    "groupsHint": "The Bot market, group chats with friends and cloud computers need an Octop Bot server. Sign in with Lynxce or connect a cloud instance to use them.",
     "back": "Other ways to sign in",
     "locked": {
-      "groups": "Group chats need a Lynxce account",
       "market": "The Bot market needs a Lynxce account"
     },
-    "lockedBody": "Group chats, the Bot market and cloud computers are provided by Lynxce. Sign in to use them on bot.lynxce.cn; the experts and chats on this Octop stay here.",
+    "lockedBody": "The Bot market, group chats with friends and cloud computers are provided by Lynxce. Sign in to use them on bot.lynxce.cn; the experts and chats on this Octop stay here.",
     "later": "Not now",
-    "tipTitle": "Unlock group chats and the Bot market",
-    "tipBody": "Sign in with a Lynxce account to put Bots in group chats, add Bots from the market and use cloud computers.",
+    "tipTitle": "Unlock the Bot market and cloud computers",
+    "tipBody": "Sign in with a Lynxce account to add Bots from the market, chat in groups with friends and let Bots use cloud computers.",
     "tipClose": "Dismiss",
     "schedule": {
       "daily": "Daily at {{time}}",

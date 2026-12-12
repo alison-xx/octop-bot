@@ -59,7 +59,7 @@ import AppearanceModal from "./AppearancePicker";
 import { BotCharacter, type BotMotion } from "./BotCharacter";
 import RoomIdentity from "./RoomIdentity";
 import { ComputerReverification } from "./ComputerTargetPicker";
-import BotDetailsPanel from "./BotDetailsPanel";
+import BotDetailsPanel, { type TeamProfile } from "./BotDetailsPanel";
 import CloudComputerFloat, { CloudComputerToggle } from "./CloudComputerFloat";
 import { useBotServerInfo } from "./useBotServerInfo";
 import { useVoiceCall } from "./useVoiceCall";
@@ -353,6 +353,7 @@ interface SideTurn {
 }
 export default function BotChat({
   bot,
+  team,
   roster,
   threadId,
   title,
@@ -365,6 +366,8 @@ export default function BotChat({
   composerTop,
 }: {
   bot: WorkspaceBot;
+  /** Octop theme: this Bot is an Octop team shown as a group chat. */
+  team?: TeamProfile;
   roster: WorkspaceBot[];
   threadId?: string;
   title: React.ReactNode;
@@ -704,6 +707,7 @@ export default function BotChat({
             onComputerChanged={onChanged}
             key={bot.agent_id}
             bot={bot}
+            team={team}
             motion={motion}
             onClose={() => setDetails(false)}
             onHistory={() => setPanel("history")}

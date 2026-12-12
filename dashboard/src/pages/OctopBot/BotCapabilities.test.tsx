@@ -343,10 +343,17 @@ describe("Bot client capabilities in the settings centre", () => {
     expect(where()).toBe("/octop-bot");
   });
 
+  it("opens a group link as its Octop team's chat (theme build)", async () => {
+    vi.stubEnv("VITE_OCTOP_THEME", "1");
+    mocks.web = true;
+    open("/octop-bot/groups/TEAM01");
+    await screen.findByText(/^workspace/);
+    expect(where()).toBe("/octop-bot/bots/TEAM01");
+  });
+
   it.each([
     "/admin/advanced?tab=themes",
     "/octop-bot/market",
-    "/octop-bot/groups/project",
     "/octop-bot/friends",
   ])(
     "sends %s home at once on a stock Octop server (theme build)",

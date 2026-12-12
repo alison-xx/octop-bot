@@ -1,15 +1,19 @@
 import { request } from "../request";
 import type {
   BotAppearance,
+  BotGroup,
+  BotGroupPatch,
   BotLayout,
   BotWorkspace,
+  NewBotGroup,
   WorkspaceBot,
 } from "./octopBot";
 
 /**
  * Octop theme build: a stock Octop server has no Octop Bot API, so the
- * workspace is built here from the signed-in user's experts. There are no
- * groups. The sidebar layout stays in this browser.
+ * workspace is built here from the signed-in user's experts, and Octop's
+ * expert teams stand in for group chats. The sidebar layout stays in this
+ * browser.
  */
 
 interface OctopAgent {
@@ -22,6 +26,13 @@ interface OctopAgent {
   icon_name?: string | null;
   icon_url?: string | null;
   kind?: string | null;
+}
+
+interface OctopTeam {
+  team_id: string;
+  name: string;
+  member_ids: string[];
+  is_owner?: boolean;
 }
 
 const LAYOUT_KEY = "octop-bot:theme-layout";
@@ -200,10 +211,24 @@ function pickChief(agents: OctopAgent[]): string {
   return (chief ?? agents[0])?.agent_id ?? "";
 }
 
+/** An Octop team is a group chat: the team itself answers and hands work to its members. */
+function teamGroup(team: OctopTeam, experts: Set<string>): BotGroup {
+  return {
+    group_id: team.team_id,
+    name: team.name,
+    admin_id: "",
+    member_ids: team.member_ids.filter((id) => experts.has(id)),
+    reply_mode: "admin_first",
+    is_owner: team.is_owner ?? true,
+  };
+}
+
 export async function themeWorkspace(): Promise<BotWorkspace> {
-  const agents = (await request<OctopAgent[]>("/agents")).filter(
-    (agent) => agent.kind !== "team",
-  );
+  const [all, teams] = await Promise.all([
+    request<OctopAgent[]>("/agents"),
+    request<OctopTeam[]>("/teams"),
+  ]);
+  const agents = all.filter((agent) => agent.kind !== "team");
   const chiefId = pickChief(agents);
   const looks = appearances(agents, chiefId);
   const bots: WorkspaceBot[] = agents.map((agent, index) => ({
@@ -224,9 +249,44 @@ export async function themeWorkspace(): Promise<BotWorkspace> {
     last_error: agent.last_error ?? null,
     is_main: agent.agent_id === chiefId,
     is_private: false,
-    can_join_group: false,
+    can_join_group: true,
   }));
-  return { ...readLayout(), chief_id: chiefId, bots, groups: [] };
+  const experts = new Set(agents.map((agent) => agent.agent_id));
+  const groups = teams.map((team) => teamGroup(team, experts));
+  return { ...readLayout(), chief_id: chiefId, bots, groups };
+}
+
+/** Octop names the team's coordinator itself: the group's admin is not a member. */
+function teamBody(group: Partial<NewBotGroup>) {
+  return {
+    ...(group.name !== undefined && { name: group.name }),
+    ...(group.member_ids !== undefined && { member_ids: group.member_ids }),
+  };
+}
+
+export async function createThemeGroup(group: NewBotGroup): Promise<BotGroup> {
+  const team = await request<OctopTeam>("/teams", {
+    method: "POST",
+    body: JSON.stringify(teamBody(group)),
+  });
+  return teamGroup(team, new Set(team.member_ids));
+}
+
+export async function updateThemeGroup(
+  id: string,
+  group: BotGroupPatch,
+): Promise<BotGroup> {
+  const team = await request<OctopTeam>("/teams/" + encodeURIComponent(id), {
+    method: "PATCH",
+    body: JSON.stringify(teamBody(group)),
+  });
+  return teamGroup(team, new Set(team.member_ids));
+}
+
+export function deleteThemeGroup(id: string): Promise<void> {
+  return request<void>("/teams/" + encodeURIComponent(id), {
+    method: "DELETE",
+  });
 }
 
 export function saveThemeLayout(layout: BotLayout): BotLayout {
