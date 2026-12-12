@@ -19,7 +19,7 @@ export default function SqliteBackups({
   disabled: boolean;
   onRestore: (backupId: string) => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zone = useServerTimezone();
   const [backups, setBackups] = useState<SqliteBackup[]>([]);
   const [action, setAction] = useState<"restore" | "delete">("restore");
@@ -73,7 +73,7 @@ export default function SqliteBackups({
             title: t("memory.storage.backupTime"),
             key: "time",
             render: (_: unknown, row: SqliteBackup) =>
-              formatServerDateTime(row.created_at, zone),
+              formatServerDateTime(row.created_at, zone, i18n.language),
           },
           {
             title: t("memory.storage.backupKind"),
@@ -176,7 +176,8 @@ export default function SqliteBackups({
         }}
       >
         <Typography.Paragraph>
-          {selected && formatServerDateTime(selected.created_at, zone)}
+          {selected &&
+            formatServerDateTime(selected.created_at, zone, i18n.language)}
         </Typography.Paragraph>
         <Typography.Paragraph style={{ overflowWrap: "anywhere" }}>
           {selected?.backup_id}

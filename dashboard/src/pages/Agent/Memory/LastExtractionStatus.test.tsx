@@ -61,7 +61,9 @@ describe("last memory extraction", () => {
     );
     expect(screen.getByText("最近提取完成，无新增记忆")).toBeVisible();
     expect(
-      screen.getByText(formatServerIsoDateTime(timestamp, "Asia/Shanghai")),
+      screen.getByText(
+        formatServerIsoDateTime(timestamp, "Asia/Shanghai", "zh"),
+      ),
     ).toBeVisible();
     rerender(<LastExtractionStatus run={{ timestamp, quiet: false }} />);
     expect(screen.getByText("最近提取成功")).toBeVisible();

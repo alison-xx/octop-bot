@@ -69,7 +69,7 @@ interface SwitchExpertFormValues {
 const ACTION_TEXT_STYLE = { paddingInline: 4, height: 24 } as const;
 
 export default function McpAccess() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
   const { agents, activeAgentId } = useAgent();
 
@@ -651,7 +651,7 @@ export default function McpAccess() {
       dataIndex: "created_at",
       key: "created_at",
       render: (value: string) => (
-        <span>{formatServerIsoDateTime(value, timeZone)}</span>
+        <span>{formatServerIsoDateTime(value, timeZone, i18n.language)}</span>
       ),
     },
     {
@@ -660,7 +660,7 @@ export default function McpAccess() {
       key: "last_used_at",
       render: (value: string | null) =>
         value ? (
-          <span>{formatServerIsoDateTime(value, timeZone)}</span>
+          <span>{formatServerIsoDateTime(value, timeZone, i18n.language)}</span>
         ) : (
           <Typography.Text type="secondary">
             {t("memory.mcp.neverUsed", "从未使用")}

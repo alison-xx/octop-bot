@@ -88,7 +88,7 @@ function eventTypeLabel(type: string, t: TFunction): string {
 }
 
 export default function RawEventsList({ agentId, embedded }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
   const [items, setItems] = useState<RawEventItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -195,7 +195,11 @@ export default function RawEventsList({ agentId, embedded }: Props) {
           <span className={ui.metadata}>
             <span>{eventTypeLabel(event.event_type, t)}</span>
             <time dateTime={event.timestamp}>
-              {formatServerIsoDateTime(event.timestamp, timeZone)}
+              {formatServerIsoDateTime(
+                event.timestamp,
+                timeZone,
+                i18n.language,
+              )}
             </time>
           </span>
         </>
@@ -218,7 +222,7 @@ export default function RawEventsList({ agentId, embedded }: Props) {
             style={{ fontSize: 12, marginTop: 16 }}
           >
             {t("memory.raw.capturedAt", "捕获于")}{" "}
-            {formatServerIsoDateTime(e.timestamp, timeZone)}
+            {formatServerIsoDateTime(e.timestamp, timeZone, i18n.language)}
           </Typography.Paragraph>
         </div>
       )}

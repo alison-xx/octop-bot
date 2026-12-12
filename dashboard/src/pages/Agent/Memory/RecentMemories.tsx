@@ -26,7 +26,7 @@ export default function RecentMemories({
   onViewAll,
   onRetry,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zone = useServerTimezone();
   const title = t("memory.digest.recent", "最近记住");
   return (
@@ -65,7 +65,11 @@ export default function RecentMemories({
                 >
                   <time
                     dateTime={atom.created_at}
-                    title={formatServerIsoDateTime(atom.created_at, zone)}
+                    title={formatServerIsoDateTime(
+                      atom.created_at,
+                      zone,
+                      i18n.language,
+                    )}
                   >
                     {formatServerYmd(atom.created_at, zone)
                       .slice(5)

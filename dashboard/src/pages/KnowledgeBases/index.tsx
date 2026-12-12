@@ -337,7 +337,7 @@ function ReadinessRow({
 }
 
 export default function KnowledgeBasesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { modal, message } = App.useApp();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -3054,6 +3054,7 @@ export default function KnowledgeBasesPage() {
                                       const updatedLabel = formatServerDateTime(
                                         document.updated_at,
                                         timeZone,
+                                        i18n.language,
                                       );
                                       const excerpt =
                                         document.chunk_excerpt?.trim() || "";
@@ -3321,6 +3322,7 @@ export default function KnowledgeBasesPage() {
                                         formatServerDateTime(
                                           updatedAt,
                                           timeZone,
+                                          i18n.language,
                                         ),
                                     },
                                     {
@@ -3506,7 +3508,11 @@ export default function KnowledgeBasesPage() {
                           key: "updated_at",
                           width: 170,
                           render: (updatedAt: number) =>
-                            formatServerDateTime(updatedAt, timeZone),
+                            formatServerDateTime(
+                              updatedAt,
+                              timeZone,
+                              i18n.language,
+                            ),
                         },
                         {
                           title: t("common.actions"),

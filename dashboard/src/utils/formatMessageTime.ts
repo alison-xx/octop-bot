@@ -111,9 +111,10 @@ const SERVER_DATE_TIME_OPTS: Intl.DateTimeFormatOptions = {
 export function formatServerDateTime(
   epochSec: number,
   timeZone?: string,
+  locale?: string,
 ): string {
   if (!epochSec) return "—";
-  return new Date(epochSec * 1000).toLocaleString(undefined, {
+  return new Date(epochSec * 1000).toLocaleString(locale || undefined, {
     ...SERVER_DATE_TIME_OPTS,
     ...timeZoneOptions(timeZone),
   });
@@ -123,12 +124,13 @@ export function formatServerDateTime(
 export function formatServerIsoDateTime(
   iso: string,
   timeZone?: string,
+  locale?: string,
 ): string {
   const trimmed = iso.trim();
   if (!trimmed) return "—";
   const d = new Date(trimmed);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(locale || undefined, {
     ...SERVER_DATE_TIME_OPTS,
     ...timeZoneOptions(timeZone),
   });

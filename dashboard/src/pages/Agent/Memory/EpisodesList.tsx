@@ -47,7 +47,7 @@ interface Props {
 }
 
 export default function EpisodesList({ agentId }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const timeZone = useServerTimezone();
   const [items, setItems] = useState<EpisodeItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -196,7 +196,12 @@ export default function EpisodesList({ agentId }: Props) {
               type="secondary"
               style={{ fontSize: 12, marginTop: 12 }}
             >
-              发生于 {formatServerIsoDateTime(selected.occurred_at, timeZone)}
+              发生于{" "}
+              {formatServerIsoDateTime(
+                selected.occurred_at,
+                timeZone,
+                i18n.language,
+              )}
             </Typography.Paragraph>
           </div>
         ) : null}

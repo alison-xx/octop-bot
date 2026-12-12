@@ -13,6 +13,15 @@ vi.mock("../../../api/modules/memoryDashboard", () => ({
   },
 }));
 
+const currentUser = vi.hoisted(() => ({
+  value: null as { cloud_tenant?: boolean } | null,
+}));
+
+vi.mock("../../../hooks/useCurrentUser", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../hooks/useCurrentUser")>()),
+  useCurrentUser: () => currentUser.value,
+}));
+
 vi.mock("../../../api/modules/provider", () => ({
   providerApi: {
     listResolvedModels: vi.fn(),
@@ -36,6 +45,7 @@ const idleConfig = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  currentUser.value = null;
   providers.listResolvedModels.mockResolvedValue([]);
 });
 
@@ -52,6 +62,28 @@ afterEach(async () => {
 });
 
 describe("<MemorySettings />", () => {
+  it("tells a cloud tenant their chat model distills memory, without a dead picker", async () => {
+    currentUser.value = { cloud_tenant: true };
+    api.getExtractConfig.mockResolvedValue(idleConfig);
+    render(<MemorySettings agentId="ZYWZTD" />);
+
+    await screen.findByText("记忆提取模型");
+    expect(
+      screen.getByText(/使用你在「模型」设置里选择的对话模型/),
+    ).toBeInTheDocument();
+    // Only the memory rules keep their inherit / custom switch.
+    expect(screen.getAllByRole("radio", { name: "自定义" })).toHaveLength(1);
+    expect(providers.listResolvedModels).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a host user pick where the extraction model comes from", async () => {
+    api.getExtractConfig.mockResolvedValue(idleConfig);
+    render(<MemorySettings agentId="ZYWZTD" />);
+
+    await screen.findByText("记忆提取模型");
+    expect(screen.getAllByRole("radio", { name: "自定义" })).toHaveLength(2);
+  });
+
   it("loads the memory switch and distillation timing", async () => {
     api.getExtractConfig.mockResolvedValue(idleConfig);
     render(<MemorySettings agentId="ZYWZTD" />);

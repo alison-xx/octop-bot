@@ -34,6 +34,7 @@ import {
   type MemoryOverrideMode,
 } from "../../../api/modules/memoryDashboard";
 import { providerApi } from "../../../api/modules/provider";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import {
   MODEL_AUTO_VALUE,
   buildModelSelectOptions,
@@ -111,6 +112,9 @@ export default function MemorySettings({
   children,
 }: Props) {
   const { t } = useTranslation();
+  // A cloud tenant's experts distill with the Lynxce model chosen for chat;
+  // no other extraction model is available to them.
+  const cloudTenant = Boolean(useCurrentUser()?.cloud_tenant);
   const loadFailedMessage = t("memory.settings.loadFailed", "记忆设置加载失败");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -462,106 +466,118 @@ export default function MemorySettings({
                 {t("memory.settings.extractModelTitle", "记忆提取模型")}
               </div>
               <div className={styles.settingDescription}>
-                {t(
-                  "memory.settings.extractModelDescription",
-                  "提炼记忆时调用的模型。默认继承全局设置，也可为当前专家单独指定模型或跟随其对话模型。",
-                )}
+                {cloudTenant
+                  ? t(
+                      "memory.settings.extractModelCloud",
+                      "提炼记忆时使用你在「模型」设置里选择的对话模型；想换模型，切换对话模型即可。",
+                    )
+                  : t(
+                      "memory.settings.extractModelDescription",
+                      "提炼记忆时调用的模型。默认继承全局设置，也可为当前专家单独指定模型或跟随其对话模型。",
+                    )}
               </div>
             </div>
           </div>
-          <Radio.Group
-            optionType="button"
-            size="small"
-            disabled={!memoryEnabled}
-            value={auxModelMode}
-            onChange={(e) => {
-              const next = e.target.value as MemoryOverrideMode;
-              setField("auxModelMode", next);
-              if (
-                next === "custom" &&
-                auxModel === MODEL_AUTO_VALUE &&
-                globalDefaults.aux_model &&
-                globalDefaults.aux_model_usable !== false
-              ) {
-                setField(
-                  "auxModel",
-                  defaultModelToForm(globalDefaults.aux_model),
-                );
-              }
-            }}
-            aria-label={t(
-              "memory.settings.extractModelSource",
-              "记忆提取模型来源",
-            )}
-            options={[
-              {
-                value: "inherit",
-                label: t("memory.settings.inheritGlobal", "继承全局"),
-              },
-              {
-                value: "custom",
-                label: t("memory.settings.customOverride", "自定义"),
-              },
-            ]}
-          />
-        </div>
-        <fieldset className={styles.strategyFields} disabled={!memoryEnabled}>
-          {auxModelMode === "inherit" ? (
-            <div className={styles.inheritSummary}>
-              <div className={styles.inheritRow}>
-                <span>
-                  {globalDefaults.aux_model
-                    ? globalDefaults.aux_model_usable === false
-                      ? t(
-                          "memory.settings.inheritModelUnavailable",
-                          "当前继承全局：{{model}}（该模型当前不可用，已自动回退到本专家对话模型）",
-                          { model: globalDefaults.aux_model },
-                        )
-                      : t(
-                          "memory.settings.inheritModelValue",
-                          "当前继承全局：{{model}}",
-                          { model: globalDefaults.aux_model },
-                        )
-                    : t(
-                        "memory.settings.inheritModelUnset",
-                        "当前继承全局：未设置（沿用本专家对话模型）",
-                      )}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className={styles.customControlsRow}>
-              <Select
-                aria-label={t(
-                  "memory.settings.extractModelTitle",
-                  "记忆提取模型",
-                )}
-                style={{ minWidth: 280, maxWidth: 420 }}
-                value={auxModel}
-                loading={modelsLoading}
-                disabled={!memoryEnabled}
-                onChange={(value) => setField("auxModel", value)}
-                options={buildModelSelectOptions(
-                  models,
-                  t("memory.settings.extractModelAuto", "自动（跟随对话模型）"),
-                )}
-                showSearch
-                optionFilterProp="label"
-              />
-              <Button
-                type="link"
-                size="small"
-                disabled={!memoryEnabled}
-                onClick={() => {
-                  setField("auxModelMode", "inherit");
-                  setField("auxModel", MODEL_AUTO_VALUE);
-                }}
-              >
-                {t("memory.settings.restoreInherit", "恢复继承全局")}
-              </Button>
-            </div>
+          {!cloudTenant && (
+            <Radio.Group
+              optionType="button"
+              size="small"
+              disabled={!memoryEnabled}
+              value={auxModelMode}
+              onChange={(e) => {
+                const next = e.target.value as MemoryOverrideMode;
+                setField("auxModelMode", next);
+                if (
+                  next === "custom" &&
+                  auxModel === MODEL_AUTO_VALUE &&
+                  globalDefaults.aux_model &&
+                  globalDefaults.aux_model_usable !== false
+                ) {
+                  setField(
+                    "auxModel",
+                    defaultModelToForm(globalDefaults.aux_model),
+                  );
+                }
+              }}
+              aria-label={t(
+                "memory.settings.extractModelSource",
+                "记忆提取模型来源",
+              )}
+              options={[
+                {
+                  value: "inherit",
+                  label: t("memory.settings.inheritGlobal", "继承全局"),
+                },
+                {
+                  value: "custom",
+                  label: t("memory.settings.customOverride", "自定义"),
+                },
+              ]}
+            />
           )}
-        </fieldset>
+        </div>
+        {!cloudTenant && (
+          <fieldset className={styles.strategyFields} disabled={!memoryEnabled}>
+            {auxModelMode === "inherit" ? (
+              <div className={styles.inheritSummary}>
+                <div className={styles.inheritRow}>
+                  <span>
+                    {globalDefaults.aux_model
+                      ? globalDefaults.aux_model_usable === false
+                        ? t(
+                            "memory.settings.inheritModelUnavailable",
+                            "当前继承全局：{{model}}（该模型当前不可用，已自动回退到本专家对话模型）",
+                            { model: globalDefaults.aux_model },
+                          )
+                        : t(
+                            "memory.settings.inheritModelValue",
+                            "当前继承全局：{{model}}",
+                            { model: globalDefaults.aux_model },
+                          )
+                      : t(
+                          "memory.settings.inheritModelUnset",
+                          "当前继承全局：未设置（沿用本专家对话模型）",
+                        )}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.customControlsRow}>
+                <Select
+                  aria-label={t(
+                    "memory.settings.extractModelTitle",
+                    "记忆提取模型",
+                  )}
+                  style={{ minWidth: 280, maxWidth: 420 }}
+                  value={auxModel}
+                  loading={modelsLoading}
+                  disabled={!memoryEnabled}
+                  onChange={(value) => setField("auxModel", value)}
+                  options={buildModelSelectOptions(
+                    models,
+                    t(
+                      "memory.settings.extractModelAuto",
+                      "自动（跟随对话模型）",
+                    ),
+                  )}
+                  showSearch
+                  optionFilterProp="label"
+                />
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={!memoryEnabled}
+                  onClick={() => {
+                    setField("auxModelMode", "inherit");
+                    setField("auxModel", MODEL_AUTO_VALUE);
+                  }}
+                >
+                  {t("memory.settings.restoreInherit", "恢复继承全局")}
+                </Button>
+              </div>
+            )}
+          </fieldset>
+        )}
       </Card>
 
       <Card

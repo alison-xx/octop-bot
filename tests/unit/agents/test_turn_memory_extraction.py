@@ -11,10 +11,11 @@ from octop.config import OctopConfig
 from octop.infra.agents.memory.turn_extraction import (
     MAX_SESSIONS_PER_JOB,
     ExtractionJobs,
+    ExtractSchedule,
     ParkedTurnAgents,
     PendingExtraction,
+    extraction_schedule,
     host_driven_extraction,
-    idle_delay_seconds,
     pending_extraction,
     turn_session_id,
 )
@@ -143,20 +144,22 @@ async def test_memory_off_closes_the_turn_agent_immediately(manager):
     assert len(mgr._parked_turn_agents) == 0
 
 
-def test_idle_delay_follows_the_memory_switches():
+def test_extraction_schedule_follows_the_memory_settings():
     on = SimpleNamespace(
         memory_enabled=True,
         memory_capture_enabled=True,
         memory_extract_on_session_end=True,
         memory_extract_idle_seconds=120.0,
+        memory_extract_interval_seconds=900.0,
     )
-    assert idle_delay_seconds(on) == 120.0
+    assert extraction_schedule(on) == ExtractSchedule(120.0)
     for field in ("memory_enabled", "memory_capture_enabled", "memory_extract_on_session_end"):
-        assert idle_delay_seconds(SimpleNamespace(**{**vars(on), field: False})) is None
-    assert (
-        idle_delay_seconds(SimpleNamespace(**{**vars(on), "memory_extract_idle_seconds": 0}))
-        == 300.0
-    )
+        assert extraction_schedule(SimpleNamespace(**{**vars(on), field: False})) is None
+    assert extraction_schedule(
+        SimpleNamespace(**{**vars(on), "memory_extract_idle_seconds": 0})
+    ) == ExtractSchedule(300.0)
+    interval = SimpleNamespace(**{**vars(on), "memory_extract_trigger_mode": "interval"})
+    assert extraction_schedule(interval) == ExtractSchedule(900.0, fixed=True)
 
 
 def test_host_driven_extraction_keeps_end_session_working():
@@ -263,6 +266,46 @@ async def test_parked_agent_extraction_failure_still_closes_it():
             raise RuntimeError("boom")
 
     agent = Broken()
-    parked.park(("a", "T"), agent, "T", 0.01)
+    parked.park(("a", "T"), agent, "T", ExtractSchedule(0.01))
     await asyncio.sleep(0.1)
     assert agent.closed and len(parked) == 0
+
+
+@pytest.mark.asyncio
+async def test_fixed_interval_extracts_on_schedule_while_the_conversation_goes_on(manager):
+    mgr, uid = manager
+    mgr._repos.agent_repo.update_config(
+        "a",
+        config_json=json.dumps(
+            {"memory": {"extract_trigger_mode": "interval", "extract_interval_seconds": 0.3}}
+        ),
+    )
+    await _turn(mgr, uid)
+    await asyncio.sleep(0.2)
+    # A new turn does not restart the wait, unlike idle mode.
+    await _turn(mgr, uid)
+    first, second = FakeAgent.instances
+    assert first.closed and first.extracted == []
+    await asyncio.sleep(0.2)
+    assert second.extracted == [("T", False)] and second.closed
+
+    # The interval starts again with the next turn after an extraction.
+    await _turn(mgr, uid)
+    third = FakeAgent.instances[2]
+    await asyncio.sleep(0.15)
+    assert third.extracted == []
+    await asyncio.sleep(0.3)
+    assert third.extracted == [("T", False)]
+
+
+@pytest.mark.asyncio
+async def test_idle_turn_drops_a_pending_fixed_interval():
+    parked = ParkedTurnAgents()
+    first, second = FakeAgent(), FakeAgent()
+    parked.park(("a", "T"), first, "T", ExtractSchedule(0.05, fixed=True))
+    await parked.take(("a", "T"))
+    # The expert switched back to idle mode: its wait starts from this turn.
+    parked.park(("a", "T"), second, "T", ExtractSchedule(0.3))
+    await asyncio.sleep(0.15)
+    assert second.extracted == []
+    await parked.close()
