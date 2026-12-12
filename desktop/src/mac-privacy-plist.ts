@@ -42,15 +42,20 @@ export const macPrivacyUsage: Record<MacPrivacyUsageKey, { readonly en: string; 
     },
   };
 
-export function macPrivacyExtendInfo(): Record<MacPrivacyUsageKey, string> {
+/** A usage string naming the app the user installed ("Octop" or "Octop Bot"). */
+export function macPrivacyText(key: MacPrivacyUsageKey, locale: "en" | "zh", product = "Octop"): string {
+  return macPrivacyUsage[key][locale].replace(/^Octop\b/, product);
+}
+
+export function macPrivacyExtendInfo(product = "Octop"): Record<MacPrivacyUsageKey, string> {
   const info = {} as Record<MacPrivacyUsageKey, string>;
-  for (const key of MAC_PRIVACY_USAGE_KEYS) info[key] = macPrivacyUsage[key].en;
+  for (const key of MAC_PRIVACY_USAGE_KEYS) info[key] = macPrivacyText(key, "en", product);
   return info;
 }
 
-export function infoPlistStrings(locale: "en" | "zh"): string {
+export function infoPlistStrings(locale: "en" | "zh", product = "Octop"): string {
   return MAC_PRIVACY_USAGE_KEYS.map((key) => {
-    const value = macPrivacyUsage[key][locale].replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const value = macPrivacyText(key, locale, product).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     return `"${key}" = "${value}";\n`;
   }).join("");
 }
@@ -61,11 +66,11 @@ const PRIVACY_LPROJ: ReadonlyArray<readonly [folder: string, locale: "en" | "zh"
 ];
 
 /** Write InfoPlist.strings next to Electron's locale packs. UTF-16 LE with BOM, as Xcode emits. */
-export function writeMacPrivacyLocalizations(resourcesDir: string): void {
+export function writeMacPrivacyLocalizations(resourcesDir: string, product = "Octop"): void {
   for (const [folder, locale] of PRIVACY_LPROJ) {
     const dir = join(resourcesDir, folder);
     mkdirSync(dir, { recursive: true });
-    const body = `\uFEFF${infoPlistStrings(locale)}`;
+    const body = `\uFEFF${infoPlistStrings(locale, product)}`;
     writeFileSync(join(dir, "InfoPlist.strings"), Buffer.from(body, "utf16le"));
   }
 }

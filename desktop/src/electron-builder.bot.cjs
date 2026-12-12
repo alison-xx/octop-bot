@@ -65,7 +65,7 @@ module.exports = {
     target: ["dmg"],
     category: "public.app-category.productivity",
     artifactName: "Octop-Bot-${version}-mac-${arch}.${ext}",
-    extendInfo: macPrivacy?.macPrivacyExtendInfo(),
+    extendInfo: macPrivacy?.macPrivacyExtendInfo("Octop Bot"),
     ...(macSign
       ? {
           hardenedRuntime: true,
@@ -91,6 +91,7 @@ module.exports = {
     if (context.electronPlatformName !== "darwin") return;
     macPrivacy.writeMacPrivacyLocalizations(
       join(context.appOutDir, "Octop Bot.app", "Contents", "Resources"),
+      "Octop Bot",
     );
   },
   nsis: {

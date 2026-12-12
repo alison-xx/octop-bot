@@ -124,6 +124,7 @@ import {
 } from "./windows/app-menu";
 import { DEEP_LINK_SCHEME, deepLinkPath, deepLinkPathFromArgv } from "./deep-link";
 import { createEarlyWindow } from "./windows/early-window";
+import { startComputerUseOverlay, stopComputerUseOverlay } from "./computer-use/overlay";
 import { createMainWindow, installDashboardGuards } from "./windows/main-window";
 import type { EarlyWindow } from "./windows/early-window";
 import { isWindowOnScreen, presentWindows, shouldKeepWindowOnClose } from "./windows/present";
@@ -1678,6 +1679,8 @@ async function boot(): Promise<void> {
   installDesktopLog(octopHome);
   desktopLog().info(`desktop ${appVersion} home=${octopHome}`);
   await installSystemTray();
+  // The backend marks computer use turns under <home>/run; show the takeover overlay.
+  startComputerUseOverlay(octopHome, productName);
 
   // Local dev escape hatch: point at an already-extracted runtime (e.g. the one
   // `pnpm dev:runtime` writes to .dev-runtime) and skip bundling/extraction.
@@ -1850,6 +1853,7 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   botUpdater?.stop();
   destroySystemTray();
+  stopComputerUseOverlay();
   const sidecar = supervisor;
   const relay = wsRelay;
   // Set before any return: a server-window close handler reads it, and with

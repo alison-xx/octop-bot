@@ -131,6 +131,7 @@ def install_wheel(stage: Path, uv: str, version: str) -> None:
             ]
         )
     shutil.copy2(PORTABLE / "templates" / "launch.py", portable / "launch.py")
+    bundle_computer_use(python, "windows-amd64", portable)
     (portable / "version.json").write_text(json.dumps({"version": version}), encoding="utf-8")
     packages = portable / "packages"
     if not (packages / "octop" / "dashboard" / "index.html").is_file():
@@ -213,6 +214,21 @@ icon.save(Path(sys.argv[3]) / "bot-icon.ico", sizes=[(n,n) for n in (16,24,32,48
     )
 
 
+def bundle_computer_use(python: str | Path, plat: str, portable: Path) -> None:
+    """Computer use runtime under tools/ (pinned, SHA-256 checked); launch.py adds tools/bin to PATH."""
+    run(
+        [
+            python,
+            "-I",
+            PORTABLE / "bundle_open_computer_use.py",
+            plat,
+            portable,
+            PORTABLE / ".cache/ocu",
+        ],
+        cwd=REPO,
+    )
+
+
 def verify_package(unpacked: Path, node: str) -> None:
     resources = unpacked / "resources"
     sidecar = resources / "sidecar"
@@ -224,11 +240,14 @@ def verify_package(unpacked: Path, node: str) -> None:
     if {p.name for p in sidecar.iterdir()} != {
         "packages",
         "runtime",
+        "tools",
         "launch.py",
         "console-entry.py",
         "version.json",
     }:
         raise SystemExit("Unexpected files at the packaged sidecar root.")
+    if not (sidecar / "tools/bin/open-computer-use.exe").is_file():
+        raise SystemExit("Missing computer use runtime: tools/bin/open-computer-use.exe")
     check_metadata = """
 import {extractFile} from '@electron/asar';
 const metadata = JSON.parse(extractFile(process.argv[1], 'package.json'));

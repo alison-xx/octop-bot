@@ -954,6 +954,18 @@
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
+    "computer_use_list_apps": "List apps",
+    "computer_use_get_app_state": "Look at app",
+    "computer_use_click": "Click",
+    "computer_use_perform_secondary_action": "Secondary action",
+    "computer_use_scroll": "Scroll",
+    "computer_use_drag": "Drag",
+    "computer_use_type_text": "Type text",
+    "computer_use_press_key": "Press key",
+    "computer_use_set_value": "Set value",
+    "computer_use_select_text": "Select text",
+    "computer_use_query": "Find UI elements",
+    "computer_use_list_windows": "List windows",
     "browser_control": "Browser control",
     "send_file_to_user": "Send file",
     "mobile_screenshot": "Mobile screenshot",
@@ -1762,5 +1774,8 @@
       "approved_on_screen": "The user approved on screen; the task goes on. Say so briefly.",
       "rejected_on_screen": "The user refused on screen; that step will not happen. Say so briefly."
     }
+  },
+  "computer_use": {
+    "activity": "{action}…"
   }
 }
