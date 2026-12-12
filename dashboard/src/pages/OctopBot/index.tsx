@@ -64,7 +64,7 @@ import { useIsMobile } from "../../hooks/useIsMobile";
 import { useListPanelCollapsed } from "../../hooks/useListPanelCollapsed";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
 import { navAllowed } from "../../utils/permissions";
-import { isBotClient } from "../../utils/desktopBridge";
+import { isBotClient, isOctopTheme } from "../../utils/desktopBridge";
 import { BotCharacter, octopCharacter, GroupCharacter } from "./BotCharacter";
 import { useBotMotion } from "./useBotMotion";
 import { useBotInbox } from "./useBotInbox";
@@ -151,6 +151,8 @@ function Workspace() {
   const location = useLocation();
   const { agentId, threadId, groupId, friendView, friendId } = useParams();
   const standalone = isBotClient();
+  // A stock Octop server: no market, friends or groups (see isOctopTheme).
+  const theme = isOctopTheme();
   const onFriends =
     standalone && location.pathname.startsWith(BOT_HOME + "/friends");
   const [directoryTab, setDirectoryTab] = useState<"bots" | "friends">(
@@ -700,7 +702,7 @@ function Workspace() {
   const itemPick = useRef<(item: Item) => void>(() => {});
   const onItemPick = useCallback((item: Item) => itemPick.current(item), []);
   const serverInfo = useBotServerInfo(standalone);
-  const friends = useFriends(standalone && workspace !== null);
+  const friends = useFriends(standalone && !theme && workspace !== null);
   // Groups with friends live on the Lynxce cloud only.
   const groupFriends =
     serverInfo?.edition === "cloud" && friends.available
@@ -1242,7 +1244,7 @@ function Workspace() {
             onClick={() => setSearchOpen(true)}
           />
         )}
-        {standalone && navAllowed(user, "experts") && (
+        {standalone && !theme && navAllowed(user, "experts") && (
           <Button
             type="text"
             className={directory.iconButton}
@@ -1276,10 +1278,14 @@ function Workspace() {
                     { key: "bot", label: t("octopBot.newBot") },
                     ...(!standalone
                       ? [{ key: "managed", label: t("octopBot.newManaged") }]
+                      : theme
+                      ? []
                       : [{ key: "market", label: t("botMarket.menuEntry") }]),
                   ]
                 : []),
-              { key: "group", label: t("octopBot.newGroup") },
+              ...(theme
+                ? []
+                : [{ key: "group", label: t("octopBot.newGroup") }]),
             ],
             onClick: ({ key }) => {
               if (key === "market") {
@@ -1306,7 +1312,7 @@ function Workspace() {
           />
         </Dropdown>
       </div>
-      {standalone && !compactDirectory && (
+      {standalone && !theme && !compactDirectory && (
         <div className={friendStyles.tabs}>
           <Segmented
             value={directoryTab}
@@ -1419,6 +1425,7 @@ function Workspace() {
                   </Button>
                 )}
               {!compactDirectory &&
+                !theme &&
                 all.length === 1 &&
                 navAllowed(user, "experts") && (
                   <Button
@@ -1752,10 +1759,14 @@ function Workspace() {
           onChoose={setNewLook}
           onClose={close}
           onCreated={onBotCreated}
-          onBrowseMarket={() => {
-            close();
-            openMarket();
-          }}
+          onBrowseMarket={
+            theme
+              ? undefined
+              : () => {
+                  close();
+                  openMarket();
+                }
+          }
         />
       )}
       {dialog === "bot" && !standalone && (

@@ -18,7 +18,9 @@ import {
   isBotEdition,
   isBotOnlyDesktop,
   isBotWebClient,
+  isOctopTheme,
 } from "./utils/desktopBridge";
+import { THEME_LOCAL_LOGIN } from "./utils/botClientRoute";
 import AuthGuard from "./components/AuthGuard";
 import BrandLoading from "./components/BrandLoading";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
@@ -286,6 +288,9 @@ function ThemedApp() {
                   <Route path="/login/local" element={<LoginPage />} />
                   <Route path="/setup/local" element={<SetupPage />} />
                 </>
+              )}
+              {isOctopTheme() && (
+                <Route path={THEME_LOCAL_LOGIN} element={<LoginPage />} />
               )}
               <Route path="/login/oidc/complete" element={<OidcComplete />} />
               {/* Phones open a Bot's cloud computer here with a one-time ticket. */}

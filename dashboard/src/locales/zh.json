@@ -351,6 +351,26 @@
       "generic": "登录没有成功，请重试。"
     }
   },
+  "botTheme": {
+    "intro": "选择连接哪里的 Octop Bot。",
+    "lynxce": "灵策智算账号",
+    "lynxceHint": "云端 Bot、群聊和云电脑，与 bot.lynxce.cn 同一个账号。",
+    "local": "本机账号",
+    "localHint": "用这台 Octop 的用户名和密码登录，和这里的专家对话。",
+    "cloud": "云端实例",
+    "cloudHint": "连接你部署在云上的 Octop Bot。",
+    "cloudAddress": "云端实例地址",
+    "cloudOpen": "前往",
+    "cloudInvalid": "请输入以 http:// 或 https:// 开头的地址。",
+    "menuLynxce": "登录灵策智算",
+    "menuCloud": "连接云端实例",
+    "menuDefault": "切回 Octop 默认界面",
+    "defaultTitle": "切回 Octop 默认界面？",
+    "defaultBody": "这台服务器的所有用户都会改用 Octop 自带的控制台。以后可以在「应用设置 → 主题」里再选用 Octop Bot。",
+    "defaultOk": "切回",
+    "groupsHint": "群聊、Bot 市场和云电脑需要 Octop Bot 服务器。登录灵策智算或连接云端实例即可使用。",
+    "back": "返回选择登录方式"
+  },
   "botOnboarding": {
     "signingIntoCloud": "正在登录云端账号…",
     "openingCloud": "正在打开云端工作区…",

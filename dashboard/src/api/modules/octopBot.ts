@@ -1,4 +1,6 @@
 import { request, requestBlob, requestUpload } from "../request";
+import { isOctopTheme } from "../../utils/desktopBridge";
+import { saveThemeLayout, themeWorkspace } from "./themeWorkspace";
 
 export interface WorkspaceBot {
   computer?: "local" | "cloud";
@@ -276,9 +278,13 @@ function body(method: string, value: unknown): RequestInit {
 
 export const octopBotApi = {
   workspace: () =>
-    request<BotWorkspace>(root + "/workspace", { cache: "no-store" }),
+    isOctopTheme()
+      ? themeWorkspace()
+      : request<BotWorkspace>(root + "/workspace", { cache: "no-store" }),
   saveLayout: (layout: BotLayout) =>
-    request<BotLayout>(root + "/layout", body("PUT", layout)),
+    isOctopTheme()
+      ? Promise.resolve(saveThemeLayout(layout))
+      : request<BotLayout>(root + "/layout", body("PUT", layout)),
   createGroup: (group: NewBotGroup) =>
     request<BotGroup>(root + "/groups", body("POST", group)),
   updateGroup: (id: string, group: BotGroupPatch) =>

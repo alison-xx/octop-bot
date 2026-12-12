@@ -207,6 +207,30 @@ export function rememberBotLoginPath(path: string) {
   if (isBotClient())
     sessionStorage.setItem(RETURN_KEY, botClientDestination(path));
 }
+/** Octop theme build: sign in with an account of this Octop server. */
+export const THEME_LOCAL_LOGIN = "/login/octop";
+
+/**
+ * The sign-in page of a cloud Octop Bot instance from what someone typed:
+ * a bare host means https. Only http(s) addresses qualify; null otherwise.
+ */
+export function cloudLoginUrl(input: string): string | null {
+  const raw = input.trim();
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "https://" + raw,
+    );
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (!url.hostname || url.username || url.password) return null;
+  const base = url.pathname.replace(/\/+$/, "").replace(/\/login$/, "");
+  return url.origin + base + "/login";
+}
+
 export function loginDestination(fallback = "/chat", consume = true): string {
   if (!isBotClient()) return fallback;
   const saved = sessionStorage.getItem(RETURN_KEY);

@@ -248,7 +248,16 @@ export function isBotOnlyDesktop(): boolean {
 }
 
 export function isBotWebClient(): boolean {
-  return import.meta.env.VITE_OCTOP_BOT_WEB === "1";
+  return import.meta.env.VITE_OCTOP_BOT_WEB === "1" || isOctopTheme();
+}
+
+/**
+ * Built as a theme for a stock Octop server (VITE_OCTOP_THEME=1). That server
+ * has no Octop Bot API: the owner signs in with an Octop account and chats with
+ * its experts one to one. Lynxce and cloud sign-in open those servers instead.
+ */
+export function isOctopTheme(): boolean {
+  return import.meta.env.VITE_OCTOP_THEME === "1";
 }
 
 /** An Octop Bot build or shell, whichever surface is showing. */

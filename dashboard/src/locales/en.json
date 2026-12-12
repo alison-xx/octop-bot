@@ -351,6 +351,26 @@
       "generic": "The sign-in did not succeed. Please try again."
     }
   },
+  "botTheme": {
+    "intro": "Choose where your Octop Bot lives.",
+    "lynxce": "Lynxce account",
+    "lynxceHint": "Cloud Bots, group chats and cloud computers, with the same account as bot.lynxce.cn.",
+    "local": "Account on this server",
+    "localHint": "Sign in with your username and password on this Octop and chat with its experts.",
+    "cloud": "Cloud instance",
+    "cloudHint": "Connect to an Octop Bot you run in the cloud.",
+    "cloudAddress": "Cloud instance address",
+    "cloudOpen": "Open",
+    "cloudInvalid": "Enter an address that starts with http:// or https://.",
+    "menuLynxce": "Sign in with Lynxce",
+    "menuCloud": "Connect a cloud instance",
+    "menuDefault": "Back to the Octop dashboard",
+    "defaultTitle": "Switch back to the Octop dashboard?",
+    "defaultBody": "Everyone on this server will use the dashboard that ships with Octop. You can choose Octop Bot again under Application Settings → Themes.",
+    "defaultOk": "Switch back",
+    "groupsHint": "Group chats, the Bot market and cloud computers need an Octop Bot server. Sign in with Lynxce or connect a cloud instance to use them.",
+    "back": "Other ways to sign in"
+  },
   "botOnboarding": {
     "signingIntoCloud": "Signing in to your cloud account…",
     "openingCloud": "Opening your cloud workspace…",

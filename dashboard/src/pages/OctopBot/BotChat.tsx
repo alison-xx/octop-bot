@@ -38,7 +38,7 @@ import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatMessageTime } from "../../utils/formatMessageTime";
-import { isBotClient } from "../../utils/desktopBridge";
+import { isBotClient, isOctopTheme } from "../../utils/desktopBridge";
 import { BOT_HOME } from "../../utils/botClientRoute";
 import { canAccessPath } from "../../utils/permissions";
 import LazyMarkdown from "../../components/Markdown/LazyMarkdown";
@@ -483,7 +483,7 @@ export default function BotChat({
     botName: bot.name,
     botAvatar: <BotCharacter bot={bot} size={42} badges={false} />,
     threadId,
-    enabled: isBotClient() && !bot.preparing,
+    enabled: isBotClient() && !isOctopTheme() && !bot.preparing,
   });
   const host = useMemo(
     () => ({
