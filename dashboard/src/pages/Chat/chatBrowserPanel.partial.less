@@ -294,6 +294,11 @@
     max-width: 100% !important;
     box-sizing: border-box;
   }
+
+  /* The panel scrolls as a whole; no inner scroll box under empty space. */
+  [data-octop-view-scroll] {
+    max-height: none;
+  }
 }
 
 .dockToolUiMissing {

@@ -65,7 +65,7 @@ export default function BotViewRenderer(props: ToolRenderProps) {
           (r): r is Cell[] => Array.isArray(r) && r.every(cell),
         );
       content = (
-        <div className={styles.tableScroll}>
+        <div className={styles.tableScroll} data-octop-view-scroll="">
           <table aria-label={title}>
             <thead>
               <tr>
@@ -110,7 +110,7 @@ export default function BotViewRenderer(props: ToolRenderProps) {
           </Suspense>
           <details className={styles.chartData}>
             <summary>{t("octopBot.chartData")}</summary>
-            <div className={styles.tableScroll}>
+            <div className={styles.tableScroll} data-octop-view-scroll="">
               <table>
                 <thead>
                   <tr>

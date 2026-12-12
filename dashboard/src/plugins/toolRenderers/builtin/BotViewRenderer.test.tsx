@@ -42,7 +42,8 @@ describe("show_view in a native conversation", () => {
       html: '<h1>Report</h1><a href="https://example.com">Details</a><form action="https://example.com"></form>',
     });
     const frame = screen.getByTitle<HTMLIFrameElement>("Preview");
-    expect(frame.getAttribute("sandbox")).toBe("");
+    // Same origin only so the chat can size the frame; scripts stay blocked.
+    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
     expect(frame.srcdoc).toContain("Report");
     expect(frame.srcdoc).toContain("default-src 'none'");
     expect(frame.srcdoc).not.toContain("https://example.com");
