@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "../../../api/request";
 import type { HitlActionRequest } from "../../../api/types/hitl";
+import { isPendingThread } from "./useSessions";
 
 export interface ThreadExecution {
   phase: "idle" | "queued" | "running" | "waiting_approval";
@@ -26,7 +27,8 @@ export function useThreadExecution(
   const [execution, setExecution] = useState<ThreadExecution>(IDLE);
 
   useEffect(() => {
-    if (!agentId || !threadId) {
+    // A chat that has not reached the server yet has no execution to read.
+    if (!agentId || !threadId || isPendingThread(threadId)) {
       setExecution(IDLE);
       return;
     }

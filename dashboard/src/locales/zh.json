@@ -378,7 +378,15 @@
     "later": "暂不",
     "tipTitle": "解锁群聊和 Bot 市场",
     "tipBody": "登录灵策智算账号，拉 Bot 进群协作、从市场添加 Bot，还能用云电脑。",
-    "tipClose": "关闭提示"
+    "tipClose": "关闭提示",
+    "schedule": {
+      "daily": "每天 {{time}}",
+      "weekdays": "工作日 {{time}}",
+      "weekends": "周末 {{time}}",
+      "everyMinutes": "每 {{count}} 分钟",
+      "everyHours": "每 {{count}} 小时",
+      "once": "一次 · {{date}}"
+    }
   },
   "botOnboarding": {
     "signingIntoCloud": "正在登录云端账号…",

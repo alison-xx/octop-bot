@@ -378,7 +378,15 @@
     "later": "Not now",
     "tipTitle": "Unlock group chats and the Bot market",
     "tipBody": "Sign in with a Lynxce account to put Bots in group chats, add Bots from the market and use cloud computers.",
-    "tipClose": "Dismiss"
+    "tipClose": "Dismiss",
+    "schedule": {
+      "daily": "Daily at {{time}}",
+      "weekdays": "Weekdays at {{time}}",
+      "weekends": "Weekends at {{time}}",
+      "everyMinutes": "Every {{count}} min",
+      "everyHours": "Every {{count}} h",
+      "once": "Once · {{date}}"
+    }
   },
   "botOnboarding": {
     "signingIntoCloud": "Signing in to your cloud account…",

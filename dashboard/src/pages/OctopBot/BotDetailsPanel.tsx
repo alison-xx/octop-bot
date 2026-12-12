@@ -40,7 +40,7 @@ import {
 } from "../../utils/modelOptions";
 import { BotCharacter, type BotMotion } from "./BotCharacter";
 import { useLynxceStatus } from "../../hooks/useLynxceStatus";
-import { isBotOnlyDesktop } from "../../utils/desktopBridge";
+import { isBotOnlyDesktop, isOctopTheme } from "../../utils/desktopBridge";
 import styles from "./BotDetailsPanel.module.less";
 import BotActivityLibrary from "./BotActivityLibrary";
 import BotComputerCard from "./BotComputerCard";
@@ -210,11 +210,20 @@ export default function BotDetailsPanel({
           },
         ]
       : []),
-    { icon: MessagesSquare, label: t("octopBot.side"), open: onSide },
-    { icon: NotebookPen, label: t("octopBot.teamMemory"), open: onMemory },
-    ...(!bot.is_main
-      ? [{ icon: Shield, label: t("octopBot.privacy"), open: onPrivacy }]
-      : []),
+    // Side chat, team memory and group privacy need an Octop Bot server.
+    ...(isOctopTheme()
+      ? []
+      : [
+          { icon: MessagesSquare, label: t("octopBot.side"), open: onSide },
+          {
+            icon: NotebookPen,
+            label: t("octopBot.teamMemory"),
+            open: onMemory,
+          },
+          ...(!bot.is_main
+            ? [{ icon: Shield, label: t("octopBot.privacy"), open: onPrivacy }]
+            : []),
+        ]),
   ];
   const modelValue = defaultModelToForm(agent?.default_model);
   const items: ModelItem[] = (models ?? []).map((m) => ({
@@ -338,7 +347,8 @@ export default function BotDetailsPanel({
             </small>
           )}
         </section>
-        {agent?.is_owner === true && !agent.bridge && (
+        {/* Voice calls need an Octop Bot server; the theme build hides them. */}
+        {agent?.is_owner === true && !agent.bridge && !isOctopTheme() && (
           <BotVoiceSetting
             key={`voice-${bot.agent_id}`}
             agentId={bot.agent_id}
@@ -357,6 +367,8 @@ export default function BotDetailsPanel({
             />
           )}
         {!cloud &&
+          // The Bot's own computer is an Octop Bot server feature.
+          !isOctopTheme() &&
           agent?.kind === "expert" &&
           !agent.is_shared &&
           canAccessPath(user, "/remote-desktop/desktop") && (

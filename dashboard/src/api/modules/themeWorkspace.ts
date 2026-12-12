@@ -1,5 +1,10 @@
 import { request } from "../request";
-import type { BotLayout, BotWorkspace, WorkspaceBot } from "./octopBot";
+import type {
+  BotAppearance,
+  BotLayout,
+  BotWorkspace,
+  WorkspaceBot,
+} from "./octopBot";
 
 /**
  * Octop theme build: a stock Octop server has no Octop Bot API, so the
@@ -38,6 +43,153 @@ function readLayout(): BotLayout {
   return EMPTY_LAYOUT;
 }
 
+// Octop gives every expert this placeholder; Octop Bot draws a character instead.
+const PLACEHOLDER_ICON = "/experts/avatars/default.svg";
+type Look = { shape: string; color: string };
+const CHIEF_LOOK: Look = { shape: "octop", color: "rose" };
+// Same order and terms as the server's role presets (infra/agents/bot_appearance.py).
+const ROLE_LOOKS: [string[], Look][] = [
+  [
+    ["选题", "策划", "制片", "planner", "strategist"],
+    { shape: "sparkle", color: "orange" },
+  ],
+  [
+    ["文案", "写作", "撰稿", "编辑", "writer", "editor", "copywriter"],
+    { shape: "heart", color: "red" },
+  ],
+  [
+    ["视觉", "美术", "设计", "design", "illustrat"],
+    { shape: "cloud", color: "violet" },
+  ],
+  [
+    ["数据", "分析", "运营", "analytics", "analyst"],
+    { shape: "orb", color: "green" },
+  ],
+  [["调研", "研究", "research"], { shape: "bean", color: "blue" }],
+  [
+    ["工程", "开发", "程序", "代码", "engineer", "developer", "coder"],
+    { shape: "drop", color: "blue" },
+  ],
+  [["客服", "支持", "support", "service"], { shape: "bean", color: "orange" }],
+  [["翻译", "译者", "translat"], { shape: "cloud", color: "green" }],
+  [["测试", "质检", "tester", "qa"], { shape: "drop", color: "red" }],
+  [
+    ["法务", "律师", "合规", "legal", "lawyer"],
+    { shape: "orb", color: "black" },
+  ],
+  [
+    ["财务", "会计", "finance", "account"],
+    { shape: "sparkle", color: "green" },
+  ],
+  [
+    ["销售", "市场", "营销", "sales", "marketing"],
+    { shape: "heart", color: "violet" },
+  ],
+];
+const SHAPES = ["orb", "heart", "sparkle", "drop", "cloud", "bean"];
+const COLORS = ["red", "orange", "green", "blue", "violet"];
+const PALETTE = new Set([
+  ...COLORS,
+  ...[
+    "yellow",
+    "cyan",
+    "magenta",
+    "black",
+    "brown",
+    "gray",
+    "aurora",
+    "deepseek",
+  ],
+  ...["charcoal", "graphite", "rose", "sky", "tangerine", "cobalt"],
+]);
+
+/** The server's default character: Chief, a role preset, else a stable hash of the ID. */
+export function defaultLook(
+  agentId: string,
+  name: string,
+  chiefId: string,
+): Look {
+  if (agentId === chiefId) return CHIEF_LOOK;
+  const lower = name.toLowerCase();
+  for (const [terms, look] of ROLE_LOOKS)
+    if (terms.some((term) => lower.includes(term))) return look;
+  // Unsigned 32-bit arithmetic, as in the server's port of DS Bot characters.js.
+  let seed = 2166136261;
+  for (const char of agentId)
+    seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+  let value = Math.imul(seed ^ (seed >>> 16), 73244475) >>> 0;
+  value = Math.imul(value ^ (value >>> 13), 3266489909) >>> 0;
+  const shape = SHAPES[((value ^ (value >>> 16)) >>> 0) % SHAPES.length];
+  const t = (seed + 1831565813) >>> 0;
+  let n = Math.imul(t ^ (t >>> 15), 1 | t) >>> 0;
+  n = ((n + (Math.imul(n ^ (n >>> 7), 61 | n) >>> 0)) ^ n) >>> 0;
+  const color =
+    COLORS[Math.floor((((n ^ (n >>> 14)) >>> 0) * COLORS.length) / 2 ** 32)];
+  return { shape, color };
+}
+
+const LOOKS_KEY = "octop-bot:theme-looks";
+type Looks = { original: Record<string, Look>; picked: Record<string, Look> };
+
+function readLooks(): Looks {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOOKS_KEY) ?? "null");
+    if (saved?.original && saved?.picked) return saved as Looks;
+  } catch {
+    // A damaged value falls back to the default characters.
+  }
+  return { original: {}, picked: {} };
+}
+
+/** Theme build: a character the user picked lives in this browser; ``null`` resets it. */
+export function setThemeLook(
+  id: string,
+  look: Look | null,
+): BotAppearance | null {
+  const looks = readLooks();
+  if (look) looks.picked[id] = { shape: look.shape, color: look.color };
+  else delete looks.picked[id];
+  localStorage.setItem(LOOKS_KEY, JSON.stringify(looks));
+  return look && { ...look, source: "character" };
+}
+
+function firstLook(agent: OctopAgent, chiefId: string): Look {
+  const look = defaultLook(agent.agent_id, agent.name, chiefId);
+  const color =
+    look.shape !== "octop" &&
+    agent.color &&
+    (PALETTE.has(agent.color) || /^#[0-9a-f]{6}$/i.test(agent.color))
+      ? agent.color.toLowerCase()
+      : look.color;
+  return { shape: look.shape, color };
+}
+
+/**
+ * Like the Octop Bot server, a Bot keeps the character it got when first seen:
+ * Octop's expert editor saves a colour on every save, which must not repaint it.
+ */
+function appearances(agents: OctopAgent[], chiefId: string): BotAppearance[] {
+  const looks = readLooks();
+  let changed = false;
+  const result = agents.map((agent): BotAppearance => {
+    const picked = looks.picked[agent.agent_id];
+    if (picked) return { ...picked, source: "character" };
+    let original = looks.original[agent.agent_id];
+    if (
+      !original ||
+      (agent.agent_id === chiefId) !== (original.shape === "octop")
+    ) {
+      original = firstLook(agent, chiefId);
+      looks.original[agent.agent_id] = original;
+      changed = true;
+    }
+    const photo = !!agent.icon_url && agent.icon_url !== PLACEHOLDER_ICON;
+    return { ...original, source: photo ? "photo" : "character" };
+  });
+  if (changed) localStorage.setItem(LOOKS_KEY, JSON.stringify(looks));
+  return result;
+}
+
 /** The expert named Chief leads the workspace; otherwise the first one does. */
 function pickChief(agents: OctopAgent[]): string {
   const chief = agents.find((a) => a.name.trim().toLowerCase() === "chief");
@@ -49,14 +201,19 @@ export async function themeWorkspace(): Promise<BotWorkspace> {
     (agent) => agent.kind !== "team",
   );
   const chiefId = pickChief(agents);
-  const bots: WorkspaceBot[] = agents.map((agent) => ({
+  const looks = appearances(agents, chiefId);
+  const bots: WorkspaceBot[] = agents.map((agent, index) => ({
     agent_id: agent.agent_id,
     computer: "local",
+    avatar: looks[index],
     name: agent.name,
     description: agent.description ?? null,
     color: agent.color ?? null,
     icon_name: agent.icon_name ?? null,
-    icon_url: agent.icon_url ?? null,
+    icon_url:
+      agent.icon_url && agent.icon_url !== PLACEHOLDER_ICON
+        ? agent.icon_url
+        : null,
     kind: agent.kind ?? undefined,
     state: agent.state || "unknown",
     preparing: agent.state === "starting",

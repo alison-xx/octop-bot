@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as requestModule from "../request";
-import { saveThemeLayout, themeWorkspace } from "./themeWorkspace";
+import {
+  defaultLook,
+  saveThemeLayout,
+  setThemeLook,
+  themeWorkspace,
+} from "./themeWorkspace";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -46,4 +51,76 @@ describe("themeWorkspace", () => {
     expect(workspace.pinned).toEqual(["a1"]);
     expect(workspace.revision).toBe(1);
   });
+
+  it("draws the server's default characters instead of Octop's placeholder", async () => {
+    vi.spyOn(requestModule, "request").mockResolvedValue([
+      {
+        agent_id: "QKDC6Q",
+        name: "Chief",
+        icon_url: "/experts/avatars/default.svg",
+      },
+      {
+        agent_id: "A1B2C3",
+        name: "Helper",
+        icon_url: "/experts/avatars/default.svg",
+      },
+      { agent_id: "ZZZZZZ", name: "Bob", color: "cobalt" },
+      { agent_id: "P1", name: "Ada", icon_url: "/experts/avatars/ada.png" },
+    ]);
+    const [chief, helper, bob, ada] = (await themeWorkspace()).bots;
+    expect(chief).toMatchObject({
+      avatar: { shape: "octop", color: "rose", source: "character" },
+      icon_url: null,
+    });
+    expect(helper.avatar).toEqual({
+      shape: "orb",
+      color: "red",
+      source: "character",
+    });
+    // A palette color the expert already has wins over the hashed one.
+    expect(bob.avatar).toEqual({
+      shape: "orb",
+      color: "cobalt",
+      source: "character",
+    });
+    // A real picture stays a photo.
+    expect(ada.avatar?.source).toBe("photo");
+    expect(ada.icon_url).toBe("/experts/avatars/ada.png");
+  });
+
+  it("keeps a Bot's first character when Octop's editor saves a colour", async () => {
+    const agents: { agent_id: string; name: string; color?: string }[] = [
+      { agent_id: "A1B2C3", name: "Helper" },
+      { agent_id: "C1", name: "Chief" },
+    ];
+    vi.spyOn(requestModule, "request").mockImplementation(async () => agents);
+    expect((await themeWorkspace()).bots[0].avatar?.color).toBe("red");
+    // The expert editor writes black on save even when nobody picked a colour.
+    agents[0].color = "#000000";
+    expect((await themeWorkspace()).bots[0].avatar?.color).toBe("red");
+
+    setThemeLook("A1B2C3", { shape: "cloud", color: "violet" });
+    expect((await themeWorkspace()).bots[0].avatar).toEqual({
+      shape: "cloud",
+      color: "violet",
+      source: "character",
+    });
+    setThemeLook("A1B2C3", null);
+    expect((await themeWorkspace()).bots[0].avatar?.shape).toBe("orb");
+  });
+
+  it.each([
+    // Expected values come from the server's _default_character.
+    ["XYWJH1", "资料研究员", "bean", "blue"],
+    ["HRB8BD", "内容编辑", "heart", "red"],
+    ["A1B2C3", "Helper", "orb", "red"],
+    ["ZZZZZZ", "Bob", "orb", "orange"],
+    ["01JABCDEF", "小助手", "orb", "violet"],
+    ["agent_x9", "Nova", "bean", "green"],
+  ])(
+    "gives %s (%s) the same character as the server",
+    (id, name, shape, color) => {
+      expect(defaultLook(id, name, "QKDC6Q")).toEqual({ shape, color });
+    },
+  );
 });

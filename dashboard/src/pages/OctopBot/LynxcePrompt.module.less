@@ -15,16 +15,25 @@
   color: var(--bot-ink, var(--fn-text-primary));
   strong {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
     padding-inline-end: 20px;
     font-size: 13px;
     font-weight: 600;
+    line-height: 18px;
   }
   strong img {
+    flex: none;
     width: 16px;
     height: 16px;
+    margin-top: 1px;
     border-radius: 4px;
+  }
+  /* Larger text wraps at the space ("解锁群聊和 / Bot 市场"), never inside a word. */
+  strong span {
+    min-width: 0;
+    word-break: keep-all;
+    text-wrap: balance;
   }
   p {
     margin: 6px 0 10px;

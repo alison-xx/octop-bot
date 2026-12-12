@@ -54,7 +54,7 @@ export function LynxceTip() {
       </button>
       <strong id="bot-lynxce-tip">
         <img src={lynxceLogo} alt="" />
-        {t("botTheme.tipTitle")}
+        <span>{t("botTheme.tipTitle")}</span>
       </strong>
       <p>{t("botTheme.tipBody")}</p>
       <Button
