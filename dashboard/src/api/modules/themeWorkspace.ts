@@ -153,11 +153,15 @@ export function setThemeLook(
   return look && { ...look, source: "character" };
 }
 
+// Octop's expert editor saves its default swatch ("rose") as black: no colour was chosen.
+const UNSET_COLOR = "#000000";
+
 function firstLook(agent: OctopAgent, chiefId: string): Look {
   const look = defaultLook(agent.agent_id, agent.name, chiefId);
   const color =
     look.shape !== "octop" &&
     agent.color &&
+    agent.color.toLowerCase() !== UNSET_COLOR &&
     (PALETTE.has(agent.color) || /^#[0-9a-f]{6}$/i.test(agent.color))
       ? agent.color.toLowerCase()
       : look.color;

@@ -89,14 +89,15 @@ describe("themeWorkspace", () => {
   });
 
   it("keeps a Bot's first character when Octop's editor saves a colour", async () => {
+    // The expert editor saves black (its default swatch) when nobody picked a colour.
     const agents: { agent_id: string; name: string; color?: string }[] = [
-      { agent_id: "A1B2C3", name: "Helper" },
+      { agent_id: "A1B2C3", name: "Helper", color: "#000000" },
       { agent_id: "C1", name: "Chief" },
     ];
     vi.spyOn(requestModule, "request").mockImplementation(async () => agents);
     expect((await themeWorkspace()).bots[0].avatar?.color).toBe("red");
-    // The expert editor writes black on save even when nobody picked a colour.
-    agents[0].color = "#000000";
+    // A colour saved later does not repaint the Bot, as on the server.
+    agents[0].color = "#e85d75";
     expect((await themeWorkspace()).bots[0].avatar?.color).toBe("red");
 
     setThemeLook("A1B2C3", { shape: "cloud", color: "violet" });
