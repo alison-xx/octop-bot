@@ -45,6 +45,7 @@ BACKEND_POLICY_TYPES: tuple[str, ...] = (
     "docker",
     "opensandbox",
     "cubesandbox",
+    "e2b_compat",
 )
 _BACKEND_POLICY_TYPE_SET = frozenset(BACKEND_POLICY_TYPES)
 # ``bot_cloud`` (Octop Bot cloud) is an S3-compatible object store under the hood.

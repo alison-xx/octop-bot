@@ -73,6 +73,10 @@ async def srv(tmp_path: Path):
         ("GET", "/api/admin/app-config", True),
         ("PUT", "/api/admin/app-config", False),
         ("PUT", "/api/admin/app-config/raw", False),
+        ("GET", "/api/admin/themes", True),
+        ("POST", "/api/admin/themes", False),
+        ("PUT", "/api/admin/themes/active", False),
+        ("DELETE", "/api/admin/themes/custom-theme", False),
         ("PUT", "/api/settings/captcha", False),
         ("PUT", "/api/settings/webauthn", False),
         # Octop Bot: tokens and the whole Bot client API stay with the person.

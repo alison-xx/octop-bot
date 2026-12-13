@@ -41,6 +41,9 @@ _DENIED_SEGMENTS = frozenset({"password", "reset-password", "mfa", "passkey", "p
 # (``config.json`` form and raw text, captcha, WebAuthn). Agents may read them.
 _DENIED_WRITE_PREFIXES = (
     "/api/admin/app-config",
+    # Octop Bot: installing or switching a frontend theme replaces the script every
+    # signed-in user loads.
+    "/api/admin/themes",
     "/api/settings/captcha",
     "/api/settings/webauthn",
 )

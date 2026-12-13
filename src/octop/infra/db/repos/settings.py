@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from octop.infra.db.pool import DatabasePool
+from octop.infra.db.repos.secrets import put_secret
 
 
 class SettingsRepo:
@@ -21,7 +22,13 @@ class SettingsRepo:
     def set(self, key: str, value: str) -> None:
         self.set_many({key: value})
 
-    def set_many(self, values: dict[str, str], *, delete: Iterable[str] = ()) -> None:
+    def set_many(
+        self,
+        values: dict[str, str],
+        *,
+        delete: Iterable[str] = (),
+        sealed_secrets: dict[str, bytes] | None = None,
+    ) -> None:
         with self._db.transaction() as conn:
             if delete:
                 conn.executemany("DELETE FROM settings WHERE key=?", ((key,) for key in delete))
@@ -30,6 +37,9 @@ class SettingsRepo:
                 " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 list(values.items()),
             )
+            if sealed_secrets:
+                for key, value in sealed_secrets.items():
+                    put_secret(conn, key, value)
 
     def delete(self, key: str) -> None:
         with self._db.transaction() as conn:

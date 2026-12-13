@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -98,6 +100,7 @@ class CronDeliveryCommand:
     task_type: CronTaskType
     model: str | None
     mcp_servers: tuple[str, ...]
+    knowledge_base_ids: tuple[str, ...] = ()
     allow_all: bool = False
     script_lang: str | None = None
     script_source: str | None = None
@@ -383,6 +386,31 @@ class CronDeliveryService:
             return tr("cron.script.needs_cloud_computer", locale)
         return tr("cron.script.unreadable", locale, path=exc.detail or command.script_path or "")
 
+    @asynccontextmanager
+    async def _trajectory_turn(
+        self,
+        *,
+        command: CronDeliveryCommand,
+        session: SessionRow,
+        request: dict[str, Any],
+        usage: UsageTracker,
+    ) -> AsyncIterator[Any]:
+        from octop.infra.gateway.process.processor import GlobalProcessor
+
+        processor = getattr(self._gateway, "processor", None)
+        if isinstance(processor, GlobalProcessor):
+            async with processor.trajectory_turn(
+                agent_id=command.agent_id,
+                thread_id=session.thread_id,
+                usage_tracker=usage,
+                user_content=command.prompt,
+                source="cron",
+                request=request,
+            ) as traj:
+                yield traj
+            return
+        yield None
+
     async def _deliver_agent(
         self,
         command: CronDeliveryCommand,
@@ -398,48 +426,56 @@ class CronDeliveryService:
         pause: dict[str, Any] | None = None
         saw_tool_call = False
         emitted_tool_error_ids: set[str] = set()
-        try:
-            from octop.infra.connectors.gateway.adapters.agently_cli import write_scope
+        async with self._trajectory_turn(
+            command=command,
+            session=session,
+            request=request,
+            usage=usage,
+        ) as traj:
+            try:
+                from octop.infra.connectors.gateway.adapters.agently_cli import write_scope
 
-            store = getattr(self._agent_manager, "_hitl_session_store", None)
-            policy = ephemeral_hitl_policy(
-                store if command.allow_all else None,
-                session.thread_id,
-                HitlSessionPolicy(mode="allow_all"),
-            )
-            with background_computer_turn(
-                session.user_id, command.agent_id, session.thread_id
-            ) as turn:
-                with write_scope(allowed=False), policy:
-                    async for chunk in self._agent_manager.stream(command.agent_id, request):
-                        tracker.observe(chunk)
-                        usage.observe(chunk)
-                        kind = chunk.get("type")
-                        if kind == "tool_call_chunk":
-                            saw_tool_call = True
-                        elif kind == "tool_result":
-                            log_failed_tool_results(
-                                chunk,
-                                agent_id=command.agent_id,
-                                thread_id=session.thread_id,
-                                seen=emitted_tool_error_ids,
-                                live=saw_tool_call,
-                            )
-                        if kind in ("token", "delta"):
-                            parts.append(str(chunk.get("content") or chunk.get("text") or ""))
-                        elif kind == "hitl_required":
-                            raw = chunk.get("request")
-                            pause = raw if isinstance(raw, dict) else {}
-                if pause is not None:
-                    await self._wait_for_user(command, session, pause, turn, previous_takeover)
-            outbound = strip_thinking("".join(parts)).strip()
-            if not outbound:
-                raise RuntimeError("cron agent run produced no visible response")
-        finally:
-            # ``fresh_thread`` already put an empty thread on the session, so a run
-            # that raised before this left a conversation with no rows at all.
-            self._project_best_effort(session.thread_id, tracker.inputs)
-            self._remember_thread_title(session, command)
+                store = getattr(self._agent_manager, "_hitl_session_store", None)
+                policy = ephemeral_hitl_policy(
+                    store if command.allow_all else None,
+                    session.thread_id,
+                    HitlSessionPolicy(mode="allow_all"),
+                )
+                with background_computer_turn(
+                    session.user_id, command.agent_id, session.thread_id
+                ) as turn:
+                    with write_scope(allowed=False), policy:
+                        async for chunk in self._agent_manager.stream(command.agent_id, request):
+                            tracker.observe(chunk)
+                            usage.observe(chunk)
+                            if traj is not None:
+                                await traj.observe(chunk)
+                            kind = chunk.get("type")
+                            if kind == "tool_call_chunk":
+                                saw_tool_call = True
+                            elif kind == "tool_result":
+                                log_failed_tool_results(
+                                    chunk,
+                                    agent_id=command.agent_id,
+                                    thread_id=session.thread_id,
+                                    seen=emitted_tool_error_ids,
+                                    live=saw_tool_call,
+                                )
+                            if kind in ("token", "delta"):
+                                parts.append(str(chunk.get("content") or chunk.get("text") or ""))
+                            elif kind == "hitl_required":
+                                raw = chunk.get("request")
+                                pause = raw if isinstance(raw, dict) else {}
+                    if pause is not None:
+                        await self._wait_for_user(command, session, pause, turn, previous_takeover)
+                outbound = strip_thinking("".join(parts)).strip()
+                if not outbound:
+                    raise RuntimeError("cron agent run produced no visible response")
+            finally:
+                # ``fresh_thread`` already put an empty thread on the session, so a run
+                # that raised before this left a conversation with no rows at all.
+                self._project_best_effort(session.thread_id, tracker.inputs)
+                self._remember_thread_title(session, command)
         if usage.usage is not None:
             agent_row = self._repos.agent_repo.get(command.agent_id)
             user_row = self._repos.user_repo.get(session.user_id)
@@ -739,12 +775,13 @@ class CronDeliveryService:
             user_id=session.user_id,
             channel_type=session.channel_type,
         )
+        explicit = [kb.strip() for kb in command.knowledge_base_ids if kb.strip()]
         attach_turn_knowledge(
             request,
             knowledge_repo=self._repos.knowledge_repo,
             user_id=session.user_id,
             is_admin=is_admin,
-            explicit_ids=None,
+            explicit_ids=explicit or None,
             extra_ids=self._agent_manager.default_knowledge_base_ids(command.agent_id),
             locale=locale,
             repos=self._repos,
@@ -994,6 +1031,9 @@ def command_from_row(row: Any) -> CronDeliveryCommand:
         task_type=normalize_cron_task_type(str(row.task_type)),
         model=str(row.model) if row.model else None,
         mcp_servers=tuple(str(name) for name in row.mcp_servers),
+        knowledge_base_ids=tuple(
+            str(kb) for kb in (getattr(row, "knowledge_base_ids", None) or ())
+        ),
         allow_all=bool(getattr(row, "allow_all", False)),
         script_lang=getattr(row, "script_lang", None),
         script_source=getattr(row, "script_source", None),

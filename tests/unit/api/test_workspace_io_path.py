@@ -12,6 +12,7 @@ from octop.api.routers.workspace import (
     _assert_workspace_mutable,
     _guard_workspace_read,
     _workspace_io_path,
+    _workspace_virtual_roots,
 )
 from octop.infra.agents.workspace.dir import (
     assert_authorized_workspace_root,
@@ -309,31 +310,56 @@ def test_is_authorized_workspace_root_rejects_symlinked_agent_dir(tmp_path: Path
 
 
 @posix_only
-def test_a_workspace_under_the_servers_own_home_stays_readable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_linux_root_and_overridden_home_workspace_authorization(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Octop running as root keeps workspaces in /root/.octop; /root/ is denied otherwise."""
-    from octop.infra.gateway.media import backend_files
+    octop_root = Path("/root/.octop")
+    paths = PathLayout(octop_root)
+    own_ws = octop_root / "agents" / "agentA"
+    monkeypatch.setenv("OCTOP_HOME", str(octop_root))
 
-    home = Path(os.path.realpath(tmp_path)) / "root"
-    ws = home / ".octop" / "agents" / "demo"
-    ws.mkdir(parents=True)
-    (ws / "SOUL.md").write_text("hi", encoding="utf-8")
-    (home / "secret.txt").write_text("no", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("OCTOP_HOME", str(home / ".octop"))
-    home_prefix = home.as_posix().lower() + "/"
-    monkeypatch.setattr(
-        backend_files,
-        "_DENIED_HOST_DOWNLOAD_PREFIXES",
-        (*backend_files._DENIED_HOST_DOWNLOAD_PREFIXES, home_prefix),
+    # 1) Typical Linux root deployment: HOME=/root, OCTOP_HOME=/root/.octop.
+    monkeypatch.setattr("octop.infra.utils.host_dirs.Path.home", lambda: Path("/root"))
+    assert is_authorized_workspace_root(own_ws, {}, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(Path("/root"), {}, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(octop_root, {}, paths=paths, agent_id="agentA")
+    assert not is_authorized_workspace_root(
+        octop_root / "agents" / "agentB", {}, paths=paths, agent_id="agentA"
     )
 
-    assert is_allowed_workspace_path(".", workspace=ws)
-    assert is_allowed_workspace_path("SOUL.md", workspace=ws)
-    assert is_allowed_host_download_abs_path(str(ws / "SOUL.md"), workspace=ws)
-    assert not is_allowed_host_download_abs_path(str(home / "secret.txt"), workspace=ws)
+    # 2) OCTOP_HOME=/root/.octop while HOME is overridden (e.g. /data).
+    monkeypatch.setattr("octop.infra.utils.host_dirs.Path.home", lambda: Path("/data"))
+    assert_safe_workspace_dir(str(own_ws), {}, paths=paths, agent_id="agentA")
+    assert is_authorized_workspace_root(own_ws, {}, paths=paths, agent_id="agentA")
+    with pytest.raises(OctopError):
+        assert_safe_workspace_dir("/root/.ssh", {}, paths=paths, agent_id="agentA")
 
-    other = home / ".octop" / "agents" / "other"
-    other.mkdir()
-    assert not is_allowed_host_download_abs_path(str(other / "x.md"), workspace=ws)
+
+def test_workspace_virtual_roots_extraction() -> None:
+    from types import SimpleNamespace
+
+    docker_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(sandbox_fs=True, _workspace_root="/workspace"),
+    )
+    assert _workspace_virtual_roots(docker_ws) == ("/workspace",)
+
+    cube_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(sandbox_fs=True, sandbox_workspace_dir="/workspace"),
+    )
+    assert _workspace_virtual_roots(cube_ws) == ("/workspace",)
+
+    composite_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(
+            default=SimpleNamespace(sandbox_fs=True, _workspace_root="/workspace")
+        ),
+    )
+    assert _workspace_virtual_roots(composite_ws) == ("/workspace",)
+
+    local_ws = SimpleNamespace(
+        workspace_dir=Path("/tmp/host-ws"),
+        backend=SimpleNamespace(sandbox_fs=False, _workspace_root="/tmp/host-ws"),
+    )
+    assert _workspace_virtual_roots(local_ws) == ()
