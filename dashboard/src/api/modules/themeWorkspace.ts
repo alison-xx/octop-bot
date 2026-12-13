@@ -223,12 +223,26 @@ function teamGroup(team: OctopTeam, experts: Set<string>): BotGroup {
   };
 }
 
+let creatingChief: Promise<OctopAgent> | null = null;
+
+/** A user with no experts gets a Chief, so the workspace always has a Bot to open. */
+function createChief(): Promise<OctopAgent> {
+  creatingChief ??= request<OctopAgent>("/agents", {
+    method: "POST",
+    body: JSON.stringify({ name: "Chief" }),
+  }).finally(() => {
+    creatingChief = null;
+  });
+  return creatingChief;
+}
+
 export async function themeWorkspace(): Promise<BotWorkspace> {
   const [all, teams] = await Promise.all([
     request<OctopAgent[]>("/agents"),
     request<OctopTeam[]>("/teams"),
   ]);
-  const agents = all.filter((agent) => agent.kind !== "team");
+  let agents = all.filter((agent) => agent.kind !== "team");
+  if (agents.length === 0) agents = [await createChief()];
   const chiefId = pickChief(agents);
   const looks = appearances(agents, chiefId);
   const bots: WorkspaceBot[] = agents.map((agent, index) => ({

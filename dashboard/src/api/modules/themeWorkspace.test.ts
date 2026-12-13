@@ -63,6 +63,24 @@ describe("themeWorkspace", () => {
     });
   });
 
+  it("creates a Chief when the user has no experts", async () => {
+    const chief = { agent_id: "c1", name: "Chief", state: "unknown" };
+    vi.spyOn(requestModule, "request").mockImplementation(
+      async (path, init) => {
+        if (path === "/teams") return [];
+        return init?.method === "POST" ? chief : [];
+      },
+    );
+    const workspace = await themeWorkspace();
+    expect(requestModule.request).toHaveBeenCalledWith("/agents", {
+      method: "POST",
+      body: JSON.stringify({ name: "Chief" }),
+    });
+    expect(workspace.chief_id).toBe("c1");
+    expect(workspace.bots).toHaveLength(1);
+    expect(workspace.bots[0]).toMatchObject({ agent_id: "c1", is_main: true });
+  });
+
   it("falls back to the first expert and keeps the layout in this browser", async () => {
     serve([{ agent_id: "a1", name: "Writer" }]);
     const saved = saveThemeLayout({
