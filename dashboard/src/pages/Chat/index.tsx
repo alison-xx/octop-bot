@@ -132,6 +132,8 @@ import { useHistoryMigration } from "./hooks/useHistoryMigration";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import { apiErrorMessage } from "../../utils/apiError";
 import PwaInstallPrompt from "../../components/PwaInstallPrompt";
+import { TodoListView } from "../../components/TodoProgressPanel";
+import { latestTodoPlan } from "../../utils/parseWriteTodos";
 import { promptNeedsUserInput } from "../../utils/quickInputPrefill";
 import { OPEN_NAV_RECORDS_EVENT } from "../../layouts/chatHistoryRail";
 import {
@@ -473,6 +475,9 @@ function ChatPageInner() {
     [messages],
   );
   const pendingAsk = useMemo(() => findPendingAsk(messages), [messages]);
+  const todoPlan = useMemo(() => latestTodoPlan(messages), [messages]);
+  const todoPlanLive =
+    Boolean(todoPlan?.inLatestTurn) && (isStreaming || liveSpeakers.length > 0);
 
   const refreshBrowserRef = useRef<() => void>(() => {});
 
@@ -2200,6 +2205,15 @@ function ChatPageInner() {
                   <LocalExecutionBar
                     agentId={resolvedAgentId}
                     threadId={activeThreadId}
+                  />
+                ) : null
+              }
+              taskDock={
+                todoPlan ? (
+                  <TodoListView
+                    key={activeThreadId ?? ""}
+                    items={todoPlan.items}
+                    isStreaming={todoPlanLive}
                   />
                 ) : null
               }

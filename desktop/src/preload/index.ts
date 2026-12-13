@@ -9,6 +9,7 @@ import {
   type ClientSettings,
   type IssuedSession,
   type PlatformInfo,
+  type ShellUpdateProgress,
   type UpdateCheckResult,
   type WindowChromeTheme,
   type WorkbuddyLoginResult,
@@ -224,6 +225,10 @@ const bridge = {
   },
   installUpdate(): Promise<void> {
     return ipcRenderer.invoke(IPC_CHANNELS.installUpdate);
+  },
+  /** Download, service-exit, and handoff progress for the settings page. */
+  onUpdateProgress(callback: (progress: ShellUpdateProgress) => void): () => void {
+    return subscribe(IPC_CHANNELS.updateProgress, callback);
   },
   /**
    * Octop Bot background updates. The page reads the state and asks for a

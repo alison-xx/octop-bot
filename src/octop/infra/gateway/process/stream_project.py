@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -110,6 +110,7 @@ async def _project_chunks(
     hitl_coordinator: HitlChannelCoordinator | None,
     hitl_ctx: HitlStreamContext | None,
     turn: BackgroundComputerTurn | None = None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
     tool_state = _ToolProjectionState()
@@ -141,6 +142,8 @@ async def _project_chunks(
             usage_tracker.observe(chunk)
         if history_tracker is not None:
             history_tracker.observe(chunk)
+        if chunk_observer is not None:
+            await chunk_observer(chunk)
         ctype: str = chunk.get("type", "")
         node: str | None = chunk.get("node")
 
@@ -280,6 +283,7 @@ def project_stream(
     projection_state: StreamProjectionState | None = None,
     hitl_coordinator: HitlChannelCoordinator | None = None,
     hitl_ctx: HitlStreamContext | None = None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     del media_backend  # IM tool media uses agent.backend directly
     thread_id = hitl_ctx.thread_id if hitl_ctx is not None else ""
@@ -294,6 +298,7 @@ def project_stream(
         projection_state=projection_state,
         hitl_coordinator=hitl_coordinator,
         hitl_ctx=hitl_ctx,
+        chunk_observer=chunk_observer,
     )
 
 
@@ -309,6 +314,7 @@ def project_resume_stream(
     projection_state: StreamProjectionState | None = None,
     hitl_coordinator: HitlChannelCoordinator | None = None,
     hitl_ctx: HitlStreamContext | None = None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     return _project_turn(
         agent_manager,
@@ -321,6 +327,7 @@ def project_resume_stream(
         projection_state=projection_state,
         hitl_coordinator=hitl_coordinator,
         hitl_ctx=hitl_ctx,
+        chunk_observer=chunk_observer,
     )
 
 
@@ -336,6 +343,7 @@ async def _project_turn(
     projection_state: StreamProjectionState | None,
     hitl_coordinator: HitlChannelCoordinator | None,
     hitl_ctx: HitlStreamContext | None,
+    chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     external_im = (
         hitl_ctx is not None
@@ -366,6 +374,7 @@ async def _project_turn(
             hitl_coordinator=hitl_coordinator,
             hitl_ctx=hitl_ctx,
             turn=turn,
+            chunk_observer=chunk_observer,
         )
         try:
             async for ev in chunk_stream:

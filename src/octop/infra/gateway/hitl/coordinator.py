@@ -604,6 +604,7 @@ class HitlChannelCoordinator:
         projection_state: Any | None = None,
         outcome: HitlAnswerOutcome | None = None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None = None,
+        chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         """Collect one IM answer and resume only after the final question."""
         from octop.infra.gateway.process.stream_project import (
@@ -666,6 +667,7 @@ class HitlChannelCoordinator:
             projection_state=state,
             hitl_coordinator=self,
             hitl_ctx=hitl_ctx,
+            chunk_observer=chunk_observer,
         )
         try:
             async for ev in resume_stream:
@@ -692,6 +694,7 @@ class HitlChannelCoordinator:
         outcome: HitlSlashOutcome | None = None,
         history_finalize: Any | None = None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None = None,
+        chunk_observer: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         lang = normalize_locale(locale)
         if cmd.name == "pending":
@@ -715,6 +718,7 @@ class HitlChannelCoordinator:
             outcome=outcome,
             history_finalize=history_finalize,
             member_hitl=member_hitl,
+            chunk_observer=chunk_observer,
         ):
             yield ev
 
@@ -729,6 +733,7 @@ class HitlChannelCoordinator:
         outcome: HitlSlashOutcome | None = None,
         history_finalize: Any | None = None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None = None,
+        chunk_observer: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         """Decide the latest pending tool approval from a whole-message phrase."""
         lang = normalize_locale(locale)
@@ -751,6 +756,7 @@ class HitlChannelCoordinator:
             outcome=outcome,
             history_finalize=history_finalize,
             member_hitl=member_hitl,
+            chunk_observer=chunk_observer,
         ):
             yield ev
 
@@ -767,6 +773,7 @@ class HitlChannelCoordinator:
         outcome: HitlSlashOutcome | None,
         history_finalize: Any | None,
         member_hitl: Callable[[str, list[dict[str, Any]]], bool] | None,
+        chunk_observer: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AsyncIterator[MessageEvent]:
         record = self._resolve_slash_record(ctx, approve=approve, arg=arg, lang=lang)
         if isinstance(record, MessageEvent):
@@ -843,6 +850,11 @@ class HitlChannelCoordinator:
                 projection_state=projection_state,
                 hitl_coordinator=self,
                 hitl_ctx=hitl_ctx,
+                chunk_observer=(
+                    (lambda chunk: chunk_observer(thread_id, chunk))
+                    if chunk_observer is not None
+                    else None
+                ),
             )
             try:
                 async for ev in resume_stream:

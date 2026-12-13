@@ -80,6 +80,15 @@ export type WorkbuddyLoginResult =
   | { ok: true; code: string }
   | { ok: false; reason: "cancelled" | "denied" | "failed" };
 
+export type ShellUpdatePhase = "downloading" | "stopping" | "installing" | "error";
+
+/** Progress for the settings page. The taskbar still mirrors the download. */
+export interface ShellUpdateProgress {
+  phase: ShellUpdatePhase;
+  /** 0–100 while a phase is moving; null when the phase has no quantity. */
+  percent: number | null;
+}
+
 export interface UpdateCheckResult {
   status: "update-available" | "up-to-date" | "error";
   currentVersion: string;
@@ -117,6 +126,7 @@ export const IPC_CHANNELS = {
   openDirectoryPicker: "octop:open-directory-picker",
   openFilePicker: "octop:open-file-picker",
   onBackendReady: "octop:backend-ready",
+  updateProgress: "octop:update-progress",
   windowChromeTheme: "octop:window-chrome-theme",
   windowChromeFullscreen: "octop:window-chrome-fullscreen",
   clientSettingsGet: "octop:client-settings:get",

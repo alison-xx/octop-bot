@@ -162,6 +162,8 @@ interface ChatInputProps {
   managed?: boolean;
   /** Quiet controls sitting on the top edge of the composer. */
   leading?: ReactNode;
+  /** Task card docked right above the input box. */
+  taskDock?: ReactNode;
 }
 
 const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
@@ -225,6 +227,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       contextUsedTokens = null,
       contextMaxTokens = 128_000,
       leading = null,
+      taskDock = null,
       decisionSaved = 0,
       managed = false,
     },
@@ -927,6 +930,9 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       >
         {leading ? (
           <div className={styles.composerLeading}>{leading}</div>
+        ) : null}
+        {taskDock ? (
+          <div className={styles.composerTaskDock}>{taskDock}</div>
         ) : null}
         <div
           className={cx(

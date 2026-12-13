@@ -161,12 +161,13 @@ async def test_run_now_records_last_status(env: Any) -> None:
     assert r.status_code == 204
 
     # The HTTP route schedules the job and returns before its status is committed.
+    body: dict[str, Any] = {}
     async with asyncio.timeout(10):
         while True:
             r = await c.get(f"/api/agents/{aid}/cron/{cid}", headers=alice_auth)
             assert r.status_code == 200
             body = r.json()
-            if body["last_status"] is not None:
+            if body["last_status"] is not None and body["last_run_at"] is not None:
                 break
             await asyncio.sleep(0.05)
     # CronJob.run() writes a status string ("ok" / "error" / etc.) — assert

@@ -12,8 +12,8 @@
  */
 
 import "@testing-library/jest-dom/vitest";
-import { afterEach, vi } from "vitest";
-import { cleanup, configure } from "@testing-library/react";
+import { act, cleanup, configure } from "@testing-library/react";
+import { afterEach, beforeEach, vi } from "vitest";
 
 // CI runners are slower than a dev machine: give findBy*/waitFor 5 s instead
 // of 1 s before a heavy render (antd portals, long lists) counts as missing.
@@ -73,8 +73,37 @@ vi.mock("react-i18next", async (importOriginal) => {
   };
 });
 
-afterEach(() => {
+// Static antd message/notification render in their own React root, outside the
+// tree Testing Library cleans up. The auto-close timer then calls setState
+// after vitest has torn down jsdom and throws "window is not defined".
+// duration 0 never arms that timer. Destroy any notice that did reach the
+// document so the next test does not see a toast that will never expire.
+let antdNoticeDurationConfigured = false;
+
+beforeEach(async () => {
+  if (antdNoticeDurationConfigured || typeof document === "undefined") return;
+  const { message, notification } = await import("antd");
+  act(() => {
+    message.config({ duration: 0 });
+    notification.config({ duration: 0 });
+  });
+  antdNoticeDurationConfigured = true;
+});
+
+afterEach(async () => {
   cleanup();
+  if (typeof document === "undefined") return;
+  if (
+    !document.querySelector(".ant-message") &&
+    !document.querySelector(".ant-notification")
+  ) {
+    return;
+  }
+  const { message, notification } = await import("antd");
+  act(() => {
+    message.destroy();
+    notification.destroy();
+  });
 });
 
 if (typeof window !== "undefined") {
