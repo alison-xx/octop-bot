@@ -245,7 +245,7 @@ for name in ('octop','octop_harness','octop_memory','octop_gateway','octop_brows
     if not origin.is_relative_to(root): raise RuntimeError(f'{name} comes from outside the bundle: {origin}')
 from importlib.metadata import version
 from octop_harness.backends.workspace import BackendWorkspace
-assert version('octop-harness') == '1.0.11+bounded.1'
+assert version('octop-harness') == '1.0.15+bounded.1'
 assert callable(BackendWorkspace.adownload_bytes_capped)
 assert (root/'packages/octop/dashboard/index.html').is_file()
 assert pathlib.Path(sys.base_prefix).resolve() == (root/'runtime')

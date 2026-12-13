@@ -897,14 +897,16 @@ async def _complete_codex_oauth_flow(
                 "error": str(exc),
             }
             return False, str(exc), None
-        except Exception as exc:
+        except Exception:
             logger.exception("Sign in with ChatGPT callback failed")
+            # The traceback stays in the log; the client only gets a fixed message.
+            message = "Unexpected error while completing sign-in."
             flow.result = {
                 "status": "error",
                 "code": "callback_failed",
-                "error": str(exc),
+                "error": message,
             }
-            return False, "Unexpected error while completing sign-in.", None
+            return False, message, None
 
         pid = apply_codex_credentials(server.services, paths, cred)
         catalog = await sync_codex_catalog(server.services, access_token=cred["access_token"])
