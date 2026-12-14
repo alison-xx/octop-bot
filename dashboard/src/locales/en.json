@@ -11551,6 +11551,16 @@
           "paused": "Paused",
           "none": "Not started"
         }
+      },
+      "cloud": {
+        "membersDescription": "Departments and members come from your Lynxce enterprise and are read-only here. After adding people, moving departments or changing roles in Lynxce, reload this page.",
+        "usageDescription": "Credits each member spent this month, and the monthly quotas you set. Lynxce enforces quotas on every model call and cloud computer.",
+        "noMembers": "No members in the enterprise yet",
+        "roles": {
+          "owner": "Owner",
+          "admin": "Admin",
+          "member": "Member"
+        }
       }
     }
   },

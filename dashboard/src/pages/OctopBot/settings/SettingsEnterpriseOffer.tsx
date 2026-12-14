@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import type { EnterpriseDiscovery } from "../../../api/modules/botEnterprise";
 import { useEnterpriseDiscovery } from "../useEnterpriseDiscovery";
 import settings from "../BotClientSettings.module.less";
+import SettingsEnterpriseCloud from "./SettingsEnterpriseCloud";
 import styles from "./SettingsEnterprise.module.less";
 
 const FALLBACK_PRICING = "https://octop-bot.lynxce.cn/pricing.html#enterprise";
@@ -66,9 +67,12 @@ export default function SettingsEnterpriseOffer() {
   };
   const organization = discovery?.organization_name ?? "";
 
-  if (discovery && !discovery.offer)
+  if (discovery && !discovery.offer) {
+    const manage = discovery.cloud_manage === true;
     return (
-      <div className={settings.page}>
+      <div
+        className={manage ? `${settings.page} ${settings.wide}` : settings.page}
+      >
         <h2>{t("botSettings.sections.enterprise")}</h2>
         <div className={`${settings.group} ${styles.status}`}>
           <BadgeCheck size={20} aria-hidden="true" />
@@ -79,14 +83,16 @@ export default function SettingsEnterpriseOffer() {
                 plan: discovery.plan_name ?? "",
               })}
             </strong>
-            {!discovery.instance_url && (
+            {!discovery.instance_url && !manage && (
               <small>{t("botSettings.enterprise.activeHint")}</small>
             )}
           </span>
         </div>
         <InstanceEntry discovery={discovery} />
+        {manage && <SettingsEnterpriseCloud />}
       </div>
     );
+  }
 
   return (
     <div className={settings.page}>

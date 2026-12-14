@@ -7,6 +7,9 @@ const state = vi.hoisted(() => ({ discovery: null as unknown }));
 vi.mock("../useEnterpriseDiscovery", () => ({
   useEnterpriseDiscovery: () => state.discovery,
 }));
+vi.mock("./SettingsEnterpriseCloud", () => ({
+  default: () => <div>cloud-manage</div>,
+}));
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t, i18n: { language: "en" } }) };
@@ -69,5 +72,12 @@ describe("SettingsEnterpriseOffer", () => {
     expect(
       screen.queryByText("botSettings.enterprise.instance.open"),
     ).toBeNull();
+  });
+
+  it("lets a manager manage the company here when there is no instance", () => {
+    state.discovery = { ...base, can_manage: true, cloud_manage: true };
+    render(<SettingsEnterpriseOffer />);
+    expect(screen.getByText("cloud-manage")).toBeTruthy();
+    expect(screen.queryByText("botSettings.enterprise.activeHint")).toBeNull();
   });
 });

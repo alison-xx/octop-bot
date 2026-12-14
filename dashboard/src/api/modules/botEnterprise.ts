@@ -13,11 +13,56 @@ export interface EnterpriseDiscovery {
   /** The company's dedicated instance (https origin), when it has one. */
   instance_url?: string | null;
   instance_status?: "active" | "sleeping" | "suspended" | "preparing" | null;
+  /** An owner or admin may manage members and quotas here, on the shared cloud. */
+  cloud_manage?: boolean;
 }
 
 export const botEnterpriseApi = {
   discover: () =>
     request<EnterpriseDiscovery>("/octop-bot/enterprise/discover"),
+};
+
+/** A department in the company's Lynxce directory (shared cloud). */
+export interface CloudDepartment {
+  department_id: string;
+  name: string;
+  parent_id: string | null;
+  member_count: number;
+}
+
+/** A member in the company's Lynxce directory (shared cloud). No contact details. */
+export interface CloudMember {
+  account_id: string;
+  name: string | null;
+  role: string;
+  status: "active" | "suspended";
+  department_id: string | null;
+}
+
+export interface CloudDirectory {
+  organization_name: string | null;
+  my_role: string;
+  departments: CloudDepartment[];
+  members: CloudMember[];
+}
+
+/** Shared cloud: an owner or admin manages the company through Lynxce. */
+export const botEnterpriseCloudApi = {
+  directory: () =>
+    request<CloudDirectory>("/octop-bot/enterprise/cloud/directory"),
+  quota: () =>
+    request<EnterpriseQuotaReport>("/octop-bot/enterprise/cloud/quota"),
+  setQuota: (accountIds: string[], monthlyCredits: number | null) =>
+    request<{ updated: string[]; refused: string[] }>(
+      "/octop-bot/enterprise/cloud/quota",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          account_ids: accountIds,
+          monthly_credits: monthlyCredits,
+        }),
+      },
+    ),
 };
 
 /** A department of the company, as its directory (Lynxce) last reported it. */
