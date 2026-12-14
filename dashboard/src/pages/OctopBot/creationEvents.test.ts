@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, ToolCallData } from "../Chat/hooks/useChat";
 import { separateCreations } from "./creationEvents";
 
@@ -125,5 +125,45 @@ describe("confirmed creations in a Chief turn", () => {
     ]);
     const failed = team({});
     expect(separateCreations([failed], true).remaining).toEqual([failed]);
+  });
+});
+
+describe("Octop theme: Chief builds a group as an Octop team", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const call = (args: object, output: object) =>
+    tool({
+      name: "octop_api",
+      arguments: JSON.stringify(args),
+      output: JSON.stringify(output),
+    });
+  const created = call(
+    { method: "POST", path: "/api/teams", body: { name: "Shop" } },
+    {
+      status: 201,
+      body: { team_id: "T1", name: "Shop", member_ids: ["A1", "B2"] },
+    },
+  );
+  it("shows the new team as a group chat", () => {
+    vi.stubEnv("VITE_OCTOP_THEME", "1");
+    const read = call(
+      { method: "GET", path: "/api/teams" },
+      { status: 200, body: [] },
+    );
+    const refused = call(
+      { method: "POST", path: "/api/teams" },
+      { status: 400, body: { detail: "need two" } },
+    );
+    const other = call(
+      { method: "POST", path: "/api/teams/T1/clone" },
+      { status: 200, body: { team_id: "T2", name: "Copy" } },
+    );
+    const result = separateCreations([read, created, refused, other], true);
+    expect(result.created).toEqual([
+      { kind: "group", id: "T1", name: "Shop", memberIds: ["A1", "B2"] },
+    ]);
+    expect(result.remaining).toEqual([read, refused, other]);
+  });
+  it("leaves Octop API calls alone outside the theme", () => {
+    expect(separateCreations([created], true).created).toEqual([]);
   });
 });

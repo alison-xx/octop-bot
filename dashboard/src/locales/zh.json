@@ -351,6 +351,44 @@
       "generic": "登录没有成功，请重试。"
     }
   },
+  "botTheme": {
+    "groupProfile": "群聊资料",
+    "newGroupThread": "开始新对话",
+    "intro": "选择连接哪里的 Octop Bot。",
+    "lynxce": "灵策智算账号",
+    "lynxceHint": "云端 Bot、群聊和云电脑，与 bot.lynxce.cn 同一个账号。",
+    "local": "本机账号",
+    "localHint": "用这台 Octop 的用户名和密码登录，和这里的专家对话。",
+    "cloud": "云端实例",
+    "cloudHint": "连接你部署在云上的 Octop Bot。",
+    "cloudAddress": "云端实例地址",
+    "cloudOpen": "前往",
+    "cloudInvalid": "请输入以 http:// 或 https:// 开头的地址。",
+    "menuLynxce": "登录灵策智算",
+    "menuCloud": "连接云端实例",
+    "menuDefault": "切回 Octop 默认界面",
+    "defaultTitle": "切回 Octop 默认界面？",
+    "defaultBody": "这台服务器的所有用户都会改用 Octop 自带的控制台。以后可以在「应用设置 → 主题」里再选用 Octop Bot。",
+    "defaultOk": "切回",
+    "groupsHint": "Bot 市场、和好友一起群聊、云电脑需要 Octop Bot 服务器。登录灵策智算或连接云端实例即可使用。",
+    "back": "返回选择登录方式",
+    "locked": {
+      "market": "Bot 市场需要灵策智算账号"
+    },
+    "lockedBody": "Bot 市场、和好友一起群聊、云电脑在灵策智算上提供。登录后在 bot.lynxce.cn 使用，这台 Octop 上的专家和对话仍保留在这里。",
+    "later": "暂不",
+    "tipTitle": "解锁 Bot 市场和云电脑",
+    "tipBody": "登录灵策智算账号，从市场添加 Bot、和好友一起群聊，还能用云电脑。",
+    "tipClose": "关闭提示",
+    "schedule": {
+      "daily": "每天 {{time}}",
+      "weekdays": "工作日 {{time}}",
+      "weekends": "周末 {{time}}",
+      "everyMinutes": "每 {{count}} 分钟",
+      "everyHours": "每 {{count}} 小时",
+      "once": "一次 · {{date}}"
+    }
+  },
   "botOnboarding": {
     "signingIntoCloud": "正在登录云端账号…",
     "openingCloud": "正在打开云端工作区…",

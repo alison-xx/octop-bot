@@ -74,7 +74,10 @@ export default defineConfig(({ mode }) => {
 
   // Conditionally load the visualizer plugin (sync require to avoid async issues)
   const extraPlugins: Plugin[] = [];
-  if ((process.env.VITE_OCTOP_BOT_WEB ?? env.VITE_OCTOP_BOT_WEB) === "1") {
+  if (
+    (process.env.VITE_OCTOP_BOT_WEB ?? env.VITE_OCTOP_BOT_WEB) === "1" ||
+    (process.env.VITE_OCTOP_THEME ?? env.VITE_OCTOP_THEME) === "1"
+  ) {
     extraPlugins.push(octopBotBrand());
   }
   if (analyze) {

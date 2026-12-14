@@ -1,4 +1,5 @@
 import { request } from "../request";
+import { botServerOnly } from "./botServerOnly";
 
 export interface BotActivityItem {
   agent_id: string;
@@ -33,7 +34,8 @@ export interface BotActivitySnapshot {
 }
 
 export const botActivityApi = {
-  read: () => request<BotActivitySnapshot>("/octop-bot/activity"),
+  read: () =>
+    botServerOnly(() => request<BotActivitySnapshot>("/octop-bot/activity")),
   markGroupRead: (groupId: string) =>
     request<void>(
       "/octop-bot/groups/" + encodeURIComponent(groupId) + "/read",

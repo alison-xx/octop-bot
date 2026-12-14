@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { isOctopTheme } from "../../utils/desktopBridge";
 import {
   botProfileApi,
   type LibraryFile,
@@ -350,6 +351,13 @@ export default function BotActivityLibrary({
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<"activity" | "library">("activity");
+  // A stock Octop server (theme build) does not track the files a Bot made.
+  if (isOctopTheme())
+    return (
+      <div className={styles.root}>
+        <Upcoming key={agentId} agentId={agentId} canToggle={canToggle} />
+      </div>
+    );
   return (
     <div className={styles.root}>
       <Segmented

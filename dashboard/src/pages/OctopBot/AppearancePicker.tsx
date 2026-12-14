@@ -8,6 +8,7 @@ import {
   type WorkspaceBot,
 } from "../../api/modules/octopBot";
 import { apiErrorMessage } from "../../utils/apiError";
+import { isOctopTheme } from "../../utils/desktopBridge";
 import {
   BotCharacter,
   appearanceOf,
@@ -89,16 +90,19 @@ export function AppearancePicker({
             badges={false}
           />
         )}
-        <div>
-          <Segmented
-            value={tab}
-            options={[
-              { value: "character", label: t("octopBot.avatar.characters") },
-              { value: "photo", label: t("octopBot.avatar.photos") },
-            ]}
-            onChange={(v) => setTab(String(v))}
-          />
-        </div>
+        {/* The photo library needs an Octop Bot server. */}
+        {!isOctopTheme() && (
+          <div>
+            <Segmented
+              value={tab}
+              options={[
+                { value: "character", label: t("octopBot.avatar.characters") },
+                { value: "photo", label: t("octopBot.avatar.photos") },
+              ]}
+              onChange={(v) => setTab(String(v))}
+            />
+          </div>
+        )}
         {tab === "character" && (
           <Button
             type="text"
