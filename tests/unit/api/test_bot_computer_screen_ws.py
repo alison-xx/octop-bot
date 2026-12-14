@@ -406,7 +406,8 @@ def test_open_screen_hands_back_when_issued_lifetime_ends(relay: Any) -> None:
     registry = bot_computers._screen_sessions
     ticket_id, session = registry.issue("bot-a", binding(), "header")
     # Bound the already-issued ticket's remaining lifetime for this ordinary open/close run.
-    registry.sessions[session].expires_at = time.monotonic() + 1
+    # Long enough that a loaded runner still opens the socket before the ticket expires.
+    registry.sessions[session].expires_at = time.monotonic() + 3
     with client.websocket_connect(path("bot-a", ticket_id)) as ws:
         assert ws.receive()["type"] == "websocket.close"
     wait_for(lambda: manager.handed_back)
