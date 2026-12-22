@@ -126,18 +126,18 @@ _CATALOG: dict[str, tuple[AcpSessionMode, ...]] = {
     # Ids from ``@agentclientprotocol/codex-acp``, the adapter Octop launches.
     "codex": (
         _mode(
-            "agent",
-            "自动审核",
-            "Auto review",
-            "可在工作区里改文件，只有可能不安全的操作才询问。",
-            "Edits workspace files. Only asks for actions that may be unsafe.",
-        ),
-        _mode(
             "workspace-write",
             "工作区可写",
             "Workspace access",
             "可在工作区里改文件，越出工作区或联网前先询问。",
             "Edits workspace files. Asks before leaving the workspace or using the network.",
+        ),
+        _mode(
+            "agent",
+            "自动审核",
+            "Auto review",
+            "可在工作区里改文件，只有可能不安全的操作才询问。",
+            "Edits workspace files. Only asks for actions that may be unsafe.",
         ),
         _mode(
             "read-only",
@@ -244,6 +244,15 @@ def yolo_session_mode_id(runner: str) -> str:
         if is_unattended_mode(mode.id):
             return mode.id
     return ""
+
+
+def ask_session_mode_id(runner: str) -> str:
+    """Mode to pin when the user wants approvals and has not picked a mode.
+
+    Codex starts in whatever ``~/.codex/config.toml`` says, full access
+    included, and none of its mode names tell the harness which one asks.
+    """
+    return "workspace-write" if (runner or "").strip() == "codex" else ""
 
 
 def approval_for_session(session_mode: str, permission_mode: str, *, runner: str) -> str:
