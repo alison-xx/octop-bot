@@ -139,10 +139,22 @@ async def test_cloud_manage_endpoints(
         assert res.json() == {"updated": ["u-bo"], "refused": ["u-owner"]}
         assert ("PATCH", "/api/user/enterprise/members/u-bo/quota") in calls
 
+        res = await client.get(f"{BASE}/overview", headers=headers)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["organization_name"] == "Acme" and body["plan_name"] == "年"
+        assert (body["members_active"], body["members_suspended"], body["departments"]) == (1, 1, 2)
+        assert body["period_credits"] == 16.5
+        assert (body["limited_members"], body["blocked_members"]) == (1, 0)
+        assert [s["account_id"] for s in body["top_spenders"]] == ["u-owner", "u-bo"]
+        assert body["near_limit"] == []
+        assert "13900001234" not in res.text and "org-acme" not in res.text
+
         # A member who is no longer an admin is refused, even right after being one.
         enterprise["myRole"] = "member"
         calls.clear()
         assert (await client.get(f"{BASE}/directory", headers=headers)).status_code == 403
+        assert (await client.get(f"{BASE}/overview", headers=headers)).status_code == 403
         res = await client.put(
             f"{BASE}/quota", headers=headers, json={"account_ids": ["u-bo"], "monthly_credits": 1}
         )
@@ -153,3 +165,25 @@ async def test_cloud_manage_endpoints(
         enterprise["myRole"] = "admin"
         monkeypatch.setenv("OCTOP_BOT_ENTERPRISE", "1")
         assert (await client.get(f"{BASE}/directory", headers=headers)).status_code == 404
+
+
+def test_summary_flags_members_close_to_their_quota() -> None:
+    from octop.infra.enterprise import usage
+
+    def row(account: str, limit: float | None, used: float, role: str = "member") -> Any:
+        return usage.MemberQuota(account, None, account.upper(), None, role, limit, used, used, 1)
+
+    found = cloud_manage.parse(_enterprise(), DEPARTMENTS)
+    org = _enterprise()["organization"]
+    rows = [
+        row("a", 100, 85),
+        row("b", 100, 79),
+        row("c", 0, 0),
+        row("d", None, 500),
+        row("e", 10, 10, role="owner"),
+    ]
+    summary = cloud_manage.summarize(found, org, "2026-12-01T00:00:00Z", rows)
+    assert [(s.account_id, s.credits) for s in summary.near_limit] == [("a", 15.0)]
+    assert summary.blocked_members == 1 and summary.limited_members == 4
+    assert [s.account_id for s in summary.top_spenders] == ["d", "a", "b", "e"]
+    assert summary.period_end == org["subscription"]["currentPeriodEnd"]

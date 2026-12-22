@@ -46,8 +46,35 @@ export interface CloudDirectory {
   members: CloudMember[];
 }
 
+export interface CloudSpender {
+  account_id: string;
+  name: string | null;
+  credits: number;
+}
+
+/** The company at a glance (shared cloud). */
+export interface CloudOverview {
+  organization_name: string | null;
+  plan_name: string | null;
+  /** When the plan's current period ends (ISO). */
+  period_end: string | null;
+  members_active: number;
+  members_suspended: number;
+  departments: number;
+  /** When this billing period began (ISO). */
+  period_start: string | null;
+  period_credits: number;
+  limited_members: number;
+  blocked_members: number;
+  /** Members who used at least 80% of their quota; credits is what remains. */
+  near_limit: CloudSpender[];
+  top_spenders: CloudSpender[];
+}
+
 /** Shared cloud: an owner or admin manages the company through Lynxce. */
 export const botEnterpriseCloudApi = {
+  overview: () =>
+    request<CloudOverview>("/octop-bot/enterprise/cloud/overview"),
   directory: () =>
     request<CloudDirectory>("/octop-bot/enterprise/cloud/directory"),
   quota: () =>
