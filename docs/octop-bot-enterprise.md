@@ -776,4 +776,5 @@ A. 不能，登录企业后只有企业空间；B. 能，但只能用自己的 K
 - 没有专属实例时，企业的所有者和管理员也能在 bot.lynxce.cn 的「设置 → 企业版」里管理成员、部门和成员额度。这是 §4.2 方案 B 之外的补充，只放数据本来就在灵策企业里的几页，不碰本服务器自己的表，所以不会跨租户串数据。
 - 接口（只在共享云、开了 `OCTOP_BOT_ENTERPRISE_OFFER` 且没开 `OCTOP_BOT_ENTERPRISE` 时存在）：`GET /api/octop-bot/enterprise/cloud/directory`、`GET` 和 `PUT /api/octop-bot/enterprise/cloud/quota`。每次请求都用当事人自己的灵策会话重新读 `my-enterprise`（不走 5 分钟缓存），只有企业套餐有效、`myRole` 是 owner 或 admin 才放行；灵策对 `member-usage` 和改额度也会再查一遍。
 - 成员名字和部门来自灵策目录，不查本服务器的账号；手机号等联系方式不出这个模块。
-- `discover` 多返回 `cloud_manage`，客户端据此显示「成员与部门」「用量与额度」两个标签，并隐藏「企业空间正在准备中」。模型、Bot、知识库、策略、审计等仍只在专属实例上。
+- `discover` 多返回 `cloud_manage`，客户端据此显示「概览」「成员与部门」「用量与额度」三个标签，并隐藏「企业空间正在准备中」。
+- 12/22 补充：`GET /api/octop-bot/enterprise/cloud/overview` 给概览页一次返回套餐和本期到期日、在职和停用人数、部门数、本期企业总花费、单独设额度和被禁用的人数、额度用到 80% 以上的成员、本期花费前五。成员页可以按名字搜索、按部门筛选；用量页可以按成员或按部门看本期花费。模型、Bot、知识库、策略、审计等仍只在专属实例上。

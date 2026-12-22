@@ -1,20 +1,46 @@
-import { Spin } from "antd";
+import { Input, Segmented, Select, Spin } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import TabBar from "../../../components/TabLabel/TabBar";
 import {
   botEnterpriseCloudApi,
   type CloudDirectory,
+  type CloudOverview,
+  type EnterpriseQuotaReport,
 } from "../../../api/modules/botEnterprise";
+import { useServerTimezone } from "../../../hooks/useServerTimezone";
+import { formatServerIsoDateTime } from "../../../utils/formatMessageTime";
 import settings from "../BotClientSettings.module.less";
 import { QuotaSection } from "./SettingsEnterpriseUsage";
+import styles from "./SettingsEnterprise.module.less";
 
-type Tab = "members" | "usage";
+type Tab = "overview" | "members" | "usage";
 
 const TABS = [
+  { key: "overview", labelKey: "botSettings.enterprise.cloud.tabs.overview" },
   { key: "members", labelKey: "botSettings.enterprise.tabs.members" },
   { key: "usage", labelKey: "botSettings.enterprise.tabs.usage" },
 ] as const;
+
+function credits(value: number, language: string): string {
+  return value.toLocaleString(language, { maximumFractionDigits: 2 });
+}
+
+/** Load once per mount; ``undefined`` while loading, ``null`` after a failure. */
+function useLoad<T>(load: () => Promise<T>): T | null | undefined {
+  const [value, setValue] = useState<T | null | undefined>();
+  useEffect(() => {
+    let alive = true;
+    load().then(
+      (found) => alive && setValue(found),
+      () => alive && setValue(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [load]);
+  return value;
+}
 
 function depthsOf(directory: CloudDirectory): Map<string, number> {
   const parents = new Map(
@@ -35,21 +61,134 @@ function depthsOf(directory: CloudDirectory): Map<string, number> {
   return out;
 }
 
+function memberName(
+  name: string | null,
+  accountId: string,
+  t: (key: string, data?: Record<string, unknown>) => string,
+): string {
+  return (
+    name ||
+    t("botSettings.enterprise.quota.notSignedIn", { id: accountId.slice(0, 8) })
+  );
+}
+
+function CloudOverviewTab({ onOpen }: { onOpen: (tab: Tab) => void }) {
+  const { t, i18n } = useTranslation();
+  const timezone = useServerTimezone();
+  const overview = useLoad<CloudOverview>(botEnterpriseCloudApi.overview);
+  if (overview === null)
+    return (
+      <p className={settings.description}>
+        {t("botSettings.enterprise.cloud.overviewFailed")}
+      </p>
+    );
+  if (!overview) return <Spin />;
+  const date = (iso: string | null) =>
+    iso ? formatServerIsoDateTime(iso, timezone) : "—";
+  const tiles = [
+    {
+      label: t("botSettings.enterprise.cloud.stats.members"),
+      value: String(overview.members_active),
+      hint: overview.members_suspended
+        ? t("botSettings.enterprise.cloud.stats.suspended", {
+            count: overview.members_suspended,
+          })
+        : t("botSettings.enterprise.cloud.stats.departments", {
+            count: overview.departments,
+          }),
+      tab: "members" as Tab,
+    },
+    {
+      label: t("botSettings.enterprise.cloud.stats.spent"),
+      value: credits(overview.period_credits, i18n.language),
+      hint: t("botSettings.enterprise.cloud.stats.since", {
+        date: date(overview.period_start),
+      }),
+      tab: "usage" as Tab,
+    },
+    {
+      label: t("botSettings.enterprise.cloud.stats.quotas"),
+      value: String(overview.limited_members),
+      hint: overview.blocked_members
+        ? t("botSettings.enterprise.cloud.stats.blocked", {
+            count: overview.blocked_members,
+          })
+        : t("botSettings.enterprise.cloud.stats.shared"),
+      tab: "usage" as Tab,
+    },
+  ];
+  return (
+    <>
+      <p className={settings.description}>
+        {[
+          overview.plan_name,
+          overview.period_end &&
+            t("botSettings.enterprise.cloud.renews", {
+              date: date(overview.period_end),
+            }),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <div className={styles.stats}>
+        {tiles.map((tile) => (
+          <button
+            key={tile.label}
+            type="button"
+            className={styles.stat}
+            onClick={() => onOpen(tile.tab)}
+          >
+            <small>{tile.label}</small>
+            <strong>{tile.value}</strong>
+            <small>{tile.hint}</small>
+          </button>
+        ))}
+      </div>
+      {overview.near_limit.length > 0 && (
+        <>
+          <h3>{t("botSettings.enterprise.cloud.nearLimit")}</h3>
+          <div className={settings.group}>
+            {overview.near_limit.map((member) => (
+              <div key={member.account_id} className={settings.row}>
+                <span>{memberName(member.name, member.account_id, t)}</span>
+                <small>
+                  {t("botSettings.enterprise.cloud.remaining", {
+                    credits: credits(member.credits, i18n.language),
+                  })}
+                </small>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <h3>{t("botSettings.enterprise.cloud.topSpenders")}</h3>
+      <div className={settings.group}>
+        {overview.top_spenders.length === 0 ? (
+          <div className={settings.row}>
+            {t("botSettings.enterprise.cloud.noSpend")}
+          </div>
+        ) : (
+          overview.top_spenders.map((member) => (
+            <div key={member.account_id} className={settings.row}>
+              <span>{memberName(member.name, member.account_id, t)}</span>
+              <small>
+                {t("botSettings.enterprise.cloud.credits", {
+                  credits: credits(member.credits, i18n.language),
+                })}
+              </small>
+            </div>
+          ))
+        )}
+      </div>
+    </>
+  );
+}
+
 function CloudMembers() {
   const { t } = useTranslation();
-  const [directory, setDirectory] = useState<CloudDirectory | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    botEnterpriseCloudApi.directory().then(
-      (found) => alive && setDirectory(found),
-      () => alive && setFailed(true),
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
+  const directory = useLoad<CloudDirectory>(botEnterpriseCloudApi.directory);
+  const [query, setQuery] = useState("");
+  const [department, setDepartment] = useState<string | null>(null);
 
   const depths = useMemo(
     () => (directory ? depthsOf(directory) : new Map<string, number>()),
@@ -63,13 +202,19 @@ function CloudMembers() {
     [directory],
   );
 
-  if (failed)
+  if (directory === null)
     return (
       <p className={settings.description}>
         {t("botSettings.enterprise.members.loadFailed")}
       </p>
     );
   if (!directory) return <Spin />;
+  const needle = query.trim().toLowerCase();
+  const shown = directory.members.filter(
+    (member) =>
+      (!department || member.department_id === department) &&
+      (!needle || (member.name ?? "").toLowerCase().includes(needle)),
+  );
   return (
     <>
       <p className={settings.description}>
@@ -82,19 +227,18 @@ function CloudMembers() {
             {t("botSettings.enterprise.members.noDepartments")}
           </div>
         ) : (
-          directory.departments.map((department) => (
+          directory.departments.map((dept) => (
             <div
-              key={department.department_id}
+              key={dept.department_id}
               className={settings.row}
               style={{
-                paddingLeft:
-                  16 + 20 * (depths.get(department.department_id) ?? 0),
+                paddingLeft: 16 + 20 * (depths.get(dept.department_id) ?? 0),
               }}
             >
-              <span>{department.name}</span>
+              <span>{dept.name}</span>
               <small>
                 {t("botSettings.enterprise.members.memberCount", {
-                  count: department.member_count,
+                  count: dept.member_count,
                 })}
               </small>
             </div>
@@ -102,19 +246,42 @@ function CloudMembers() {
         )}
       </div>
       <h3>{t("botSettings.enterprise.members.members")}</h3>
+      <div className={styles.toolbar}>
+        <Input.Search
+          allowClear
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t("botSettings.enterprise.cloud.searchMembers")}
+          style={{ maxWidth: 240 }}
+        />
+        {directory.departments.length > 0 && (
+          <Select
+            allowClear
+            value={department}
+            onChange={(value) => setDepartment(value ?? null)}
+            placeholder={t("botSettings.enterprise.cloud.allDepartments")}
+            style={{ minWidth: 160 }}
+            options={directory.departments.map((d) => ({
+              value: d.department_id,
+              label: d.name,
+            }))}
+          />
+        )}
+      </div>
       <div className={settings.group}>
-        {directory.members.length === 0 ? (
+        {shown.length === 0 ? (
           <div className={settings.row}>
-            {t("botSettings.enterprise.cloud.noMembers")}
+            {t(
+              directory.members.length === 0
+                ? "botSettings.enterprise.cloud.noMembers"
+                : "botSettings.enterprise.cloud.noMatch",
+            )}
           </div>
         ) : (
-          directory.members.map((member) => (
+          shown.map((member) => (
             <div key={member.account_id} className={settings.row}>
               <span>
-                {member.name ||
-                  t("botSettings.enterprise.quota.notSignedIn", {
-                    id: member.account_id.slice(0, 8),
-                  })}
+                {memberName(member.name, member.account_id, t)}
                 <small>
                   {[
                     member.department_id
@@ -139,13 +306,102 @@ function CloudMembers() {
   );
 }
 
+/** This period's spend per department, from the quota report and the directory. */
+function DepartmentSpend() {
+  const { t, i18n } = useTranslation();
+  const directory = useLoad<CloudDirectory>(botEnterpriseCloudApi.directory);
+  const report = useLoad<EnterpriseQuotaReport>(botEnterpriseCloudApi.quota);
+  if (directory === null || report === null)
+    return (
+      <p className={settings.description}>
+        {t("botSettings.enterprise.quota.loadFailed")}
+      </p>
+    );
+  if (!directory || !report) return <Spin />;
+  const names = new Map(
+    directory.departments.map((d) => [d.department_id, d.name]),
+  );
+  const totals = new Map<string, { credits: number; members: number }>();
+  for (const member of report.members) {
+    const key = member.department_id ?? "";
+    const row = totals.get(key) ?? { credits: 0, members: 0 };
+    row.credits += member.period_credits;
+    row.members += 1;
+    totals.set(key, row);
+  }
+  const rows = [...totals.entries()].sort(
+    (a, b) => b[1].credits - a[1].credits,
+  );
+  return (
+    <div className={settings.group}>
+      {rows.length === 0 ? (
+        <div className={settings.row}>
+          {t("botSettings.enterprise.cloud.noSpend")}
+        </div>
+      ) : (
+        rows.map(([key, row]) => (
+          <div key={key || "-"} className={settings.row}>
+            <span>
+              {(key && names.get(key)) ||
+                t("botSettings.enterprise.members.noDepartment")}
+              <small>
+                {t("botSettings.enterprise.members.memberCount", {
+                  count: row.members,
+                })}
+              </small>
+            </span>
+            <small>
+              {t("botSettings.enterprise.cloud.credits", {
+                credits: credits(row.credits, i18n.language),
+              })}
+            </small>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function CloudUsage() {
+  const { t } = useTranslation();
+  const [view, setView] = useState<"member" | "department">("member");
+  return (
+    <>
+      <p className={settings.description}>
+        {t("botSettings.enterprise.cloud.usageDescription")}
+      </p>
+      <div className={styles.toolbar}>
+        <Segmented
+          value={view}
+          onChange={(value) => setView(value as "member" | "department")}
+          options={[
+            {
+              value: "member",
+              label: t("botSettings.enterprise.usage.groupBy.member"),
+            },
+            {
+              value: "department",
+              label: t("botSettings.enterprise.usage.groupBy.department"),
+            },
+          ]}
+        />
+      </div>
+      {view === "member" ? (
+        <QuotaSection api={botEnterpriseCloudApi} />
+      ) : (
+        <DepartmentSpend />
+      )}
+    </>
+  );
+}
+
 /**
- * Shared cloud: an owner or admin of the company manages its members, departments and
- * quotas here. Everything is the company's Lynxce records, read as the manager.
+ * Shared cloud: an owner or admin of the company sees it at a glance and manages its
+ * members, departments and quotas here. Everything is the company's Lynxce records, read
+ * as the manager.
  */
 export default function SettingsEnterpriseCloud() {
-  const { t } = useTranslation();
-  const [active, setActive] = useState<Tab>("members");
+  const [active, setActive] = useState<Tab>("overview");
   return (
     <>
       <TabBar
@@ -154,15 +410,12 @@ export default function SettingsEnterpriseCloud() {
         onChange={(key) => setActive(key as Tab)}
         plain
       />
-      {active === "members" ? (
+      {active === "overview" ? (
+        <CloudOverviewTab onOpen={setActive} />
+      ) : active === "members" ? (
         <CloudMembers />
       ) : (
-        <>
-          <p className={settings.description}>
-            {t("botSettings.enterprise.cloud.usageDescription")}
-          </p>
-          <QuotaSection api={botEnterpriseCloudApi} />
-        </>
+        <CloudUsage />
       )}
     </>
   );

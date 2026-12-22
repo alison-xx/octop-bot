@@ -155,6 +155,12 @@ async def member_quotas(
     Unlike the dedicated instance this never looks members up in this server's accounts.
     """
     org = await require_manager(services, user_id)
+    return await _quotas(services, user_id, org)
+
+
+async def _quotas(
+    services: SharedServices, user_id: int, org: dict[str, Any]
+) -> tuple[str | None, list[usage.MemberQuota]]:
     people: dict[str, dict[str, Any]] = {}
     for raw in org.get("members") or []:
         if isinstance(raw, dict) and _text(raw.get("userId"), 64):
@@ -185,6 +191,81 @@ async def member_quotas(
     return (start if isinstance(start, str) else None), out
 
 
+@dataclass(frozen=True)
+class Spender:
+    account_id: str
+    name: str | None
+    credits: float
+
+
+@dataclass(frozen=True)
+class CloudOverview:
+    organization_name: str | None
+    plan_name: str | None
+    period_end: str | None
+    """When the plan's current period ends (ISO time)."""
+    members_active: int
+    members_suspended: int
+    departments: int
+    period_start: str | None
+    """When this billing period began (ISO time)."""
+    period_credits: float
+    """Credits the whole company spent this period."""
+    limited_members: int
+    """Members with a monthly quota of their own."""
+    blocked_members: int
+    """Members whose quota is 0."""
+    near_limit: list[Spender]
+    """Members who used at least ``NEAR_LIMIT`` of their quota; credits is what remains."""
+    top_spenders: list[Spender]
+
+
+NEAR_LIMIT = 0.8
+TOP_SPENDERS = 5
+
+
+def summarize(
+    found: CloudDirectory,
+    org: dict[str, Any],
+    period_start: str | None,
+    quotas: list[usage.MemberQuota],
+) -> CloudOverview:
+    """One screen of figures for the company's managers."""
+    subscription = org.get("subscription")
+    subscription = subscription if isinstance(subscription, dict) else {}
+    near: list[Spender] = []
+    for row in quotas:
+        limit = row.monthly_credits
+        if limit and row.role != "owner" and row.used_credits >= limit * NEAR_LIMIT:
+            near.append(
+                Spender(row.account_id, row.name, round(max(limit - row.used_credits, 0.0), 2))
+            )
+    top = sorted((r for r in quotas if r.period_credits > 0), key=lambda r: -r.period_credits)
+    return CloudOverview(
+        organization_name=found.organization_name,
+        plan_name=_text(subscription.get("planName")),
+        period_end=_text(subscription.get("currentPeriodEnd"), 40),
+        members_active=sum(1 for m in found.members if m.status == directory.ACTIVE),
+        members_suspended=sum(1 for m in found.members if m.status != directory.ACTIVE),
+        departments=len(found.departments),
+        period_start=period_start,
+        period_credits=round(sum(r.period_credits for r in quotas), 2),
+        limited_members=sum(1 for r in quotas if r.monthly_credits is not None),
+        blocked_members=sum(1 for r in quotas if r.monthly_credits == 0),
+        near_limit=sorted(near, key=lambda s: s.credits),
+        top_spenders=[Spender(r.account_id, r.name, r.period_credits) for r in top[:TOP_SPENDERS]],
+    )
+
+
+async def overview(services: SharedServices, user_id: int) -> CloudOverview:
+    enterprise = await lynxce_cloud.request_cloud(services, user_id, "GET", directory.MY_ENTERPRISE)
+    org, _role = _manager_org(enterprise)
+    departments = await lynxce_cloud.request_cloud(services, user_id, "GET", directory.DEPARTMENTS)
+    found = parse(enterprise, departments)
+    start, quotas = await _quotas(services, user_id, org)
+    return summarize(found, org, start, quotas)
+
+
 async def set_quotas(
     services: SharedServices, user_id: int, account_ids: list[str], monthly_credits: float | None
 ) -> tuple[list[str], list[str]]:
@@ -198,9 +279,13 @@ __all__ = [
     "CloudDepartment",
     "CloudDirectory",
     "CloudMember",
+    "CloudOverview",
+    "Spender",
     "member_quotas",
+    "overview",
     "parse",
     "read_directory",
     "require_manager",
     "set_quotas",
+    "summarize",
 ]

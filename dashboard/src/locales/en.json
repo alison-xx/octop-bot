@@ -11560,7 +11560,30 @@
           "owner": "Owner",
           "admin": "Admin",
           "member": "Member"
-        }
+        },
+        "tabs": {
+          "overview": "Overview"
+        },
+        "overviewFailed": "Couldn't load the enterprise overview. Try again later.",
+        "renews": "Current period ends {{date}}",
+        "stats": {
+          "members": "Active members",
+          "suspended": "{{count}} more suspended",
+          "departments": "{{count}} departments",
+          "spent": "Credits spent this period",
+          "since": "Since {{date}}",
+          "quotas": "With their own quota",
+          "blocked": "{{count}} of them blocked",
+          "shared": "Everyone else shares the company credits"
+        },
+        "nearLimit": "Close to their quota",
+        "remaining": "{{credits}} credits left",
+        "topSpenders": "Top spenders this period",
+        "noSpend": "No spend this period yet",
+        "credits": "{{credits}} credits",
+        "searchMembers": "Search by name",
+        "allDepartments": "All departments",
+        "noMatch": "No members match"
       }
     }
   },

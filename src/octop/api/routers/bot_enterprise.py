@@ -124,6 +124,52 @@ async def cloud_directory(
     )
 
 
+class SpenderOut(BaseModel):
+    account_id: str
+    name: str | None = None
+    credits: float
+
+
+class CloudOverviewOut(BaseModel):
+    organization_name: str | None = None
+    plan_name: str | None = None
+    period_end: str | None = Field(None, description="When the plan's current period ends.")
+    members_active: int
+    members_suspended: int
+    departments: int
+    period_start: str | None = Field(None, description="When this billing period began.")
+    period_credits: float = Field(description="Credits the whole company spent this period.")
+    limited_members: int = Field(description="Members with a monthly quota of their own.")
+    blocked_members: int = Field(description="Members whose monthly quota is 0.")
+    near_limit: list[SpenderOut] = Field(
+        description="Members who used at least 80% of their quota; credits is what remains."
+    )
+    top_spenders: list[SpenderOut] = Field(description="The five biggest spenders this period.")
+
+
+@router.get(
+    "/cloud/overview",
+    summary="My company at a glance",
+    response_model=CloudOverviewOut,
+    dependencies=[Depends(_shared_cloud_only)],
+    description="Shared Octop Bot cloud only; owners and admins. Plan, members, this period's "
+    "spend, quotas close to their limit and the biggest spenders, all read from Lynxce with "
+    "the signed-in account's own session.",
+)
+async def cloud_overview(
+    user: Owner, services: AccountServices, response: Response
+) -> CloudOverviewOut:
+    response.headers["Cache-Control"] = "private, no-store"
+    found = await cloud_manage.overview(services, user.id)
+    return CloudOverviewOut(
+        **{
+            **found.__dict__,
+            "near_limit": [SpenderOut(**s.__dict__) for s in found.near_limit],
+            "top_spenders": [SpenderOut(**s.__dict__) for s in found.top_spenders],
+        }
+    )
+
+
 class CloudMemberQuotaOut(BaseModel):
     account_id: str
     user_id: None = Field(None, description="Always null here: no account lookup on the cloud.")

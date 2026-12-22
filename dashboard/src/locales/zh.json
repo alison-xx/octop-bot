@@ -11560,7 +11560,30 @@
           "owner": "所有者",
           "admin": "管理员",
           "member": "成员"
-        }
+        },
+        "tabs": {
+          "overview": "概览"
+        },
+        "overviewFailed": "企业概览加载失败，请稍后再试。",
+        "renews": "本期到 {{date}}",
+        "stats": {
+          "members": "在职成员",
+          "suspended": "另有 {{count}} 人已停用",
+          "departments": "{{count}} 个部门",
+          "spent": "本期花费积分",
+          "since": "自 {{date}} 起",
+          "quotas": "单独设了额度",
+          "blocked": "其中 {{count}} 人已禁用",
+          "shared": "其他人共享企业积分"
+        },
+        "nearLimit": "额度快用完了",
+        "remaining": "还剩 {{credits}} 积分",
+        "topSpenders": "本期花费最多",
+        "noSpend": "本期还没有花费",
+        "credits": "{{credits}} 积分",
+        "searchMembers": "按名字搜索",
+        "allDepartments": "全部部门",
+        "noMatch": "没有符合条件的成员"
       }
     }
   },
