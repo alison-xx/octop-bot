@@ -613,7 +613,8 @@
     height: auto;
     margin-bottom: 6px;
   }
-  img {
+  // Only the illustration: member avatars in the quick chips are images too.
+  :global(:where(.octop-empty-image)) img {
     width: 148px;
     height: 148px;
     object-fit: contain;
