@@ -3,7 +3,8 @@
 import json
 from types import SimpleNamespace
 
-from octop.infra.agents.bot_appearance import _default_character
+from octop.infra.agents.bot_appearance import Character, _default_character, set_character
+from octop.infra.agents.bot_workspace import _runner_look
 
 
 def test_default_character_is_stable_for_public_ids():
@@ -135,3 +136,28 @@ async def test_stored_legacy_defaults_move_to_soft_characters(env_admin_alice):
     chosen = {"shape": "gem", "color": "#14b8a6"}
     settings.set(key, json.dumps({"original": legacy, "selected": chosen, "source": "character"}))
     assert await avatar() == {"shape": "drop", "color": "#14b8a6", "source": "character"}
+
+
+def test_external_agent_logo_stands_in_until_a_look_is_chosen():
+    store: dict[str, str] = {}
+    settings = SimpleNamespace(
+        get=store.get,
+        set=store.__setitem__,
+        get_or_insert=store.setdefault,
+    )
+    row = SimpleNamespace(
+        agent_id="AGT001",
+        user_id=1,
+        name="Codex",
+        color=None,
+        icon_url=None,
+        kind="managed",
+        config_json=json.dumps({"managed_runner": "codex"}),
+    )
+    assert _runner_look(row, "chief", settings, None) == "codex"
+    set_character(settings, row, "chief", Character(shape="cloud", color="blue"))
+    assert _runner_look(row, "chief", settings, None) is None
+    set_character(settings, row, "chief", None)
+    assert _runner_look(row, "chief", settings, None) == "codex"
+    row.kind = "expert"
+    assert _runner_look(row, "chief", settings, None) is None

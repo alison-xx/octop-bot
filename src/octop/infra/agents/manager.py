@@ -33,6 +33,7 @@ from octop.infra.agents.acp import (
     install_acp_permission_queue,
     install_acp_tool_titles,
 )
+from octop.infra.agents.acp.turn_outcome import ManagedTurn, managed_turn_scope
 from octop.infra.agents.memory.backend import memory_backend_from_agent_config
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory.turn_extraction import (
@@ -2560,6 +2561,7 @@ class AgentManager:
             room = await asyncio.to_thread(self._bot_room_for_thread, agent_id, thread_id, req)
             account = await asyncio.to_thread(self._account_for_bot_turn, agent_id, thread_id, req)
             await attach_managed_turn(self, agent_id, req)
+            managed_turn = self._managed_turn(agent_id)
             from octop.infra.agents.teams.file_target import (  # noqa: PLC0415
                 bind_turn_file_target,
             )
@@ -2569,6 +2571,7 @@ class AgentManager:
                 turn_model_scope(self._stream_model_label(agent_id, req, thread_id)),
                 self._turn_model_access_from_request(req),
                 bind_turn_file_target(req),
+                managed_turn_scope(managed_turn),
             ):
                 chunk_stream = (
                     self._run_in_bot_room(agent_id, room, req, account=account)
@@ -2586,6 +2589,8 @@ class AgentManager:
                         if actions is not None:
                             actions.observe(chunk)
                         yield chunk
+                    if managed_turn is not None:
+                        managed_turn.raise_failure()
                 finally:
                     await close_event_stream(chunk_stream)
                     await action_recording.flush(
@@ -2948,6 +2953,17 @@ class AgentManager:
             return {"result": result}
         return result
 
+    def _managed_turn(self, agent_id: str) -> ManagedTurn | None:
+        """Outcome tracker for a Bot backed by an external agent. ``None`` for others."""
+        row = self.get_row(agent_id)
+        if row is None or row.kind != "managed":
+            return None
+        return ManagedTurn(
+            name=row.name,
+            runner=str(self.get_config(agent_id).get("managed_runner") or ""),
+            locale=resolve_user_locale(user_repo=self._repos.user_repo, user_id=row.user_id or 0),
+        )
+
     async def resume_hitl(
         self,
         agent_id: str,
@@ -2961,11 +2977,13 @@ class AgentManager:
             self._thread_execution_lock(agent_id, thread_id),
             self._track_invocation(agent_id),
         ):
+            managed_turn = self._managed_turn(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
             with (
                 hitl_thread_scope(thread_id),
                 turn_model_scope(self._stream_model_label(agent_id, {}, thread_id)),
                 self._turn_model_access_for_thread(thread_id),
+                managed_turn_scope(managed_turn),
             ):
                 room = await asyncio.to_thread(self._bot_room_for_thread, agent_id, thread_id)
                 account = await asyncio.to_thread(self._account_for_bot_turn, agent_id, thread_id)
@@ -2990,6 +3008,8 @@ class AgentManager:
                         if actions is not None:
                             actions.observe(chunk)
                         yield chunk
+                    if managed_turn is not None:
+                        managed_turn.raise_failure()
                 finally:
                     await close_event_stream(chunk_stream)
                     await action_recording.flush(

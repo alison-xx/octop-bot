@@ -26,7 +26,7 @@ Legacy per-agent `config_json.acp.runners` is migrated to the user-global store 
 
 ### Agents on this computer
 
-The top of the page lists the built-in agents whose CLI is installed on the machine running Octop. **Connect all** starts each one, opens an ACP session, enables the ones that accept it, and creates a managed Bot for each. An agent that answers with ACP "authentication required" stays off and shows the command that signs in. Claude Code, OpenCode and Kilo Code open a session before checking the account, so a missing login there appears on the first message.
+The top of the page lists the built-in agents whose CLI is installed on the machine running Octop. **Connect all** starts each one, opens an ACP session, enables the ones that accept it, and creates a managed Bot for each. An agent that answers with ACP "authentication required" stays off and shows the command that signs in. Claude Code, OpenCode and Kilo Code open a session before checking the account, so a missing login there appears on the first message. After signing in, return to the window and the connection is retried. Built-in agents that are not installed are listed below with an install button. Launch commands, custom agents and the per-expert collaboration switch are under **Advanced**.
 
 Detection also looks in Homebrew, npm, bun, Volta and nvm directories, because an app opened from the Dock does not inherit the shell `PATH`. On macOS it finds the CLIs inside ChatGPT.app (Codex) and WorkBuddy.app.
 

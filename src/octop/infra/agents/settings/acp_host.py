@@ -901,6 +901,12 @@ async def acp_host_detect(runners: dict[str, Any]) -> list[dict[str, Any]]:
     return await asyncio.to_thread(scan)
 
 
+def runner_login_command(runner: str) -> str:
+    """Terminal command that signs in to a built-in agent. Empty for a custom one."""
+    spec = _CATALOG.get(runner)
+    return (spec.login or spec.cli) if spec is not None else ""
+
+
 async def acp_host_connect(runners: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
     """Start each named built-in agent and report whether it accepts a session."""
     gate = asyncio.Semaphore(_CONNECT_CONCURRENCY)
@@ -916,7 +922,7 @@ async def acp_host_connect(runners: dict[str, Any], names: list[str]) -> list[di
             return {"runner": name, "status": "failed", "detail": missing}
         async with gate:
             status, detail = await _connect(saved["command"], list(saved["args"]), env)
-        login = (spec.login or spec.cli) if status == "needs_login" else ""
+        login = runner_login_command(name) if status == "needs_login" else ""
         return {"runner": name, "status": status, "detail": detail, "login_command": login}
 
     return list(await asyncio.gather(*(one(name) for name in dict.fromkeys(names))))

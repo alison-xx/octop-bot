@@ -51,6 +51,7 @@ import CloudComputerCard from "./CloudComputerCard";
 import { canInviteBot } from "./GroupForms";
 import { BotGuestToggle } from "./GroupPeople";
 import { useBotServerInfo } from "./useBotServerInfo";
+import ManagedAgentBlock from "./ManagedAgentBlock";
 import ModelName from "./ModelName";
 import BotVoiceSetting from "./BotVoiceSetting";
 import ModelSelect, { type ModelItem } from "./ModelSelect";
@@ -282,62 +283,74 @@ export default function BotDetailsPanel({
             />
           </section>
         )}
-        <section className={styles.block}>
-          <h4>
-            <Cpu size={14} />
-            {t("botClient.profile.model")}
-          </h4>
-          {personalModel ? (
-            <button type="button" className={styles.row} onClick={goToSettings}>
-              <span className={styles.modelRow}>
-                <ModelName id={personalModel} />
-              </span>
-              <ChevronRight size={14} />
-            </button>
-          ) : models?.length === 0 && canConfigure && !modelValue ? (
-            <button type="button" className={styles.row} onClick={goToSettings}>
-              {t("botClient.connectModel")}
-              <ChevronRight size={14} />
-            </button>
-          ) : (
-            <ModelSelect
-              className={styles.select}
-              aria-label={t("botClient.profile.model")}
-              value={modelValue}
-              loading={saving || (!models && !error)}
-              disabled={saving || !models?.length || !agent}
-              items={items}
-              lead={[
-                {
-                  value: MODEL_AUTO_VALUE,
-                  label: t("botClient.profile.autoModel"),
-                },
-              ]}
-              onChange={changeModel}
-            />
-          )}
-          {error && (
-            <div className={styles.error} role="alert">
-              {error}{" "}
+        {agent?.kind === "managed" ? (
+          <ManagedAgentBlock key={`managed-${bot.agent_id}`} agent={agent} />
+        ) : (
+          <section className={styles.block}>
+            <h4>
+              <Cpu size={14} />
+              {t("botClient.profile.model")}
+            </h4>
+            {personalModel ? (
               <button
                 type="button"
-                onClick={() =>
-                  failedSelection === null
-                    ? setRetry((n) => n + 1)
-                    : void changeModel(failedSelection)
-                }
+                className={styles.row}
+                onClick={goToSettings}
               >
-                {t("octopBot.retry")}
+                <span className={styles.modelRow}>
+                  <ModelName id={personalModel} />
+                </span>
+                <ChevronRight size={14} />
               </button>
-            </div>
-          )}
-          {saved && !error && (
-            <small className={styles.saved} role="status">
-              <Check size={13} aria-hidden />
-              {t("botDirectory.modelSaved")}
-            </small>
-          )}
-        </section>
+            ) : models?.length === 0 && canConfigure && !modelValue ? (
+              <button
+                type="button"
+                className={styles.row}
+                onClick={goToSettings}
+              >
+                {t("botClient.connectModel")}
+                <ChevronRight size={14} />
+              </button>
+            ) : (
+              <ModelSelect
+                className={styles.select}
+                aria-label={t("botClient.profile.model")}
+                value={modelValue}
+                loading={saving || (!models && !error)}
+                disabled={saving || !models?.length || !agent}
+                items={items}
+                lead={[
+                  {
+                    value: MODEL_AUTO_VALUE,
+                    label: t("botClient.profile.autoModel"),
+                  },
+                ]}
+                onChange={changeModel}
+              />
+            )}
+            {error && (
+              <div className={styles.error} role="alert">
+                {error}{" "}
+                <button
+                  type="button"
+                  onClick={() =>
+                    failedSelection === null
+                      ? setRetry((n) => n + 1)
+                      : void changeModel(failedSelection)
+                  }
+                >
+                  {t("octopBot.retry")}
+                </button>
+              </div>
+            )}
+            {saved && !error && (
+              <small className={styles.saved} role="status">
+                <Check size={13} aria-hidden />
+                {t("botDirectory.modelSaved")}
+              </small>
+            )}
+          </section>
+        )}
         {agent?.is_owner === true && !agent.bridge && (
           <BotVoiceSetting
             key={`voice-${bot.agent_id}`}

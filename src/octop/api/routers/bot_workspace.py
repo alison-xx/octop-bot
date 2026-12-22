@@ -89,6 +89,10 @@ class Bot(BaseModel):
     color: str | None
     avatar: Appearance
     kind: str
+    runner: str | None = Field(
+        default=None,
+        description="External agent whose logo stands in until the owner picks a look.",
+    )
     is_main: bool
     is_private: bool
     can_join_group: bool

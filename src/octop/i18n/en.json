@@ -670,6 +670,10 @@
     "EXPERT_TEMPLATE_NOT_FOUND": "Expert template not found.",
     "DEFAULT_EXPERT_FAILED": "Could not create the default expert.",
     "AGENT_NOT_RUNNING": "This expert is not enabled.",
+    "ACP_LOGIN_REQUIRED": "{name} needs you to sign in. Open a terminal on the computer that runs Octop Bot, run {command}, then try again.",
+    "ACP_SIGN_IN_REQUIRED": "{name} needs you to sign in. Sign in to this agent on the computer that runs Octop Bot, then try again.",
+    "ACP_AGENT_MISSING": "The program for {name} was not found. Detect or install it again in External agents settings.",
+    "ACP_AGENT_FAILED": "{name} did not finish this reply: {reason}",
     "CHECKPOINT_DELETE_FAILED": "Conversation data was not deleted. The thread is still here; try again.",
     "THREAD_TURN_ACTIVE": "A reply is still in progress. Stop it, then delete this conversation.",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "Only a shared expert can share a conversation with other users.",
@@ -1129,6 +1133,7 @@
     }
   },
   "agents": {
+    "acp_rejected": "Rejected, so this action did not run. Tell me how you would like to do it instead.",
     "state": {
       "running": "Running",
       "stopped": "Stopped",

@@ -82,7 +82,8 @@ interface ChatInputProps {
   botName?: string;
   workspaceModel?: WorkspaceModelAction;
   onSideChat?: (question: string) => void;
-  onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  /** Return false when the message was refused, so the draft stays put. */
+  onSend: (text: string, attachments?: ChatAttachment[]) => boolean | void;
   /** Queue a message while the current turn is still streaming. */
   onQueue?: (item: EnqueueChatItemInput) => "ok" | "empty" | "full";
   queuedItems?: QueuedChatItem[];
@@ -704,7 +705,11 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         return;
       }
 
-      onSend(wireText, attachments.length > 0 ? attachments : undefined);
+      const sent = onSend(
+        wireText,
+        attachments.length > 0 ? attachments : undefined,
+      );
+      if (sent === false) return;
       resetComposerAfterSubmit(prevHeight, trimmed);
     }, [
       text,

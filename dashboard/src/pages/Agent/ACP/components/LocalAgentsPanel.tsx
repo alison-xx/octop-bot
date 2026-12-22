@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Spin } from "antd";
 import { Copy, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -22,11 +22,16 @@ import { message } from "../../../../utils/antdMessage";
 import { runnerIcon, runnerIconIsDark, runnerLabelKey } from "../constants";
 import styles from "../index.module.less";
 
+const LOGIN_RETRY_GAP_MS = 10_000;
+
 /** Finds the agents installed on this computer and turns them into Bots. */
 export function LocalAgentsPanel({
   onConnected,
+  onDetected,
 }: {
   onConnected: () => Promise<void>;
+  /** Runner ids found on this computer, after each scan. */
+  onDetected?: (runners: string[]) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -41,13 +46,15 @@ export function LocalAgentsPanel({
     setScanning(true);
     setScanError("");
     try {
-      setFound((await acpApi.detect()).agents);
+      const detected = (await acpApi.detect()).agents;
+      setFound(detected);
+      onDetected?.(detected.map((agent) => agent.runner));
     } catch (err) {
       setScanError(apiErrorMessage(err, t("acp.local.scanFailed"), t));
     } finally {
       setScanning(false);
     }
-  }, [t]);
+  }, [onDetected, t]);
 
   useEffect(() => {
     void scan();
@@ -124,6 +131,29 @@ export function LocalAgentsPanel({
       setBusy([]);
     }
   };
+
+  // Signing in happens in a terminal, so coming back here is the cue to retry.
+  const retryLogins = useRef<() => void>(() => {});
+  retryLogins.current = () => {
+    if (busy.length > 0) return;
+    const runners = (found ?? [])
+      .filter(
+        ({ runner, enabled }) =>
+          !enabled && results[runner]?.status === "needs_login",
+      )
+      .map(({ runner }) => runner);
+    if (runners.length > 0) void connect(runners);
+  };
+  useEffect(() => {
+    let last = 0;
+    const onFocus = () => {
+      if (Date.now() - last < LOGIN_RETRY_GAP_MS) return;
+      last = Date.now();
+      retryLogins.current();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
 
   const waiting = (found ?? [])
     .filter((agent) => !agent.enabled || !botFor(agent.runner))

@@ -15,6 +15,11 @@ export const octopAgentsApi = {
       method: "PATCH",
       body: JSON.stringify({ default_model: model }),
     }),
+  setConfig: (agentId: string, config: Record<string, unknown>) =>
+    request<void>(`/agents/${encodeURIComponent(agentId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ config }),
+    }),
   start: (agentId: string) =>
     request("/agents/" + encodeURIComponent(agentId) + "/start", {
       method: "POST",
