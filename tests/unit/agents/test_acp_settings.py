@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -111,3 +112,34 @@ def test_migrate_legacy_per_agent_runners(
     cfg = json.loads(row.config_json or "{}")
     assert "runners" not in (cfg.get("acp") or {})
     assert cfg["acp"]["tool_enabled"] is True
+
+
+def test_saved_runner_moves_off_the_renamed_packages(
+    acp_store: tuple[ACPSettingsStore, AgentRepo, int],
+) -> None:
+    store, _, user_id = acp_store
+    old = {
+        "enabled": True,
+        "command": "npx",
+        "args": ["-y", "@zed-industries/codex-acp", "-c", "model=x"],
+    }
+    runners = store.save_runners(user_id, {"codex": old})
+    assert runners["codex"]["enabled"] is True
+    assert runners["codex"]["args"] == ["-y", "@agentclientprotocol/codex-acp", "-c", "model=x"]
+    assert runners["claude_code"]["args"] == ["-y", "@agentclientprotocol/claude-agent-acp"]
+
+
+def test_enabled_runner_starts_with_the_detection_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.agents.settings.acp import runtime_acp_config
+
+    bun = tmp_path / ".bun" / "bin"
+    bun.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    spec = {"enabled": True, "command": "goose", "args": ["acp"]}
+    kept = {**spec, "env": {"PATH": "mine"}}
+    runners = runtime_acp_config({"goose": spec, "devin": kept}).runners
+    assert str(bun) in runners["goose"].env["PATH"].split(os.pathsep)
+    assert runners["devin"].env["PATH"] == "mine"
+    assert runners["opencode"].env == {}

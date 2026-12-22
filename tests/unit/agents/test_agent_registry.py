@@ -407,6 +407,34 @@ async def test_create_sets_state_failed_on_harness_error(tmp_path: Path) -> None
 
 
 @pytest.mark.asyncio
+async def test_managed_agent_starts_without_a_chat_model(tmp_path: Path) -> None:
+    """The connected runner brings its own model; a native agent still needs one."""
+    services = _make_services(tmp_path)
+    user = services.user_repo.create(username="owner", password_hash="x", role="admin")
+    fake_hm = _make_fake_hm()
+    fake_hm.shared_factory = None
+    registry = _attach_registry(services, fake_hm)
+    runners = registry._acp_settings.load_runners(user)
+    runners["claude_code"]["enabled"] = True
+    registry._acp_settings.save_runners(user, runners)
+
+    managed = await registry.create(
+        AgentCreateSpec(
+            name="Claude Code",
+            user_id=user,
+            kind="managed",
+            config={"managed_runner": "claude_code"},
+        )
+    )
+    native = await registry.create(AgentCreateSpec(name="native", user_id=user))
+
+    assert registry.get_row(managed.agent_id).last_state == "running"
+    assert registry.get_row(native.agent_id).last_state == "failed"
+    config = fake_hm.acreate_agent.call_args.args[0]
+    assert config.pick_default_model_ref() == "claude_code"
+
+
+@pytest.mark.asyncio
 async def test_create_multiple_agents(tmp_path: Path) -> None:
     """Multiple agents can coexist; list_rows() returns all of them."""
     services = _make_services(tmp_path)

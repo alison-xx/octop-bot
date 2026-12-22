@@ -43,6 +43,7 @@ import { octopThreadsApi } from "../../api/modules/octopThreads";
 import {
   BOT_HOME,
   BOT_MARKET,
+  botCapabilityPath,
   botSettingsPath,
 } from "../../utils/botClientRoute";
 import { useFriends } from "../../hooks/useFriends";
@@ -700,6 +701,9 @@ function Workspace() {
   const itemPick = useRef<(item: Item) => void>(() => {});
   const onItemPick = useCallback((item: Item) => itemPick.current(item), []);
   const serverInfo = useBotServerInfo(standalone);
+  // The host's own agents: its admin's, and never on the shared cloud.
+  const localAgents =
+    navAllowed(user, "acp") && serverInfo && serverInfo.edition !== "cloud";
   const friends = useFriends(standalone && workspace !== null);
   // Groups with friends live on the Lynxce cloud only.
   const groupFriends =
@@ -1274,9 +1278,12 @@ function Workspace() {
               ...(navAllowed(user, "experts")
                 ? [
                     { key: "bot", label: t("octopBot.newBot") },
-                    ...(!standalone
+                    ...(standalone
+                      ? [{ key: "market", label: t("botMarket.menuEntry") }]
+                      : []),
+                    ...(!standalone || localAgents
                       ? [{ key: "managed", label: t("octopBot.newManaged") }]
-                      : [{ key: "market", label: t("botMarket.menuEntry") }]),
+                      : []),
                   ]
                 : []),
               { key: "group", label: t("octopBot.newGroup") },
@@ -1284,6 +1291,11 @@ function Workspace() {
             onClick: ({ key }) => {
               if (key === "market") {
                 openMarket();
+              } else if (key === "managed" && standalone) {
+                setShowList(false);
+                navigate(botCapabilityPath("acp"), {
+                  state: { from: location.pathname },
+                });
               } else if (key === "newChat") {
                 if (selectedGroup) startGroupWithMembers(selectedGroup);
                 else

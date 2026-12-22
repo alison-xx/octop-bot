@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
+from tests.support.fakes import fake_bin_path
 
 from octop.infra.agents.settings import acp_host
 
@@ -246,3 +248,73 @@ def test_which_explicit_path_checks_safe_host_file(tmp_path: Path) -> None:
     assert acp_host._which(str(tmp_path / "missing"), {}) is None
     if os.name == "posix":
         assert acp_host._which("/etc/passwd", {}) is None
+
+
+@pytest.mark.asyncio
+async def test_detect_lists_installed_agents_by_their_own_cli(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # npx alone does not mean Claude Code or Codex is installed.
+    installed = {"npx", "codex", "goose"}
+    monkeypatch.setattr(
+        acp_host, "_which", lambda name, env: fake_bin_path(name) if name in installed else None
+    )
+    found = await acp_host.acp_host_detect({"goose": {"enabled": True}})
+    assert [(item["runner"], item["enabled"]) for item in found] == [
+        ("codex", False),
+        ("goose", True),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_connect_reports_login_and_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        acp_host, "_which", lambda name, env: None if name == "goose" else fake_bin_path(name)
+    )
+
+    async def connect(command: str, args: list[str], env: dict[str, str]) -> tuple[str, str]:
+        return ("connected", "") if command == "opencode" else ("needs_login", "sign in")
+
+    monkeypatch.setattr(acp_host, "_connect", connect)
+    runners = {
+        name: {"command": command, "args": [], "env": {}}
+        for name, command in [("opencode", "opencode"), ("codex", "npx"), ("goose", "goose")]
+    }
+    results = await acp_host.acp_host_connect(
+        runners, ["opencode", "codex", "goose", "codex", "no-such"]
+    )
+    assert [(item["runner"], item["status"]) for item in results] == [
+        ("opencode", "connected"),
+        ("codex", "needs_login"),
+        ("goose", "failed"),
+        ("no-such", "failed"),
+    ]
+    assert results[1]["login_command"] == "codex login"
+    assert results[2]["detail"] == "command_missing"
+
+
+_AGENT = """
+import asyncio, sys
+from acp import RequestError, run_agent
+from acp.schema import InitializeResponse, NewSessionResponse
+
+class Agent:
+    def on_connect(self, conn): pass
+    async def initialize(self, protocol_version, **kw):
+        return InitializeResponse(protocol_version=protocol_version)
+    async def new_session(self, cwd, **kw):
+        if sys.argv[1] == "login":
+            raise RequestError.auth_required()
+        return NewSessionResponse(session_id="s")
+
+asyncio.run(run_agent(Agent()))
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("mode", "status"), [("ok", "connected"), ("login", "needs_login")])
+async def test_connect_opens_a_real_session(tmp_path: Path, mode: str, status: str) -> None:
+    script = tmp_path / "agent.py"
+    script.write_text(_AGENT, encoding="utf-8")
+    result = await acp_host._connect(sys.executable, [str(script), mode], dict(os.environ))
+    assert result[0] == status, result

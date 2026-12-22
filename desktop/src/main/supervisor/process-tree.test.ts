@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
 import { buildSidecarEnv } from "./process-tree";
@@ -48,4 +48,11 @@ test("buildSidecarEnv keeps the identity and loopback pins", () => {
 
 test("buildSidecarEnv drops an inherited PYTHONPATH", () => {
   assert.equal(env({ PYTHONPATH: "/opt/site-packages" }).PYTHONPATH, undefined);
+});
+
+test("buildSidecarEnv appends the login shell PATH once", () => {
+  const options = { octopHome: "/h", portableDir: "/p", port: 1, bindHost: "127.0.0.1", botOnly: true };
+  const loginShellPath = ["/opt/tools/bin", "/usr/bin"].join(delimiter);
+  const built = buildSidecarEnv({ PATH: "/usr/bin" }, { ...options, loginShellPath });
+  assert.equal(built.PATH, ["/usr/bin", "/opt/tools/bin"].join(delimiter));
 });

@@ -24,19 +24,41 @@ Open **ACP** in the sidebar (`/acp`).
 
 Legacy per-agent `config_json.acp.runners` is migrated to the user-global store on first load.
 
+### Agents on this computer
+
+The top of the page lists the built-in agents whose CLI is installed on the machine running Octop. **Connect all** starts each one, opens an ACP session, enables the ones that accept it, and creates a managed Bot for each. An agent that answers with ACP "authentication required" stays off and shows the command that signs in. Claude Code, OpenCode and Kilo Code open a session before checking the account, so a missing login there appears on the first message.
+
+Detection also looks in Homebrew, npm, bun, Volta and nvm directories, because an app opened from the Dock does not inherit the shell `PATH`. On macOS it finds the CLIs inside ChatGPT.app (Codex) and WorkBuddy.app.
+
+WorkBuddy uses the CodeBuddy CLI: Tencent documents `codebuddy --acp` as the WorkBuddy Code CLI's ACP command, so both share the `codebuddy` runner.
+
+Octop Bot's hosted cloud does not offer this. The agents there would run on the shared server, not on your computer.
+
 ### Built-in runners
 
 | ID | Command | Args |
 |----|---------|------|
 | `opencode` | `opencode` | `acp` |
 | `codebuddy` | `codebuddy` | `--acp` |
-| `claude_code` | `npx` | `-y`, `@zed-industries/claude-agent-acp` |
-| `codex` | `npx` | `-y`, `@zed-industries/codex-acp` |
+| `claude_code` | `npx` | `-y`, `@agentclientprotocol/claude-agent-acp` |
+| `codex` | `npx` | `-y`, `@agentclientprotocol/codex-acp` |
 | `kimi_code` | `kimi` | `acp` |
 | `cursor_cli` | `agent` | `acp` |
 | `pi` | `npx` | `-y`, `pi-acp` |
 | `qwen_code` | `qwen` | `--acp` |
 | `antigravity` | `agy` | `acp` |
+| `gemini_cli` | `gemini` | `--acp` |
+| `github_copilot` | `copilot` | `--acp` |
+| `grok` | `grok` | `agent`, `stdio` |
+| `qoder` | `qodercli` | `--acp` |
+| `kilo_code` | `kilo` | `acp` |
+| `cline` | `cline` | `--acp` |
+| `factory_droid` | `droid` | `exec`, `--output-format`, `acp` |
+| `auggie` | `auggie` | `--acp` |
+| `goose` | `goose` | `acp` |
+| `devin` | `devin` | `acp` |
+| `kiro` | `kiro-cli` | `acp` |
+| `mistral_vibe` | `vibe-acp` | — |
 
 Install the CLI on the host where `octop run` executes, ensure it is on `PATH` (or set an absolute `command` in the runner drawer). Open a built-in runner to probe it: Octop checks the command, then starts it long enough to complete ACP `initialize` and closes the process. The same drawer offers three installs for the host operating system (Linux, macOS, or Windows): one-click when the official installer needs no password, a copyable manual command, and a prompt you can hand to an Octop agent.
 
@@ -152,6 +174,8 @@ Interactive docs: `/api/docs` (tag **agents**).
 |--------|------|------|
 | `GET` | `/api/acp` | — |
 | `PUT` | `/api/acp` | `{ "runners": { "<id>": { … } } }` |
+| `POST` | `/api/acp/detect` | — |
+| `POST` | `/api/acp/connect` | `{ "runners": ["codex", …] }` |
 | `GET` | `/api/acp/{runner_name}` | — |
 | `PUT` | `/api/acp/{runner_name}` | runner object |
 | `DELETE` | `/api/acp/{runner_name}` | custom runners only |

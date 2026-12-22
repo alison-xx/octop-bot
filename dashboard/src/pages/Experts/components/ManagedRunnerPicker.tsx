@@ -8,6 +8,7 @@ import {
   BUILTIN_RUNNER_ORDER,
   isBuiltinRunner,
   runnerIcon,
+  runnerIconIsDark,
   runnerIntroKey,
   runnerLabelKey,
 } from "../../Agent/ACP/constants";
@@ -91,7 +92,7 @@ export default function ManagedRunnerPicker({
                     alt=""
                     className={cx(
                       styles.runnerPickImg,
-                      id === "pi" && styles.invertOnDark,
+                      runnerIconIsDark(id) && styles.invertOnDark,
                     )}
                   />
                 </div>

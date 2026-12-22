@@ -28,6 +28,14 @@ export function managedWorkspaceDir(home: string, agentId: string): string {
   return `${base}${sep}${agentId}`;
 }
 
+const AGENT_ID_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+export function mintAgentId(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => AGENT_ID_ALPHABET[byte & 31]).join("");
+}
+
 export interface ManagedAgentCreate {
   name: string;
   runner: string;

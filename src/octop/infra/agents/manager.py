@@ -5263,7 +5263,9 @@ class AgentManager:
             bootstrap_model = await asyncio.to_thread(
                 account_selection, self._account_services(), row.user_id
             )
-        if self._harness_manager.shared_factory is None and not bootstrap_model:
+        # The connected ACP runner brings its own model.
+        needs_model = row.kind != "managed" and not bootstrap_model
+        if self._harness_manager.shared_factory is None and needs_model:
             self._repos.agent_repo.set_state(row.agent_id, "failed", error=NO_MODELS_CONFIGURED)
             return None
         async with self._lifecycle_lock_for(row.agent_id):
@@ -6233,6 +6235,10 @@ class AgentManager:
         )
         if runner_id and "managed_runner" in _HARNESS_AGENT_CONFIG_FIELDS:
             built.managed_runner = runner_id
+            if self._harness_manager is None or self._harness_manager.shared_factory is None:
+                # Harness reads a default ref on every turn; without a provider,
+                # name the runner that supplies the model.
+                built.default_model = runner_id
             from octop.infra.agents.managed import link_managed_skill_packages  # noqa: PLC0415
 
             package_dirs = self._resolve_skill_package_dirs(row.agent_id)
