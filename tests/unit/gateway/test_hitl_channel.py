@@ -594,6 +594,38 @@ async def test_session_auto_approve_resumes_without_yielding_the_card() -> None:
 
 
 @pytest.mark.asyncio
+async def test_session_auto_approve_covers_a_turn_that_writes_many_files() -> None:
+    from octop.infra.agents.security.hitl_session import (
+        HitlSessionPolicy,
+        HitlSessionPolicyStore,
+    )
+    from octop.infra.gateway.hitl.coordinator import iter_with_session_auto_approve
+
+    policies = HitlSessionPolicyStore()
+    policies.set("thr-a", HitlSessionPolicy(mode="allow_all"))
+    writes = 0
+
+    async def turn(_decisions: list[dict[str, object]]):
+        nonlocal writes
+        if writes == 40:
+            yield {"type": "token", "content": "done"}
+            return
+        writes += 1
+        yield {
+            "type": "hitl_required",
+            "request": {"action_requests": [{"name": f"Write {writes}.txt", "args": {}}]},
+        }
+
+    chunks = [
+        chunk
+        async for chunk in iter_with_session_auto_approve(
+            turn([]), thread_id="thr-a", policies=policies, resume=turn
+        )
+    ]
+    assert chunks == [{"type": "token", "content": "done"}]
+
+
+@pytest.mark.asyncio
 async def test_session_auto_approve_yields_card_when_approve_is_forbidden() -> None:
     from octop.infra.agents.security.hitl_session import (
         HitlSessionPolicy,

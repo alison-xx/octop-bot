@@ -1796,7 +1796,6 @@ class TeamManager:
             resume=lambda decisions: self._agent_manager.resume_hitl(
                 speaker_id, member_thread_id, decisions
             ),
-            max_rounds=32,
         )
 
     def deliver_member_hitl(self, pending_id: str, decisions: list[dict[str, Any]]) -> bool:

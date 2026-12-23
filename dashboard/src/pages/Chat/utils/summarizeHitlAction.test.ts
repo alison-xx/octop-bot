@@ -146,4 +146,19 @@ describe("summarizeHitlAction", () => {
 
     expect(view.rows).toEqual([{ label: "路径", value: "/repo", mono: true }]);
   });
+
+  it("names an Octop tool once, with the file an external agent sends", () => {
+    const view = summarizeHitlAction(
+      "send_file_to_user",
+      { summary: "send_file_to_user", path: "out/report.md" },
+      tZh,
+      "发送文件",
+      "send_file_to_user",
+    );
+
+    expect(view.summary).toBe("发送文件");
+    expect(view.rows).toEqual([
+      { label: "路径", value: "out/report.md", mono: true },
+    ]);
+  });
 });

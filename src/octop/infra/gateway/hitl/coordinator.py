@@ -186,13 +186,14 @@ async def iter_with_session_auto_approve(
     thread_id: str,
     policies: Any,
     resume: Callable[[list[dict[str, Any]]], AsyncIterator[dict[str, Any]]],
-    max_rounds: int = 8,
+    max_rounds: int = 200,
 ) -> AsyncIterator[dict[str, Any]]:
     """Continue a paused graph when the session policy already allows the tools.
 
     The client auto-resume of that same card races the next turn, which expires
     the pending id and surfaces "approval request has expired". A failed resume
-    yields the held card so the user can still decide.
+    yields the held card so the user can still decide. ``max_rounds`` only stops
+    a runaway loop: an external agent pauses once for every file it writes.
     """
     held: dict[str, Any] | None = None
     decisions: list[dict[str, Any]] | None = None
