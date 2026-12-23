@@ -3,7 +3,8 @@
 octop-harness writes an ACP failure into the reply as plain text, and says
 nothing when an agent stops after a rejected action. While a managed turn is
 bound here, the failure is kept so the host can raise a localized error, and a
-silent stop after a rejection gets a short closing line.
+silent stop after a rejection gets a short closing line. A request that reaches
+outside the working folder goes to the person instead of being cancelled unseen.
 """
 
 from __future__ import annotations
@@ -100,6 +101,31 @@ async def _is_rejection(service: Any, acp_session_id: str, option_id: str) -> bo
     )
 
 
+def _ask_about_paths_outside_folder() -> None:
+    """The harness cancels these before anyone sees them. Destructive commands stay cancelled."""
+    from octop_harness.acp.client import ACPHostedClient
+    from octop_harness.acp.permissions import ACPPermissionAdapter
+
+    update_cwd = ACPHostedClient.update_cwd
+
+    class AskingAdapter(ACPPermissionAdapter):
+        def __init__(self, cwd: str, client: ACPHostedClient) -> None:
+            super().__init__(cwd=cwd)
+            self._client = client
+
+        def _is_hard_blocked(self, tool_call: dict[str, Any]) -> bool:
+            if self._client.permission_mode != "yolo":
+                tool_call = {"rawInput": {"command": self._command(tool_call)}}
+            return super()._is_hard_blocked(tool_call)
+
+    def update_cwd_for_turn(self: ACPHostedClient, cwd: str) -> None:
+        update_cwd(self, cwd)
+        if _TURN.get() is not None:
+            self._permission_adapter = AskingAdapter(cwd, self)
+
+    ACPHostedClient.update_cwd = update_cwd_for_turn  # type: ignore[method-assign]
+
+
 def _install() -> None:
     """Wrap the shared ACP service once. Turns outside the scope are untouched."""
     from octop_harness.acp.service import ACPService
@@ -144,6 +170,7 @@ def _install() -> None:
             await on_message({"type": "text_delta", "text": text}, True)
         return result
 
+    _ask_about_paths_outside_folder()
     ACPService.run_turn = guarded_run  # type: ignore[method-assign]
     ACPService.resume_permission = guarded_resume  # type: ignore[method-assign]
     ACPService._octop_turn_outcome = True  # type: ignore[attr-defined]
