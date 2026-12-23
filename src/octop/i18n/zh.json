@@ -674,6 +674,7 @@
     "ACP_SIGN_IN_REQUIRED": "{name} 需要登录。在运行 Octop Bot 的电脑上登录这个 Agent，再重试。",
     "ACP_AGENT_MISSING": "找不到 {name} 的程序。请在“外部 Agent”设置里重新检测或安装。",
     "ACP_AGENT_FAILED": "{name} 没有完成这次回复：{reason}",
+    "ACP_PROJECT_FOLDER_UNAVAILABLE": "不能在 {path} 里工作：文件夹不存在，或范围太大、含有系统和私密文件。请在 Bot 档案里选择一个具体的项目文件夹。",
     "CHECKPOINT_DELETE_FAILED": "对话数据没有删除，会话已保留，请重试。",
     "THREAD_TURN_ACTIVE": "回复进行中，请先停止再删除。",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "只有共享专家上的会话可以共享给其他用户。",

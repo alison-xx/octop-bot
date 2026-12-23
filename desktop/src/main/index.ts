@@ -897,6 +897,14 @@ function registerIpcHandlers(): void {
       throw new Error("Unavailable outside the local Bot window");
     return workspaceLogin(win, method, body);
   });
+  ipcMain.handle(IPC_CHANNELS.openDirectoryPicker, async (event): Promise<string | null> => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    // The path is only meaningful to this computer's own service.
+    if (!win || remoteOrigin || !dashboardOrigin || event.senderFrame !== win.webContents.mainFrame || !event.senderFrame.url.startsWith(dashboardOrigin + "/"))
+      throw new Error("Unavailable outside the local Bot window");
+    const picked = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
+    return picked.canceled ? null : (picked.filePaths[0] ?? null);
+  });
   ipcMain.handle(IPC_CHANNELS.botUseCloud, (_event, accessToken: unknown): boolean => {
     // Only this computer's own page moves the app; a cloud page has no preload.
     if (!botOnly || remoteOrigin || !serverPicker || !isCloudAccessToken(accessToken)) return false;

@@ -7,6 +7,7 @@ import {
   octopThreadsApi,
   type ThreadArtifact,
 } from "../../../api/modules/octopThreads";
+import { isUnattendedSessionMode } from "../../../api/modules/acp";
 import type { HitlSessionPolicy } from "../../../api/types/hitl";
 import * as chatStore from "./chatStore";
 import { onSessionEvent } from "./chatStore";
@@ -287,6 +288,23 @@ export function syncSessionMode(
     next[idx] = { ...prev[idx], sessionMode: nextMode };
     return next;
   });
+}
+
+/**
+ * The server cleared what each loaded chat had allowed. Each message sends the
+ * chat's policy, so an open chat must forget it too.
+ */
+export function resetSessionApprovals() {
+  setModuleSessions((prev) =>
+    prev.map((session) => ({
+      ...session,
+      hitlPolicy: { mode: "ask" },
+      sessionMode:
+        session.sessionMode && isUnattendedSessionMode(session.sessionMode)
+          ? null
+          : session.sessionMode,
+    })),
+  );
 }
 
 /** Patch conversation-mode fields for one thread in the module session store. */

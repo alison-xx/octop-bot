@@ -27,6 +27,7 @@ from octop.infra.agents.managed import (
     pin_managed_runtime,
     seed_managed_workspace,
 )
+from octop.infra.agents.managed_project import project_folder_key
 from octop.infra.agents.manager import AgentCreateSpec
 from octop.infra.agents.workspace.dir import apply_explicit_workspace_dir
 from octop.infra.errors import ErrorCode, OctopError
@@ -139,6 +140,60 @@ async def managed_agent_template(
 ) -> dict[str, Any]:
     """Programming welcome cards and ``AGENTS.md`` copied into a new workspace."""
     return managed_template_payload()
+
+
+class ProjectFolderBody(BaseModel):
+    path: str | None = Field(
+        max_length=4096,
+        description="Absolute path of an existing folder; null returns to the Bot's own folder.",
+    )
+
+
+class ProjectFolder(BaseModel):
+    path: str | None = Field(description="The folder the agent works in, or null for its own.")
+
+
+def _owned_registry(server: Any, user: Any, agent_id: str) -> Any:
+    assert server.app_runtime is not None
+    registry = server.app_runtime.agent_registry
+    row = registry.get_row(agent_id)
+    if row is None or row.user_id != user.id or row.kind != MANAGED_KIND:
+        raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"managed agent {agent_id!r} not found")
+    return registry
+
+
+@router.get(
+    "/managed-agents/{agent_id}/project-folder",
+    summary="Folder an external agent works in",
+    response_model=ProjectFolder,
+)
+async def get_project_folder(
+    agent_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> ProjectFolder:
+    """Only for the Bot's owner."""
+    _owned_registry(server, user, agent_id)
+    return ProjectFolder(path=server.services.settings_repo.get(project_folder_key(agent_id)))
+
+
+@router.put(
+    "/managed-agents/{agent_id}/project-folder",
+    summary="Choose the folder an external agent works in",
+    response_model=ProjectFolder,
+)
+async def set_project_folder(
+    agent_id: str,
+    body: ProjectFolderBody,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> ProjectFolder:
+    """Octop Bot desktop only, for the Bot's owner. Applies from the owner's next message.
+
+    The Bot's own workspace stays where it is, and permissions do not change.
+    """
+    registry = _owned_registry(server, user, agent_id)
+    return ProjectFolder(path=await registry.set_managed_project_dir(agent_id, body.path))
 
 
 @router.post("/managed-agents", summary="Create a managed ACP agent")

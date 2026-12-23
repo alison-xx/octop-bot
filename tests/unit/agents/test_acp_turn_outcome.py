@@ -37,7 +37,9 @@ def _failing(exc: Exception) -> ACPService:
     async def connect(**_kwargs: Any) -> None:
         raise exc
 
-    return _service(_get_or_create_session=connect)
+    async def no_session(*_args: Any) -> None: ...
+
+    return _service(_get_or_create_session=connect, get_session=no_session)
 
 
 @pytest.mark.parametrize(
