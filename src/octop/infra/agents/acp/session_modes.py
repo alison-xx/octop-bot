@@ -249,10 +249,13 @@ def yolo_session_mode_id(runner: str) -> str:
 def ask_session_mode_id(runner: str) -> str:
     """Mode to pin when the user wants approvals and has not picked a mode.
 
-    Codex starts in whatever ``~/.codex/config.toml`` says, full access
-    included, and none of its mode names tell the harness which one asks.
+    An agent otherwise starts in the mode its own settings name. That can be
+    full access for Codex, or ``auto`` for Claude Code, which edits files
+    without asking.
     """
-    return "workspace-write" if (runner or "").strip() == "codex" else ""
+    if (runner or "").strip() == "codex":
+        return "workspace-write"
+    return "default" if any(mode.id == "default" for mode in session_modes(runner)) else ""
 
 
 def approval_for_session(session_mode: str, permission_mode: str, *, runner: str) -> str:

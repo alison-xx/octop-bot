@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from octop_harness.acp.client import ACPHostedClient
+from octop_harness.acp.models import ACPRunnerConfig
 from octop_harness.acp.service import ACPService
 
 from octop.i18n import tr
@@ -114,3 +116,43 @@ async def test_silent_stop_after_a_rejection_gets_a_closing_line():
 async def test_agents_that_answer_keep_their_own_words():
     assert await _answer("no", reply="好的，不删了") == ["好的，不删了"]
     assert await _answer("yes") == []
+
+
+async def _request(client: ACPHostedClient, tool_call: dict[str, Any]) -> str:
+    """``asked`` when the request waits for the person, else how it was settled."""
+
+    async def ignore(_payload: dict[str, Any], _last: bool) -> None: ...
+
+    client.start_prompt(ignore)
+    options = [
+        {"optionId": "yes", "kind": "allow_once"},
+        {"optionId": "no", "kind": "reject_once"},
+    ]
+    request = asyncio.create_task(client.request_permission(options, "s", tool_call))
+    waiting = asyncio.create_task(client.wait_for_permission_request())
+    done, _ = await asyncio.wait({request, waiting}, return_when=asyncio.FIRST_COMPLETED, timeout=5)
+    if request in done:
+        waiting.cancel()
+        return str(request.result().outcome.outcome)
+    client.resolve_permission("yes")
+    await request
+    return "asked"
+
+
+async def test_a_managed_turn_asks_before_leaving_its_folder(tmp_path):
+    folder, outside = tmp_path / "project", {"locations": [{"path": str(tmp_path / "other.txt")}]}
+    folder.mkdir()
+    client = ACPHostedClient(
+        runner_name="claude_code", runner_config=ACPRunnerConfig(command="x"), cwd=str(folder)
+    )
+    with managed_turn_scope(ManagedTurn(name="Helper", runner="claude_code", locale="zh")):
+        client.update_cwd(str(folder))
+    assert await _request(client, outside) == "asked"
+    assert await _request(client, {"rawInput": {"command": "sudo rm -rf /x"}}) == "cancelled"
+
+    # Nobody is there to answer in an unattended turn, and a delegated run is answered by a model.
+    client.set_permission_mode("yolo")
+    assert await _request(client, outside) == "cancelled"
+    client.set_permission_mode("ask")
+    client.update_cwd(str(folder))
+    assert await _request(client, outside) == "cancelled"
