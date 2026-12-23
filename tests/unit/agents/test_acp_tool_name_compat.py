@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
+import pytest
 from octop_harness.acp.client import ACPHostedClient
 from octop_harness.acp.models import ACPRunnerConfig
 
@@ -55,3 +57,34 @@ def test_new_prompt_does_not_reuse_the_previous_title() -> None:
     finished = client._tool_event_from_state(_update(None))
     assert finished is not None
     assert finished["name"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("server", "tool", "name", "paths"),
+    [
+        ("octop-files", "send_file_to_user", "send_file_to_user", ["out/a.md"]),
+        ("notes", "search", "notes: search", []),
+    ],
+)
+async def test_approval_by_call_id_names_the_tool(server, tool, name, paths) -> None:
+    client = _client()
+
+    async def ignore(_payload: dict[str, object], _is_last: bool) -> None: ...
+
+    client.start_prompt(ignore)
+    started = _update(f"{server}: {tool}")
+    started.raw_input = {"server": server, "tool": tool, "arguments": {"file_path": "out/a.md"}}
+    client._tool_event_from_state(started)
+    request = asyncio.create_task(
+        client.request_permission(
+            [{"optionId": "yes", "kind": "allow_once"}],
+            "session",
+            {"toolCallId": _CALL, "kind": "execute", "status": "pending"},
+        )
+    )
+    await asyncio.wait_for(client.wait_for_permission_request(), timeout=5)
+    pending = client.pending_permission
+    assert pending is not None
+    assert (pending.tool_name, pending.paths) == (name, paths)
+    client.resolve_permission("yes")
+    await request
