@@ -2,6 +2,7 @@
 
 from octop.infra.agents.acp.session_modes import (
     approval_for_session,
+    ask_session_mode_id,
     resolve_managed_session_mode,
     session_modes,
     yolo_session_mode_id,
@@ -72,3 +73,8 @@ def test_codex_modes_saved_for_the_old_adapter_still_apply() -> None:
     assert resolve_managed_session_mode(stored="auto", config=config) == "agent"
     claude = {"managed_runner": "claude_code"}
     assert resolve_managed_session_mode(stored="auto", config=claude) == "auto"
+
+
+def test_codex_starts_in_the_mode_the_picker_shows_first() -> None:
+    # In ``workspace-write`` Codex edits the owner's project without asking.
+    assert ask_session_mode_id("codex") == session_modes("codex")[0].id == "read-only"

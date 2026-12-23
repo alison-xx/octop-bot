@@ -56,7 +56,18 @@ export interface ManagedAgentCreate {
   permission_mode?: "ask" | "yolo";
 }
 
+const projectFolderPath = (agentId: string) =>
+  `/managed-agents/${encodeURIComponent(agentId)}/project-folder`;
+
 export const managedAgentsApi = {
+  /** The folder the agent works in, or ``null`` for its own. Changing it is desktop only. */
+  projectFolder: (agentId: string) =>
+    request<{ path: string | null }>(projectFolderPath(agentId)),
+  setProjectFolder: (agentId: string, path: string | null) =>
+    request<{ path: string | null }>(projectFolderPath(agentId), {
+      method: "PUT",
+      body: JSON.stringify({ path }),
+    }),
   template: () => request<ManagedTemplate>("/managed-agents/template"),
   create: (body: ManagedAgentCreate) =>
     request<OctopAgent>("/managed-agents", {

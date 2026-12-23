@@ -5,16 +5,23 @@ nothing when an agent stops after a rejected action. While a managed turn is
 bound here, the failure is kept so the host can raise a localized error, and a
 silent stop after a rejection gets a short closing line. A request that reaches
 outside the working folder goes to the person instead of being cancelled unseen.
+
+A turn may also carry the project folder its owner picked. The agent then runs
+there, while the Bot's own files, including the record of ACP sessions, stay in
+the Bot's workspace.
 """
 
 from __future__ import annotations
 
 import functools
+import hashlib
+import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from octop.i18n import tr
@@ -36,6 +43,9 @@ class ManagedTurn:
     runner: str
     locale: str
     failure: Exception | None = None
+    project_dir: str | None = None
+    # The Bot's own workspace, known once the harness starts the turn.
+    workspace_dir: str = ""
 
     def raise_failure(self) -> None:
         if self.failure is not None:
@@ -101,6 +111,47 @@ async def _is_rejection(service: Any, acp_session_id: str, option_id: str) -> bo
     )
 
 
+async def _enter_folder(service: Any, turn: ManagedTurn, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Point the turn at its folder. An agent started in another folder is closed first."""
+    if turn.project_dir:
+        turn.workspace_dir = str(kwargs["cwd"])
+        kwargs = {**kwargs, "cwd": turn.project_dir}
+    thread_id, runner = kwargs["thread_id"], kwargs["runner"]
+    live = await service.get_session(thread_id, runner)
+    if live is not None and live.cwd != kwargs["cwd"]:
+        busy = live.prompt_task is not None and not live.prompt_task.done()
+        if not busy:
+            await service.close_thread_session(thread_id=thread_id, runner=runner)
+    return kwargs
+
+
+def _keep_bot_files_in_workspace(module: Any) -> None:
+    """The harness reads ``.env`` from, and writes its session index to, the turn's folder."""
+    index_path = module.session_index_path
+    load_dotenv = module.load_dotenv_path
+
+    def project_turn(folder: Any) -> ManagedTurn | None:
+        turn = _TURN.get()
+        return turn if turn and turn.project_dir and str(folder) == turn.project_dir else None
+
+    def session_index_path(cwd: Any) -> Path:
+        turn = project_turn(cwd)
+        if turn is None:
+            return Path(index_path(cwd))
+        # One index per folder: an ACP session only resumes in the folder it was opened in.
+        digest = hashlib.sha256(str(cwd).encode("utf-8")).hexdigest()[:16]
+        return Path(index_path(turn.workspace_dir)).with_name(f"acp-sessions-{digest}.json")
+
+    def load_dotenv_path(path: Any) -> dict[str, str]:
+        turn = project_turn(os.path.dirname(path)) if path is not None else None
+        if turn is not None:
+            path = os.path.join(turn.workspace_dir, ".env")
+        return dict(load_dotenv(path))
+
+    module.session_index_path = session_index_path
+    module.load_dotenv_path = load_dotenv_path
+
+
 def _ask_about_paths_outside_folder() -> None:
     """The harness cancels these before anyone sees them. Destructive commands stay cancelled."""
     from octop_harness.acp.client import ACPHostedClient
@@ -128,6 +179,7 @@ def _ask_about_paths_outside_folder() -> None:
 
 def _install() -> None:
     """Wrap the shared ACP service once. Turns outside the scope are untouched."""
+    from octop_harness.acp import service as service_module
     from octop_harness.acp.service import ACPService
 
     if getattr(ACPService, "_octop_turn_outcome", False):
@@ -139,6 +191,8 @@ def _install() -> None:
     async def guarded_run(self: Any, **kwargs: Any) -> dict[str, Any]:
         turn = _TURN.get()
         try:
+            if turn is not None:
+                kwargs = await _enter_folder(self, turn, kwargs)
             return await run_turn(self, **kwargs)
         except Exception as exc:
             if turn is None:
@@ -170,6 +224,7 @@ def _install() -> None:
             await on_message({"type": "text_delta", "text": text}, True)
         return result
 
+    _keep_bot_files_in_workspace(service_module)
     _ask_about_paths_outside_folder()
     ACPService.run_turn = guarded_run  # type: ignore[method-assign]
     ACPService.resume_permission = guarded_resume  # type: ignore[method-assign]

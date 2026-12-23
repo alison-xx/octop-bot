@@ -34,6 +34,17 @@ WorkBuddy uses the CodeBuddy CLI: Tencent documents `codebuddy --acp` as the Wor
 
 Octop Bot's hosted cloud does not offer this. The agents there would run on the shared server, not on your computer.
 
+### Project folder (Octop Bot desktop)
+
+A managed Bot works in its own workspace. In the Octop Bot desktop app its owner can also choose a **project folder** in the Bot's profile, and the agent then runs there.
+
+- Only the desktop app's own local service accepts a folder. The hosted cloud, web/NAS and plain server builds refuse it.
+- It applies to the owner's direct chats in the app. Groups, teams, messaging channels and other people's chats keep using the Bot's workspace.
+- The Bot's permission does not change, and the default still asks first. Codex therefore starts in its `read-only` mode, which asks before each edit; `workspace-write` edits the folder without asking. Choosing a different folder resets approvals already given in the Bot's chats.
+- The home folder, hidden folders in it, system folders, Octop's data and private Bots' folders are refused. The folder is checked again on every message; if it was moved, the message fails with an explanation.
+- The ACP session index and `.env` stay in the Bot's workspace, so nothing is added to the project. In the project the agent reads that folder's instructions and skills, not the Bot's `AGENTS.md`.
+- Clearing the choice or deleting the Bot leaves the folder as it is.
+
 ### Built-in runners
 
 | ID | Command | Args |

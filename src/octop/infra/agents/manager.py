@@ -1629,6 +1629,7 @@ class AgentManager:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
         self._teams.assert_can_delete_agent(agent_id)
         from octop.infra.agents.bot_workspace import assert_removable_bot
+        from octop.infra.agents.managed_project import project_folder_key
 
         assert_removable_bot(self._repos, row)
         from octop.infra.agents.memory.thread_cleanup import (  # noqa: PLC0415
@@ -1694,6 +1695,7 @@ class AgentManager:
         self._repos.agent_repo.delete(agent_id)
         # A company Bot the member deleted stays deleted (unless the company requires it).
         self._repos.org_install_repo.mark_removed(agent_id)
+        self._repos.settings_repo.delete(project_folder_key(agent_id))
         self._desktop_computer_bindings.pop(agent_id, None)
         if row.user_id is not None:
             from octop.infra.cloud.computers.remote import clean_deleted_shadows
@@ -2561,7 +2563,7 @@ class AgentManager:
             room = await asyncio.to_thread(self._bot_room_for_thread, agent_id, thread_id, req)
             account = await asyncio.to_thread(self._account_for_bot_turn, agent_id, thread_id, req)
             await attach_managed_turn(self, agent_id, req)
-            managed_turn = self._managed_turn(agent_id)
+            managed_turn = await asyncio.to_thread(self._managed_turn, agent_id, thread_id, req)
             from octop.infra.agents.teams.file_target import (  # noqa: PLC0415
                 bind_turn_file_target,
             )
@@ -2953,15 +2955,80 @@ class AgentManager:
             return {"result": result}
         return result
 
-    def _managed_turn(self, agent_id: str) -> ManagedTurn | None:
-        """Outcome tracker for a Bot backed by an external agent. ``None`` for others."""
+    async def set_managed_project_dir(self, agent_id: str, folder: str | None) -> str | None:
+        """Choose or clear the host folder an external agent's Bot works in."""
+        from octop.infra.agents.managed import is_managed_agent
+        from octop.infra.agents.managed_project import (
+            checked_project_dir,
+            project_folder_available,
+            project_folder_key,
+        )
+
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None or not is_managed_agent(row):
+            raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"managed agent {agent_id!r} not found")
+        if folder is None:
+            self._repos.settings_repo.delete(project_folder_key(agent_id))
+            return None
+        if not project_folder_available():
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        folder = await asyncio.to_thread(
+            checked_project_dir, folder, repos=self._repos, paths=self._paths, row=row
+        )
+        key = project_folder_key(agent_id)
+        if self._repos.settings_repo.get(key) != folder:
+            self._ask_again_in_chats(agent_id)
+            self._repos.settings_repo.set(key, folder)
+        return folder
+
+    def _ask_again_in_chats(self, agent_id: str) -> None:
+        """Approvals given in a chat were for the folder it had then, not for a new one."""
+        from octop.infra.agents.acp.session_modes import is_unattended_mode
+
+        threads = self._repos.thread_repo
+        ids = sorted(threads.list_ids_for_agent(agent_id))
+        for thread_id, thread in threads.list_by_thread_ids(ids).items():
+            if thread.hitl_policy and self._hitl_session_store is not None:
+                self._hitl_session_store.reset_bypass(thread_id)
+            if is_unattended_mode(thread.conversation_mode):
+                threads.update_composer(thread_id, conversation_mode=None)
+
+    def _managed_turn(
+        self, agent_id: str, thread_id: str = "", request: dict[str, Any] | None = None
+    ) -> ManagedTurn | None:
+        """Outcome tracker for a Bot backed by an external agent. ``None`` for others.
+
+        With *request*, a new turn: it also runs in the project folder its owner picked.
+        """
         row = self.get_row(agent_id)
         if row is None or row.kind != "managed":
             return None
+        project_dir = None
+        if request is not None and thread_id:
+            from octop.infra.agents.managed_project import (
+                checked_project_dir,
+                note_project_dir,
+                project_folder_key,
+                turn_project_dir,
+            )
+
+            project_dir = turn_project_dir(
+                row,
+                self._repos.settings_repo.get(project_folder_key(agent_id)),
+                self._repos.thread_repo.get(thread_id),
+                request,
+            )
+            if project_dir is not None:
+                # The folder may have been moved or replaced since it was picked.
+                project_dir = checked_project_dir(
+                    project_dir, repos=self._repos, paths=self._paths, row=row
+                )
+                note_project_dir(request, project_dir)
         return ManagedTurn(
             name=row.name,
             runner=str(self.get_config(agent_id).get("managed_runner") or ""),
             locale=resolve_user_locale(user_repo=self._repos.user_repo, user_id=row.user_id or 0),
+            project_dir=project_dir,
         )
 
     async def resume_hitl(

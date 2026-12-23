@@ -7,6 +7,23 @@ import { BotCharacter } from "./BotCharacter";
 import ManagedAgentBlock from "./ManagedAgentBlock";
 
 const setConfig = vi.hoisted(() => vi.fn());
+const setProjectFolder = vi.hoisted(() => vi.fn());
+const projectFolder = vi.hoisted(() => vi.fn());
+const bridge = vi.hoisted(() => ({
+  current: null as null | {
+    botOnly: boolean;
+    openDirectoryPicker: () => Promise<string | null>;
+  },
+}));
+const resetSessionApprovals = vi.hoisted(() => vi.fn());
+vi.mock("../Chat/hooks/useSessions", () => ({ resetSessionApprovals }));
+vi.mock("../../api/modules/managedAgents", () => ({
+  managedAgentsApi: { projectFolder, setProjectFolder },
+}));
+vi.mock("../../utils/desktopBridge", async (original) => ({
+  ...(await original<typeof import("../../utils/desktopBridge")>()),
+  getDesktopBridge: () => bridge.current,
+}));
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t, i18n: { language: "zh" } }) };
@@ -27,7 +44,65 @@ vi.mock("../../hooks/useAcpSessionModes", () => ({
   ],
 }));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  bridge.current = null;
+  projectFolder.mockResolvedValue({ path: null });
+  setProjectFolder.mockImplementation(async (_id, path) => ({ path }));
+});
+
+const external = "botClient.profile.external";
+const withFolder = (config = {}, is_owner = true) =>
+  ({
+    agent_id: "A1",
+    is_owner,
+    config: { managed_runner: "codex", ...config },
+  }) as unknown as OctopAgent;
+
+it("lets the owner choose a project folder in the desktop app only", async () => {
+  const pick = vi.fn().mockResolvedValue(null);
+  const { rerender } = render(<ManagedAgentBlock agent={withFolder()} />);
+  expect(screen.queryByText(`${external}.project`)).toBeNull();
+
+  bridge.current = { botOnly: true, openDirectoryPicker: pick };
+  rerender(<ManagedAgentBlock agent={withFolder({}, false)} />);
+  expect(screen.queryByText(`${external}.project`)).toBeNull();
+
+  rerender(<ManagedAgentBlock agent={withFolder()} />);
+  const choose = () =>
+    screen.findByRole("button", { name: `${external}.projectChoose` });
+  fireEvent.click(await choose());
+  await waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
+  await choose();
+  expect(setProjectFolder).not.toHaveBeenCalled();
+
+  pick.mockResolvedValue("/home/me/app");
+  fireEvent.click(await choose());
+  await waitFor(() =>
+    expect(setProjectFolder).toHaveBeenCalledWith("A1", "/home/me/app"),
+  );
+  expect(await screen.findByText("/home/me/app")).toBeTruthy();
+  expect(resetSessionApprovals).toHaveBeenCalledTimes(1);
+});
+
+it("stops using the folder and warns when nothing asks first", async () => {
+  bridge.current = { botOnly: true, openDirectoryPicker: vi.fn() };
+  projectFolder.mockResolvedValue({ path: "/home/me/app" });
+  render(
+    <ManagedAgentBlock
+      agent={withFolder({
+        managed_permission_mode: "yolo",
+      })}
+    />,
+  );
+  expect(await screen.findByText("/home/me/app")).toBeTruthy();
+  expect(screen.getByText(`${external}.projectYolo`)).toBeTruthy();
+  fireEvent.click(screen.getByText(`${external}.projectClear`));
+  await waitFor(() =>
+    expect(setProjectFolder).toHaveBeenCalledWith("A1", null),
+  );
+  expect(await screen.findByText(`${external}.projectNone`)).toBeTruthy();
+});
 
 it("saves the default permission without dropping the rest of the config", async () => {
   const config = {

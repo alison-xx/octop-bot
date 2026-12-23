@@ -126,6 +126,13 @@ _CATALOG: dict[str, tuple[AcpSessionMode, ...]] = {
     # Ids from ``@agentclientprotocol/codex-acp``, the adapter Octop launches.
     "codex": (
         _mode(
+            "read-only",
+            "先询问",
+            "Ask first",
+            "改文件或联网前先询问。",
+            "Asks before editing files or using the network.",
+        ),
+        _mode(
             "workspace-write",
             "工作区可写",
             "Workspace access",
@@ -138,13 +145,6 @@ _CATALOG: dict[str, tuple[AcpSessionMode, ...]] = {
             "Auto review",
             "可在工作区里改文件，只有可能不安全的操作才询问。",
             "Edits workspace files. Only asks for actions that may be unsafe.",
-        ),
-        _mode(
-            "read-only",
-            "只读",
-            "Read-only",
-            "只读，改文件或联网前先询问。",
-            "Read-only. Asks before editing files or using the network.",
         ),
         _mode(
             "agent-full-access",
@@ -254,7 +254,7 @@ def ask_session_mode_id(runner: str) -> str:
     without asking.
     """
     if (runner or "").strip() == "codex":
-        return "workspace-write"
+        return "read-only"
     return "default" if any(mode.id == "default" for mode in session_modes(runner)) else ""
 
 
