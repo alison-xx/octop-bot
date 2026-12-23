@@ -24,6 +24,8 @@ export interface WorkspaceBot {
   color?: string | null;
   is_main: boolean;
   kind?: string;
+  /** External agent behind this Bot, while it has no look of its own. */
+  runner?: string | null;
   is_private: boolean;
   can_join_group?: boolean;
 }

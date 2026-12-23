@@ -103,3 +103,23 @@ async def test_acp_tool_allowed_for_scoped_root_dir(env) -> None:
     )
     assert r.status_code == 200
     assert r.json()["tool_enabled"] is True
+
+
+async def test_connect_enables_only_agents_that_open_a_session(env, monkeypatch) -> None:
+    from octop.infra.agents.settings import acp_host
+
+    c, _srv, auth, _agent_id = env
+    monkeypatch.setattr(acp_host, "_which", lambda name, env: name)
+
+    async def connect(command, args, env):
+        return ("connected", "") if command == "goose" else ("needs_login", "")
+
+    monkeypatch.setattr(acp_host, "_connect", connect)
+    r = await c.post("/api/acp/connect", headers=auth, json={"runners": ["goose", "grok"]})
+    assert r.status_code == 200
+    assert [item["status"] for item in r.json()["results"]] == ["connected", "needs_login"]
+
+    r = await c.post("/api/acp/detect", headers=auth)
+    enabled = {item["runner"]: item["enabled"] for item in r.json()["agents"]}
+    assert enabled["goose"] is True
+    assert enabled["grok"] is False

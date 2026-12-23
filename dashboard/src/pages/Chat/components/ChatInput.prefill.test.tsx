@@ -317,4 +317,27 @@ describe("ChatInput prefill clear-on-send", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(onQueue).not.toHaveBeenCalled();
   });
+
+  it("keeps the draft when the message was refused", () => {
+    const inputRef = createRef<ChatInputHandle>();
+    render(
+      <ChatInput
+        ref={inputRef}
+        onSend={() => false}
+        onCancel={vi.fn()}
+        onNewChat={vi.fn()}
+        isStreaming={false}
+        initialText=""
+        agentId="agent-1"
+        threadId="thread-1"
+      />,
+    );
+    act(() => {
+      inputRef.current?.setPrefillText("等审批时写的话");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "send" }));
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+      "等审批时写的话",
+    );
+  });
 });

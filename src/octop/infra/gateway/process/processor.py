@@ -6,7 +6,8 @@ import asyncio
 import inspect
 import logging
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -286,6 +287,48 @@ class _ResolvedTurnMcp(NamedTuple):
     shown: list[str]
 
 
+@dataclass
+class _TrajectoryTurn:
+    """Scoped trajectory recorder for one console, IM, or cron turn."""
+
+    processor: GlobalProcessor
+    agent_id: str
+    thread_id: str | None
+    enabled: bool
+    observed: bool = False
+
+    async def observe(self, chunk: dict[str, Any], *, thread_id: str | None = None) -> None:
+        if not self.enabled:
+            return
+        tid = thread_id or self.thread_id
+        if not tid:
+            return
+        self.thread_id = tid
+        self.observed = True
+        await self.processor._aobserve_trajectory(
+            agent_id=self.agent_id,
+            thread_id=tid,
+            chunk=chunk,
+            enabled=True,
+        )
+
+    @property
+    def chunk_observer(self) -> Callable[[dict[str, Any]], Awaitable[None]] | None:
+        return self.observe if self.enabled else None
+
+    @property
+    def thread_chunk_observer(
+        self,
+    ) -> Callable[[str, dict[str, Any]], Awaitable[None]] | None:
+        if not self.enabled:
+            return None
+
+        async def _observe(tid: str, chunk: dict[str, Any]) -> None:
+            await self.observe(chunk, thread_id=tid)
+
+        return _observe
+
+
 # Kinds that persist a trajectory row. Token and reasoning chunks only append
 # in-memory text; hopping to a thread for each one would delay the stream.
 _OFFLOOP_TRAJECTORY_TYPES = frozenset(
@@ -529,6 +572,52 @@ class GlobalProcessor:
             usage=usage,
             enabled=enabled,
         )
+
+    @asynccontextmanager
+    async def trajectory_turn(
+        self,
+        *,
+        agent_id: str,
+        thread_id: str | None = None,
+        agent_row: Any | None = None,
+        usage_tracker: UsageTracker | None = None,
+        user_content: str | None = None,
+        source: str | None = None,
+        request: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
+        finish_only_if_observed: bool = False,
+    ) -> AsyncIterator[_TrajectoryTurn]:
+        enabled = self._agent_trajectory_enabled(agent_id, agent_row)
+        turn = _TrajectoryTurn(
+            processor=self,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            enabled=enabled,
+        )
+        if enabled and thread_id and user_content is not None and request is not None:
+            await self._aobserve_trajectory(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                chunk={"type": "user", "content": user_content, "source": source or ""},
+                enabled=True,
+            )
+            await self._observe_turn_start_context(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                request=request,
+                meta=meta or {},
+                phase="context",
+                trajectory_enabled=True,
+            )
+        try:
+            yield turn
+        finally:
+            if enabled and turn.thread_id and (not finish_only_if_observed or turn.observed):
+                await self._afinish_trajectory(
+                    thread_id=turn.thread_id,
+                    usage=usage_tracker.usage if usage_tracker is not None else None,
+                    enabled=True,
+                )
 
     async def _atouch_thread_after_turn(self, thread_id: str, title_source: str | None) -> None:
         await self._offloop(self._touch_thread_after_turn, thread_id, title_source)
@@ -812,34 +901,41 @@ class GlobalProcessor:
             session_key=session_key,
             metadata=msg.metadata,
         )
-        if command is not None:
-            stream = self._hitl.iter_slash_resolution(
-                command,
-                ctx,
-                agent_manager=self._agent_manager,
-                locale=locale,
-                usage_tracker=usage_tracker,
-                outcome=slash_outcome,
-                history_finalize=_finalize,
-                member_hitl=self.teams.deliver_member_hitl,
-            )
-        else:
-            assert utterance is not None
-            stream = self._hitl.iter_utterance_resolution(
-                utterance,
-                ctx,
-                agent_manager=self._agent_manager,
-                locale=locale,
-                usage_tracker=usage_tracker,
-                outcome=slash_outcome,
-                history_finalize=_finalize,
-                member_hitl=self.teams.deliver_member_hitl,
-            )
-        try:
-            async for ev in stream:
-                yield ev
-        finally:
-            await close_event_stream(stream)
+        async with self.trajectory_turn(
+            agent_id=agent_id,
+            usage_tracker=usage_tracker,
+            finish_only_if_observed=True,
+        ) as traj:
+            if command is not None:
+                stream = self._hitl.iter_slash_resolution(
+                    command,
+                    ctx,
+                    agent_manager=self._agent_manager,
+                    locale=locale,
+                    usage_tracker=usage_tracker,
+                    outcome=slash_outcome,
+                    history_finalize=_finalize,
+                    member_hitl=self.teams.deliver_member_hitl,
+                    chunk_observer=traj.thread_chunk_observer,
+                )
+            else:
+                assert utterance is not None
+                stream = self._hitl.iter_utterance_resolution(
+                    utterance,
+                    ctx,
+                    agent_manager=self._agent_manager,
+                    locale=locale,
+                    usage_tracker=usage_tracker,
+                    outcome=slash_outcome,
+                    history_finalize=_finalize,
+                    member_hitl=self.teams.deliver_member_hitl,
+                    chunk_observer=traj.thread_chunk_observer,
+                )
+            try:
+                async for ev in stream:
+                    yield ev
+            finally:
+                await close_event_stream(stream)
         if not slash_outcome.completed_turn:
             return
         thread_id = self._thread_registry.get_bound_thread_id(session_key)
@@ -1237,21 +1333,29 @@ class GlobalProcessor:
                 usage_tracker = UsageTracker()
                 history_tracker = TurnHistoryTracker.from_request({})
                 answer_outcome = HitlAnswerOutcome()
-                answer_stream = self._hitl.iter_answer_resolution(
-                    ask_record,
-                    msg.text,
-                    agent_manager=self._agent_manager,
-                    locale=locale,
+                async with self.trajectory_turn(
+                    agent_id=agent_id,
+                    thread_id=ask_record.thread_id,
+                    agent_row=agent_row,
                     usage_tracker=usage_tracker,
-                    history_tracker=history_tracker,
-                    outcome=answer_outcome,
-                    member_hitl=self.teams.deliver_member_hitl,
-                )
-                try:
-                    async for ev in answer_stream:
-                        yield ev
-                finally:
-                    await close_event_stream(answer_stream)
+                    finish_only_if_observed=True,
+                ) as traj:
+                    answer_stream = self._hitl.iter_answer_resolution(
+                        ask_record,
+                        msg.text,
+                        agent_manager=self._agent_manager,
+                        locale=locale,
+                        usage_tracker=usage_tracker,
+                        history_tracker=history_tracker,
+                        outcome=answer_outcome,
+                        member_hitl=self.teams.deliver_member_hitl,
+                        chunk_observer=traj.chunk_observer,
+                    )
+                    try:
+                        async for ev in answer_stream:
+                            yield ev
+                    finally:
+                        await close_event_stream(answer_stream)
                 if answer_outcome.completed_turn:
                     await self._atouch_thread_after_turn(ask_record.thread_id, msg.text)
                     if usage_tracker.usage:
@@ -1448,32 +1552,42 @@ class GlobalProcessor:
                 thread_id=thread_id,
                 history_tracker=history_tracker,
             )
-            turn_stream = project_stream(
-                self._agent_manager,
-                agent_id,
-                request,
-                media_backend=media_backend,
+            async with self.trajectory_turn(
+                agent_id=agent_id,
+                thread_id=thread_id,
+                agent_row=agent_row,
                 usage_tracker=usage_tracker,
-                history_tracker=history_tracker,
-                locale=locale,
-                projection_state=projection_state,
-                hitl_coordinator=self._hitl,
-                hitl_ctx=HitlStreamContext(
-                    group_inbox=group_inbox,
-                    thread_id=thread_id,
-                    agent_id=agent_id,
-                    user_id=user_id,
-                    session_key=session_key,
-                    channel_type=channel_type,
-                ),
-            )
-            try:
-                async for ev in turn_stream:
-                    yield ev
-            finally:
-                await close_event_stream(turn_stream)
-            stream_ok = True
-            hitl_paused = projection_state.hitl_paused
+                user_content=msg.text or "",
+                source=channel_type,
+                request=request,
+            ) as traj:
+                turn_stream = project_stream(
+                    self._agent_manager,
+                    agent_id,
+                    request,
+                    media_backend=media_backend,
+                    usage_tracker=usage_tracker,
+                    history_tracker=history_tracker,
+                    locale=locale,
+                    projection_state=projection_state,
+                    hitl_coordinator=self._hitl,
+                    hitl_ctx=HitlStreamContext(
+                        group_inbox=group_inbox,
+                        thread_id=thread_id,
+                        agent_id=agent_id,
+                        user_id=user_id,
+                        session_key=session_key,
+                        channel_type=channel_type,
+                    ),
+                    chunk_observer=traj.chunk_observer,
+                )
+                try:
+                    async for ev in turn_stream:
+                        yield ev
+                finally:
+                    await close_event_stream(turn_stream)
+                stream_ok = True
+                hitl_paused = projection_state.hitl_paused
         except Exception as exc:
             await self._record_stream_error(
                 user_id=user_id, agent_id=agent_id, thread_id=thread_id, exc=exc

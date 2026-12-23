@@ -19,6 +19,7 @@ import re
 from octop.infra.errors import ErrorCode, OctopError
 
 _DESKTOP_SHELL_ENV = "OCTOP_DESKTOP_SHELL"
+_SHELL_SHUTDOWN_STDIN_ENV = "OCTOP_SHELL_SHUTDOWN_STDIN"
 
 # Shell-owned keys that the ``~/.octop/env`` file and ``/api/envs`` must never
 # override: they control process identity, bind address, and update ownership.
@@ -28,6 +29,7 @@ SHELL_OWNED_ENV_KEYS = frozenset(
         "OCTOP_DESKTOP_PRODUCT",
         "OCTOP_BOT_CLOUD_ORIGIN",
         "OCTOP_DASHBOARD_DEV",
+        "OCTOP_SHELL_SHUTDOWN_STDIN",
         "OCTOP_DESKTOP",
         "OCTOP_GREEN_PACKAGES",
         "OCTOP_BIND_HOST",
@@ -147,6 +149,12 @@ def bot_cloud_origin() -> str:
     ):
         return raw
     raise OctopError.localized(ErrorCode.FORBIDDEN)
+
+
+def shell_shutdown_stdin_enabled() -> bool:
+    """Return true when closing stdin should trigger graceful server shutdown."""
+    raw = (os.environ.get(_SHELL_SHUTDOWN_STDIN_ENV) or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
 
 
 def shell_owned_env_key(key: str) -> bool:

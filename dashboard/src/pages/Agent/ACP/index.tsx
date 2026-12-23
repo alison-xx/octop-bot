@@ -3,6 +3,7 @@ import { Alert, App, Button, Empty, Form, Switch } from "antd";
 
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import AgentSelector from "../../../components/AgentSelector";
 import PageShell from "../../../layouts/PageShell";
 import { CardSkeleton } from "../../../components/Skeleton";
 import PeerOnlyRemoteAlert from "../../../components/PeerOnlyRemoteAlert";
@@ -20,6 +21,9 @@ import {
   formValuesToRunner,
   runnerToFormValues,
 } from "./components/ACPDrawer";
+import { AcpSectionToggle } from "./components/AcpSectionToggle";
+import { LocalAgentsPanel } from "./components/LocalAgentsPanel";
+import { MoreAgentsPanel } from "./components/MoreAgentsPanel";
 import { BUILTIN_RUNNER_ORDER, isBuiltinRunner } from "./constants";
 import styles from "./index.module.less";
 
@@ -74,6 +78,8 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isCreateMode, setIsCreateMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [detected, setDetected] = useState<string[] | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [form] = Form.useForm();
   const activeAgentIdRef = useRef(activeAgentId);
 
@@ -91,6 +97,11 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
   useEffect(() => {
     activeAgentIdRef.current = activeAgentId;
   }, [activeAgentId]);
+
+  const reloadRunners = useCallback(async () => {
+    const data = await acpApi.getGlobalRunners(runnersScopeId);
+    setRunners(data.runners || EMPTY_RUNNERS);
+  }, [runnersScopeId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -333,11 +344,14 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
     />
   );
 
-  return (
+  const available =
+    detected &&
+    BUILTIN_RUNNER_ORDER.filter(
+      (key) => runners[key] && !runners[key].enabled && !detected.includes(key),
+    );
+
+  const configuration = (
     <>
-      {agentIdProp === undefined ? (
-        <PeerOnlyRemoteAlert hintKey="peerOnlyAcp" />
-      ) : null}
       <div className={styles.toolbar}>
         <div className={styles.toolbarText}>
           <div className={styles.description}>{t("acp.description")}</div>
@@ -392,6 +406,39 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
           </div>
         )}
       </div>
+    </>
+  );
+
+  return (
+    <>
+      {agentIdProp === undefined ? (
+        <>
+          <PeerOnlyRemoteAlert hintKey="peerOnlyAcp" />
+          <LocalAgentsPanel
+            onConnected={reloadRunners}
+            onDetected={setDetected}
+          />
+          {available && available.length > 0 ? (
+            <MoreAgentsPanel
+              runners={available}
+              disabled={outboundBlocked}
+              onInstall={openEdit}
+            />
+          ) : null}
+          <AcpSectionToggle
+            label={t("acp.advancedAgents")}
+            open={advancedOpen}
+            onToggle={() => setAdvancedOpen((open) => !open)}
+          >
+            <div className={styles.advancedAgent}>
+              <AgentSelector />
+            </div>
+            {configuration}
+          </AcpSectionToggle>
+        </>
+      ) : (
+        configuration
+      )}
 
       <ACPDrawer
         open={drawerOpen}
@@ -420,7 +467,6 @@ export default function ACPPage() {
     <PageShell
       title={t("pageShell.acp.title")}
       subtitle={t("pageShell.acp.subtitle")}
-      agentScoped
     >
       <ACPPanel />
     </PageShell>

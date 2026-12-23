@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
 import { buildSidecarEnv } from "./process-tree";
@@ -35,6 +35,7 @@ test("only the Bot product asks its sidecar to provision Chief", () => {
 test("buildSidecarEnv keeps the identity and loopback pins", () => {
   const built = env();
   assert.equal(built.OCTOP_DESKTOP_SHELL, "1");
+  assert.equal(built.OCTOP_SHELL_SHUTDOWN_STDIN, "1");
   assert.equal(built.OCTOP_HOME, "/tmp/home");
   // Built with node:path, so the separator follows the host.
   assert.equal(built.OCTOP_GREEN_PACKAGES, join("/tmp/portable", "packages"));
@@ -47,4 +48,11 @@ test("buildSidecarEnv keeps the identity and loopback pins", () => {
 
 test("buildSidecarEnv drops an inherited PYTHONPATH", () => {
   assert.equal(env({ PYTHONPATH: "/opt/site-packages" }).PYTHONPATH, undefined);
+});
+
+test("buildSidecarEnv appends the login shell PATH once", () => {
+  const options = { octopHome: "/h", portableDir: "/p", port: 1, bindHost: "127.0.0.1", botOnly: true };
+  const loginShellPath = ["/opt/tools/bin", "/usr/bin"].join(delimiter);
+  const built = buildSidecarEnv({ PATH: "/usr/bin" }, { ...options, loginShellPath });
+  assert.equal(built.PATH, ["/usr/bin", "/opt/tools/bin"].join(delimiter));
 });

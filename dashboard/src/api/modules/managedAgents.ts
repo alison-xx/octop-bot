@@ -28,6 +28,14 @@ export function managedWorkspaceDir(home: string, agentId: string): string {
   return `${base}${sep}${agentId}`;
 }
 
+const AGENT_ID_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+export function mintAgentId(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => AGENT_ID_ALPHABET[byte & 31]).join("");
+}
+
 export interface ManagedAgentCreate {
   name: string;
   runner: string;
@@ -46,9 +54,21 @@ export interface ManagedAgentCreate {
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
   permission_mode?: "ask" | "yolo";
+  session_mode?: string;
 }
 
+const projectFolderPath = (agentId: string) =>
+  `/managed-agents/${encodeURIComponent(agentId)}/project-folder`;
+
 export const managedAgentsApi = {
+  /** The folder the agent works in, or ``null`` for its own. Changing it is desktop only. */
+  projectFolder: (agentId: string) =>
+    request<{ path: string | null }>(projectFolderPath(agentId)),
+  setProjectFolder: (agentId: string, path: string | null) =>
+    request<{ path: string | null }>(projectFolderPath(agentId), {
+      method: "PUT",
+      body: JSON.stringify({ path }),
+    }),
   template: () => request<ManagedTemplate>("/managed-agents/template"),
   create: (body: ManagedAgentCreate) =>
     request<OctopAgent>("/managed-agents", {

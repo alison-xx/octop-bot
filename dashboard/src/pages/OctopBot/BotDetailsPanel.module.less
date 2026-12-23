@@ -187,3 +187,48 @@
     font-size: 12px;
   }
 }
+.externalAgent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+  }
+}
+.externalNote {
+  margin-top: 6px !important;
+  color: var(--fn-text-tertiary);
+  font-size: 12px !important;
+}
+.externalActions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.externalField {
+  display: block;
+  margin-top: 12px;
+  > span {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+  }
+  code {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+}
+.externalOption {
+  display: flex;
+  flex-direction: column;
+  white-space: normal;
+  small {
+    color: var(--fn-text-tertiary);
+    font-size: 12px;
+  }
+}

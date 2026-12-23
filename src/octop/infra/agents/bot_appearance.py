@@ -165,6 +165,14 @@ def bot_appearance(
     return Appearance(shape=look.shape, color=look.color, source="photo" if photo else "character")
 
 
+def has_chosen_character(
+    settings: SettingsRepo, row: AgentRow, chief_id: str, cached: dict[str, str] | None = None
+) -> bool:
+    """False while the Bot still wears the look derived from its id."""
+    _, pref = _preference(settings, row, chief_id, cached)
+    return pref.selected is not None
+
+
 def set_character(
     settings: SettingsRepo, row: AgentRow, chief_id: str, selected: Character | None
 ) -> Appearance:

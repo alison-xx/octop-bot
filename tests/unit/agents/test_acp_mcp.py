@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -136,3 +137,44 @@ async def test_ask_mode_does_not_attach_connectors() -> None:
     note = configurable["acp_prompt_note"]
     assert isinstance(note, str)
     assert "search" in note
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("runner", "permission", "expected"),
+    [
+        ("codex", "ask", ("read-only", "ask")),
+        ("codex", "yolo", ("agent-full-access", "yolo")),
+        ("claude_code", "ask", ("default", "ask")),
+        ("claude_code", "yolo", ("bypassPermissions", "yolo")),
+        ("opencode", "ask", (None, "ask")),
+    ],
+)
+async def test_ask_does_not_depend_on_the_agents_own_config(
+    runner: str, permission: str, expected: tuple[str | None, str]
+) -> None:
+    config = {"managed_runner": runner, "managed_permission_mode": permission}
+    row = SimpleNamespace(kind="managed", user_id=7, config_json=json.dumps(config))
+
+    class Manager:
+        _config = SimpleNamespace(
+            bind_host="127.0.0.1",
+            port=8000,
+            tls=SimpleNamespace(enabled=False, cert_file="", key_file=""),
+        )
+        _repos = SimpleNamespace(agent_repo=SimpleNamespace(get=lambda _agent_id: row))
+
+        def get_row(self, agent_id: str) -> SimpleNamespace:
+            return row
+
+        def get_config(self, agent_id: str) -> dict[str, str]:
+            return config
+
+    request: dict[str, object] = {"user": "7", "configurable": {}}
+    await attach_managed_turn(Manager(), "GWN", request)
+    configurable = request["configurable"]
+    assert isinstance(configurable, dict)
+    assert (
+        configurable.get("acp_session_mode"),
+        configurable["acp_permission_mode"],
+    ) == expected

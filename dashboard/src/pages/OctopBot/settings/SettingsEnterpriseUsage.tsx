@@ -131,7 +131,16 @@ function UsageSection() {
   );
 }
 
-function QuotaSection() {
+export interface QuotaApi {
+  quota: () => Promise<EnterpriseQuotaReport>;
+  setQuota: (
+    accountIds: string[],
+    monthlyCredits: number | null,
+  ) => Promise<{ updated: string[]; refused: string[] }>;
+}
+
+/** Members' monthly quotas; the shared cloud passes its own endpoints. */
+export function QuotaSection({ api = enterpriseUsageApi }: { api?: QuotaApi }) {
   const { t, i18n } = useTranslation();
   const [report, setReport] = useState<EnterpriseQuotaReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -141,12 +150,12 @@ function QuotaSection() {
 
   const load = useCallback(async () => {
     try {
-      setReport(await enterpriseUsageApi.quota());
+      setReport(await api.quota());
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, []);
+  }, [api]);
 
   useEffect(() => {
     void load();
@@ -155,7 +164,7 @@ function QuotaSection() {
   const apply = async (monthly: number | null) => {
     setSaving(true);
     try {
-      const result = await enterpriseUsageApi.setQuota(picked, monthly);
+      const result = await api.setQuota(picked, monthly);
       if (result.updated.length)
         message.success(
           t("botSettings.enterprise.quota.saved", {

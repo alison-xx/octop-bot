@@ -462,6 +462,11 @@ export default function ChatInputActionsRow({
     managed && (sessionModes?.length ?? 0) > 0 && Boolean(onSessionModeChange);
   const showModePicker =
     showManagedModes || (!managed && Boolean(onConversationModeChange));
+  const modePickerTitle = t(
+    showManagedModes
+      ? "chat.conversationMode.permissionPicker"
+      : "chat.conversationMode.picker",
+  );
   const activeSessionMode = sessionModes?.find(
     (mode) => mode.id === sessionMode,
   );
@@ -525,7 +530,7 @@ export default function ChatInputActionsRow({
   };
 
   const compactPickerTitle: Record<CompactPickerKey, string> = {
-    mode: t("chat.conversationMode.picker"),
+    mode: modePickerTitle,
     model: t("chat.selectModel", "Model"),
     connector: t("connectors.chatPicker"),
     knowledge: t("chat.knowledgePicker"),
@@ -951,7 +956,7 @@ export default function ChatInputActionsRow({
         >
           <span className={styles.mobileOverflowItemMain}>
             <ModeIcon size={16} />
-            <span>{t("chat.conversationMode.picker")}</span>
+            <span>{modePickerTitle}</span>
           </span>
           <span className={styles.mobileOverflowItemMeta}>
             <span className={styles.mobileOverflowItemMetaLabel}>

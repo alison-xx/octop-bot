@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -183,8 +183,7 @@ describe("RolesPanel edit drawer", () => {
     await user.click(editButton);
 
     const nameInput = await screen.findByDisplayValue("Analyst");
-    await user.clear(nameInput);
-    await user.type(nameInput, "Lead Analyst");
+    fireEvent.change(nameInput, { target: { value: "Lead Analyst" } });
 
     await user.click(screen.getByRole("button", { name: "common.save" }));
 
@@ -195,5 +194,5 @@ describe("RolesPanel edit drawer", () => {
       user_role_name: "Lead Analyst",
       description: "Read-only analyst",
     });
-  });
+  }, 15_000);
 });

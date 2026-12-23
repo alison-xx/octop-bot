@@ -5,4 +5,4 @@
  *
  * Copy upstream's ``pyproject.toml`` version here at every upstream sync.
  */
-export const OCTOP_VERSION = "1.0.3b9";
+export const OCTOP_VERSION = "1.0.3b12";

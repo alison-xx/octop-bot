@@ -134,4 +134,31 @@ describe("summarizeHitlAction", () => {
     expect(view.rows.map((row) => row.label)).toEqual(["操作"]);
     expect(view.rows.some((row) => row.value === "user-7")).toBe(false);
   });
+
+  it("shows an external agent's command once", () => {
+    const command = "rm build/cache.txt";
+    const view = summarizeHitlAction(
+      command,
+      { summary: command, path: "/repo" },
+      tZh,
+      command,
+    );
+
+    expect(view.rows).toEqual([{ label: "路径", value: "/repo", mono: true }]);
+  });
+
+  it("names an Octop tool once, with the file an external agent sends", () => {
+    const view = summarizeHitlAction(
+      "send_file_to_user",
+      { summary: "send_file_to_user", path: "out/report.md" },
+      tZh,
+      "发送文件",
+      "send_file_to_user",
+    );
+
+    expect(view.summary).toBe("发送文件");
+    expect(view.rows).toEqual([
+      { label: "路径", value: "out/report.md", mono: true },
+    ]);
+  });
 });

@@ -82,7 +82,8 @@ interface ChatInputProps {
   botName?: string;
   workspaceModel?: WorkspaceModelAction;
   onSideChat?: (question: string) => void;
-  onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  /** Return false when the message was refused, so the draft stays put. */
+  onSend: (text: string, attachments?: ChatAttachment[]) => boolean | void;
   /** Queue a message while the current turn is still streaming. */
   onQueue?: (item: EnqueueChatItemInput) => "ok" | "empty" | "full";
   queuedItems?: QueuedChatItem[];
@@ -162,6 +163,8 @@ interface ChatInputProps {
   managed?: boolean;
   /** Quiet controls sitting on the top edge of the composer. */
   leading?: ReactNode;
+  /** Task card docked right above the input box. */
+  taskDock?: ReactNode;
 }
 
 const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
@@ -225,6 +228,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       contextUsedTokens = null,
       contextMaxTokens = 128_000,
       leading = null,
+      taskDock = null,
       decisionSaved = 0,
       managed = false,
     },
@@ -701,7 +705,11 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         return;
       }
 
-      onSend(wireText, attachments.length > 0 ? attachments : undefined);
+      const sent = onSend(
+        wireText,
+        attachments.length > 0 ? attachments : undefined,
+      );
+      if (sent === false) return;
       resetComposerAfterSubmit(prevHeight, trimmed);
     }, [
       text,
@@ -927,6 +935,9 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       >
         {leading ? (
           <div className={styles.composerLeading}>{leading}</div>
+        ) : null}
+        {taskDock ? (
+          <div className={styles.composerTaskDock}>{taskDock}</div>
         ) : null}
         <div
           className={cx(

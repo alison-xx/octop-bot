@@ -357,3 +357,123 @@
 :global(html[data-theme="dark"]) .invertOnDark {
   filter: invert(1);
 }
+
+.localAgents {
+  margin-bottom: 28px;
+  padding: 16px 20px;
+  border: 1px solid var(--fn-border-subtle, rgba(0, 0, 0, 0.06));
+  border-radius: var(--fn-radius-md);
+}
+
+.localAgentsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  > :first-child {
+    flex: 1 1 240px;
+  }
+
+  h3 {
+    margin: 0 0 4px;
+    color: var(--fn-text-primary);
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+.localAgentsEmpty {
+  margin: 12px 0 0;
+  color: var(--fn-text-tertiary);
+  font-size: 13px;
+}
+
+.localAgentList {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.localAgent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--fn-border-subtle, rgba(0, 0, 0, 0.06));
+
+  > img {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    object-fit: contain;
+  }
+}
+
+.localAgentBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.localAgentName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--fn-text-primary);
+  font-size: 14px;
+}
+
+.localAgentDetail {
+  color: var(--fn-text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.moreAgents {
+  margin-bottom: 20px;
+
+  h3 {
+    margin: 0 0 4px;
+    color: var(--fn-text-primary);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--fn-border-subtle, rgba(0, 0, 0, 0.06));
+    border-radius: var(--fn-radius-md);
+  }
+
+  img {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
+
+  span {
+    flex: 1;
+    min-width: 0;
+    color: var(--fn-text-primary);
+    font-size: 13px;
+  }
+}
+
+.advancedAgent {
+  margin: 12px 0 16px;
+}
