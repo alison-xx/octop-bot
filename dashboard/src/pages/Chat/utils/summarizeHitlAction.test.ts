@@ -134,4 +134,16 @@ describe("summarizeHitlAction", () => {
     expect(view.rows.map((row) => row.label)).toEqual(["操作"]);
     expect(view.rows.some((row) => row.value === "user-7")).toBe(false);
   });
+
+  it("shows an external agent's command once", () => {
+    const command = "rm build/cache.txt";
+    const view = summarizeHitlAction(
+      command,
+      { summary: command, path: "/repo" },
+      tZh,
+      command,
+    );
+
+    expect(view.rows).toEqual([{ label: "路径", value: "/repo", mono: true }]);
+  });
 });

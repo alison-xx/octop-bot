@@ -6,9 +6,14 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from octop.i18n import tr
-from octop.infra.agents.bot_appearance import appearance_prefix, bot_appearance
+from octop.infra.agents.bot_appearance import (
+    appearance_prefix,
+    bot_appearance,
+    has_chosen_character,
+)
 from octop.infra.agents.error_display import visible_agent_error
 from octop.infra.agents.experts.avatar import display_agent_icon_url
+from octop.infra.agents.managed import MANAGED_KIND
 from octop.infra.agents.settings.profile import parse_config_json
 from octop.infra.db.repos.agents import SHADOW
 from octop.infra.errors import ErrorCode, OctopError
@@ -63,6 +68,16 @@ def require_own_bot(services: SharedServices, user_id: int, agent_id: str) -> Ag
     return row
 
 
+def _runner_look(
+    row: AgentRow, chief_id: str, settings: SettingsRepo, cached: dict[str, str] | None
+) -> str | None:
+    """The external agent whose logo stands in until the owner picks a look."""
+    if row.kind != MANAGED_KIND or has_chosen_character(settings, row, chief_id, cached):
+        return None
+    runner = parse_config_json(row.config_json).get("managed_runner")
+    return runner if isinstance(runner, str) and runner else None
+
+
 def bot_card(
     row: AgentRow,
     chief_id: str,
@@ -92,6 +107,9 @@ def bot_card(
         if avatar.source == "photo"
         else None,
         "kind": row.kind,
+        "runner": _runner_look(row, chief_id, settings, cached)
+        if avatar.source == "character"
+        else None,
         "is_main": row.agent_id == chief_id,
         "is_private": is_private_bot(row),
         "can_join_group": can_join_bot_group(row),

@@ -670,6 +670,10 @@
     "EXPERT_TEMPLATE_NOT_FOUND": "未找到专家模板。",
     "DEFAULT_EXPERT_FAILED": "无法创建默认专家。",
     "AGENT_NOT_RUNNING": "此专家未启用。",
+    "ACP_LOGIN_REQUIRED": "{name} 需要登录。在运行 Octop Bot 的电脑上打开终端，运行 {command} 完成登录，再重试。",
+    "ACP_SIGN_IN_REQUIRED": "{name} 需要登录。在运行 Octop Bot 的电脑上登录这个 Agent，再重试。",
+    "ACP_AGENT_MISSING": "找不到 {name} 的程序。请在“外部 Agent”设置里重新检测或安装。",
+    "ACP_AGENT_FAILED": "{name} 没有完成这次回复：{reason}",
     "CHECKPOINT_DELETE_FAILED": "对话数据没有删除，会话已保留，请重试。",
     "THREAD_TURN_ACTIVE": "回复进行中，请先停止再删除。",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "只有共享专家上的会话可以共享给其他用户。",
@@ -1129,6 +1133,7 @@
     }
   },
   "agents": {
+    "acp_rejected": "已拒绝，这个操作没有执行。你可以告诉我换一种做法。",
     "state": {
       "running": "运行中",
       "stopped": "已停止",

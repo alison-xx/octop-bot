@@ -251,11 +251,14 @@ export function summarizeHitlAction(
   description?: string,
 ): HitlActionView {
   const safeArgs = args && typeof args === "object" ? args : {};
+  const summary = buildSummary(name, safeArgs, t, toolLabel, description);
+  // External agents send the same sentence as the title and as an argument.
+  const shown = new Set([toolLabel.trim(), summary.trim()]);
   const rows: HitlArgRow[] = [];
   for (const [key, value] of Object.entries(safeArgs)) {
     if (shouldHide(key, value)) continue;
     const formatted = formatArgValue(name, key, value, t);
-    if (!formatted) continue;
+    if (!formatted || shown.has(formatted.trim())) continue;
     rows.push({
       label: argLabel(key, t),
       value: formatted,
@@ -264,7 +267,7 @@ export function summarizeHitlAction(
   }
   return {
     toolLabel,
-    summary: buildSummary(name, safeArgs, t, toolLabel, description),
+    summary,
     rows,
   };
 }

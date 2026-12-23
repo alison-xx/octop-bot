@@ -164,7 +164,7 @@ describe("ChatInputActionsRow plus menu", () => {
 
     expect(screen.getByTestId("managed-approval-picker")).toBeInTheDocument();
     expect(
-      screen.getByLabelText("chat.conversationMode.picker"),
+      screen.getByLabelText("chat.conversationMode.permissionPicker"),
     ).toBeInTheDocument();
   });
 

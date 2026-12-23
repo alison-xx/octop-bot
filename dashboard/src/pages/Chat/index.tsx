@@ -950,7 +950,7 @@ function ChatPageInner() {
       const targetThreadId = overrides?.threadId ?? activeThreadId ?? undefined;
       if (sharedTurnBusy(targetThreadId)) {
         antMessage.warning(t("chat.sharedTurnBusy"));
-        return;
+        return false;
       }
       if (interceptUserMessage(text)) {
         // The workflow intercepted the message — don't send it to the agent
@@ -966,7 +966,7 @@ function ChatPageInner() {
         const trimmed = text.trim();
         if (attachments && attachments.length > 0) {
           antMessage.warning(t("chat.ask.useCardForAttachments"));
-          return;
+          return false;
         }
         if (!trimmed) return;
         resumeHitl(
@@ -983,7 +983,7 @@ function ChatPageInner() {
           : hasPendingHitlPause;
       if (blocked) {
         antMessage.warning(t("chat.hitl.finishPendingFirst"));
-        return;
+        return false;
       }
       handleSend(text, attachments, overrides);
     },

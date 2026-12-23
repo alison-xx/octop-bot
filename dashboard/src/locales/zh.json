@@ -467,7 +467,17 @@
       "edit": "编辑资料",
       "look": "更换头像",
       "actions": "协作",
-      "editModelFailed": "未能保存模型选择"
+      "editModelFailed": "未能保存模型选择",
+      "external": {
+        "title": "外部 Agent",
+        "permission": "默认权限",
+        "ask": "每次询问",
+        "yolo": "全部允许",
+        "folder": "工作文件夹",
+        "note": "模型和账号由 {{name}} 自己管理。",
+        "saveFailed": "未能保存默认权限",
+        "saved": "已保存，新对话生效"
+      }
     },
     "lynxce": {
       "register": "注册灵策智算账号",
@@ -1080,6 +1090,10 @@
     "EXPERT_TEMPLATE_NOT_FOUND": "未找到专家模板。",
     "DEFAULT_EXPERT_FAILED": "无法创建默认专家。",
     "AGENT_NOT_RUNNING": "此专家未启用。",
+    "ACP_LOGIN_REQUIRED": "{{name}} 需要登录。在运行 Octop Bot 的电脑上打开终端，运行 {{command}} 完成登录，再重试。",
+    "ACP_SIGN_IN_REQUIRED": "{{name}} 需要登录。在运行 Octop Bot 的电脑上登录这个 Agent，再重试。",
+    "ACP_AGENT_MISSING": "找不到 {{name}} 的程序。请在“外部 Agent”设置里重新检测或安装。",
+    "ACP_AGENT_FAILED": "{{name}} 没有完成这次回复：{{reason}}",
     "CHECKPOINT_DELETE_FAILED": "对话数据没有删除，会话已保留，请重试。",
     "THREAD_TURN_ACTIVE": "回复进行中，请先停止再删除。",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "只有共享专家上的会话可以共享给其他用户。",
@@ -2692,7 +2706,8 @@
       "planReadyBody": "已保存到 {{path}}。确认后按计划执行，或继续改计划。",
       "execute": "按计划执行",
       "executeUtterance": "请按 {{path}} 执行",
-      "keepEditing": "继续改计划"
+      "keepEditing": "继续改计划",
+      "permissionPicker": "权限模式"
     },
     "managedApproval": {
       "picker": "审批模式",
@@ -2979,7 +2994,8 @@
         "wait": "等待",
         "element_ref": "目标元素",
         "full_page": "整页",
-        "tab_id": "标签页"
+        "tab_id": "标签页",
+        "summary": "说明"
       },
       "bool": {
         "true": "是",
@@ -9614,7 +9630,7 @@
       "hint": "自动检测运行 Octop 的这台电脑。接入后，每个 Agent 会成为一个可以直接对话的 Bot。",
       "scanning": "正在检测…",
       "rescan": "重新检测",
-      "none": "没有检测到已安装的 Agent。可以在下方选择一个，查看安装方法。",
+      "none": "没有检测到已安装的 Agent。可以从下面选一个安装。",
       "scanFailed": "检测失败",
       "connectAll": "一键接入（{{count}}）",
       "connect": "接入",
@@ -9626,7 +9642,7 @@
       "notConnected": "未接入",
       "needsLogin": "需要登录",
       "failed": "接入失败",
-      "loginHint": "在终端运行 {{command}} 登录，然后点重试。",
+      "loginHint": "在终端运行 {{command}} 登录，回到这里会自动重试。",
       "copyLogin": "复制登录命令",
       "copied": "登录命令已复制",
       "botFailed": "已接入，但没能创建 Bot",
@@ -9679,7 +9695,13 @@
       }
     },
     "advanced": "高级设置",
-    "disableKeepsRunner": "卡片上的开关只是关闭，配置仍保留，ID 也不会释放。要腾出 ID，请在此删除自定义智能体。"
+    "disableKeepsRunner": "卡片上的开关只是关闭，配置仍保留，ID 也不会释放。要腾出 ID，请在此删除自定义智能体。",
+    "more": {
+      "title": "更多可接入的 Agent",
+      "hint": "这台电脑上还没有检测到它们。安装后重新检测即可接入。",
+      "install": "安装"
+    },
+    "advancedAgents": "高级设置：启动命令、自定义 Agent、专家协作"
   },
   "plugins": {
     "loadError": "加载插件失败",
@@ -9850,8 +9872,8 @@
       "subtitle": "连接文档、网盘与邮箱，并在对话中按需使用"
     },
     "acp": {
-      "title": "智能体协作",
-      "subtitle": "配置外部智能体，并在当前专家中开启协作"
+      "title": "外部 Agent",
+      "subtitle": "接入这台电脑上的编程 Agent，在 Octop 里和它们对话"
     },
     "skills": {
       "title": "技能",

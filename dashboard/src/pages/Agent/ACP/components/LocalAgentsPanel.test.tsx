@@ -103,3 +103,39 @@ it("says so when nothing is installed", async () => {
     screen.queryByRole("button", { name: "acp.local.connectAll" }),
   ).toBeNull();
 });
+
+it("retries an agent that needed a login when the window gets focus again", async () => {
+  api.detect.mockResolvedValue({
+    agents: [{ runner: "codex", path: "/bin/codex", enabled: false }],
+  });
+  const reply = (status: string) => ({
+    results: [
+      { runner: "codex", status, detail: "", login_command: "codex login" },
+    ],
+  });
+  api.connect.mockResolvedValueOnce(reply("needs_login"));
+  const onDetected = vi.fn();
+  render(
+    <MemoryRouter>
+      <LocalAgentsPanel
+        onConnected={vi.fn().mockResolvedValue(undefined)}
+        onDetected={onDetected}
+      />
+    </MemoryRouter>,
+  );
+  const button = await screen.findByRole("button", {
+    name: "acp.local.connect",
+  });
+  expect(onDetected).toHaveBeenCalledWith(["codex"]);
+  fireEvent.focus(window);
+  expect(api.connect).not.toHaveBeenCalled();
+
+  fireEvent.click(button);
+  await screen.findByText("acp.local.loginHint:codex login");
+  api.connect.mockResolvedValueOnce(reply("connected"));
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+  fireEvent.focus(window);
+  await screen.findByText("acp.local.connected");
+  expect(api.connect).toHaveBeenCalledTimes(2);
+  now.mockRestore();
+});

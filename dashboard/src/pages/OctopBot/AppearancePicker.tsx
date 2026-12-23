@@ -84,7 +84,11 @@ export function AppearancePicker({
           <BotCharacter
             bot={bot}
             size={72}
-            look={{ ...look, source }}
+            look={
+              bot?.runner && (!value || value.kind === "reset")
+                ? undefined
+                : { ...look, source }
+            }
             photo={value?.kind === "photo" ? value.photo.image : bot?.icon_url}
             badges={false}
           />

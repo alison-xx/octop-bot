@@ -145,10 +145,12 @@ async def test_ask_mode_does_not_attach_connectors() -> None:
     [
         ("codex", "ask", ("workspace-write", "ask")),
         ("codex", "yolo", ("agent-full-access", "yolo")),
-        ("claude_code", "ask", (None, "ask")),
+        ("claude_code", "ask", ("default", "ask")),
+        ("claude_code", "yolo", ("bypassPermissions", "yolo")),
+        ("opencode", "ask", (None, "ask")),
     ],
 )
-async def test_codex_asks_even_when_its_own_config_is_full_access(
+async def test_ask_does_not_depend_on_the_agents_own_config(
     runner: str, permission: str, expected: tuple[str | None, str]
 ) -> None:
     config = {"managed_runner": runner, "managed_permission_mode": permission}

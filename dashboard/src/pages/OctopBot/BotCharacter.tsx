@@ -3,6 +3,7 @@ import { Star, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { BotAppearance, WorkspaceBot } from "../../api/modules/octopBot";
 import { useAuthImageSrc } from "../../hooks/useAuthImageSrc";
+import { runnerIcon } from "../Agent/ACP/constants";
 import { resolveExpertAvatarUrl } from "../Experts/components/iconForName";
 // Static first frame of public/octop-mascot-peek.webp, trimmed for small avatars.
 import octopMascot from "../../assets/avatars/octop-mascot.webp";
@@ -91,6 +92,7 @@ export function BotCharacter({
   const [hovered, setHovered] = useState(false);
   const chief = Boolean(bot?.is_main);
   const showPhoto = Boolean(src && src !== failed);
+  const runner = requestedLook ? null : bot?.runner;
   const badge = !badges
     ? null
     : state === "waiting"
@@ -138,6 +140,10 @@ export function BotCharacter({
           draggable={false}
           onError={() => setFailed(src)}
         />
+      ) : runner ? (
+        <span className={styles.runner} data-runner={runner}>
+          <img src={runnerIcon(runner)} alt="" draggable={false} />
+        </span>
       ) : look.shape === octopCharacter.shape ? (
         size >= 48 && animatedPortrait && (chief || hovered) ? (
           <picture className={styles.mascotPortrait}>

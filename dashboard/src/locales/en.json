@@ -467,7 +467,17 @@
       "edit": "Edit profile",
       "look": "Change avatar",
       "actions": "Collaboration",
-      "editModelFailed": "Could not save this model"
+      "editModelFailed": "Could not save this model",
+      "external": {
+        "title": "External agent",
+        "permission": "Default permission",
+        "ask": "Ask every time",
+        "yolo": "Allow everything",
+        "folder": "Working folder",
+        "note": "{{name}} manages its own model and account.",
+        "saveFailed": "Could not save the default permission",
+        "saved": "Saved. Applies to new chats."
+      }
     },
     "lynxce": {
       "register": "Create a Lynxce account",
@@ -1080,6 +1090,10 @@
     "EXPERT_TEMPLATE_NOT_FOUND": "Expert template not found.",
     "DEFAULT_EXPERT_FAILED": "Could not create the default expert.",
     "AGENT_NOT_RUNNING": "This expert is not enabled.",
+    "ACP_LOGIN_REQUIRED": "{{name}} needs you to sign in. Open a terminal on the computer that runs Octop Bot, run {{command}}, then try again.",
+    "ACP_SIGN_IN_REQUIRED": "{{name}} needs you to sign in. Sign in to this agent on the computer that runs Octop Bot, then try again.",
+    "ACP_AGENT_MISSING": "The program for {{name}} was not found. Detect or install it again in External agents settings.",
+    "ACP_AGENT_FAILED": "{{name}} did not finish this reply: {{reason}}",
     "CHECKPOINT_DELETE_FAILED": "Conversation data was not deleted. The thread is still here; try again.",
     "THREAD_TURN_ACTIVE": "A reply is still in progress. Stop it, then delete this conversation.",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "Only a shared expert can share a conversation with other users.",
@@ -2692,7 +2706,8 @@
       "planReadyBody": "Saved to {{path}}. Execute it, or keep editing the plan.",
       "execute": "Execute plan",
       "executeUtterance": "Execute {{path}}",
-      "keepEditing": "Keep editing"
+      "keepEditing": "Keep editing",
+      "permissionPicker": "Permission mode"
     },
     "managedApproval": {
       "picker": "Approval mode",
@@ -2979,7 +2994,8 @@
         "wait": "Wait",
         "element_ref": "Element",
         "full_page": "Full page",
-        "tab_id": "Tab"
+        "tab_id": "Tab",
+        "summary": "Details"
       },
       "bool": {
         "true": "Yes",
@@ -9614,7 +9630,7 @@
       "hint": "Checks the computer that runs Octop. Each agent you connect becomes a Bot you can chat with.",
       "scanning": "Looking for installed agents…",
       "rescan": "Check again",
-      "none": "No installed agents found. Pick one below to see how to install it.",
+      "none": "No installed agents found. Pick one below to install it.",
       "scanFailed": "Could not check this computer",
       "connectAll": "Connect all ({{count}})",
       "connect": "Connect",
@@ -9626,7 +9642,7 @@
       "notConnected": "Not connected",
       "needsLogin": "Sign-in needed",
       "failed": "Could not connect",
-      "loginHint": "Run {{command}} in a terminal to sign in, then try again.",
+      "loginHint": "Run {{command}} in a terminal to sign in. We retry when you come back here.",
       "copyLogin": "Copy sign-in command",
       "copied": "Sign-in command copied",
       "botFailed": "Connected, but the Bot could not be created",
@@ -9679,7 +9695,13 @@
       }
     },
     "advanced": "Advanced",
-    "disableKeepsRunner": "Turning an agent off keeps its settings. The ID stays reserved. Delete a custom agent from this editor to free the ID."
+    "disableKeepsRunner": "Turning an agent off keeps its settings. The ID stays reserved. Delete a custom agent from this editor to free the ID.",
+    "more": {
+      "title": "More agents you can add",
+      "hint": "These were not found on this computer. Install one, then scan again to connect it.",
+      "install": "Install"
+    },
+    "advancedAgents": "Advanced: launch commands, custom agents, expert collaboration"
   },
   "plugins": {
     "loadError": "Failed to load plugins",
@@ -9850,8 +9872,8 @@
       "subtitle": "Connect docs, cloud storage, and email, then use them in chat as needed"
     },
     "acp": {
-      "title": "Agent collaboration",
-      "subtitle": "Configure external agents and enable collaboration on this expert"
+      "title": "External agents",
+      "subtitle": "Connect the coding agents on this computer and chat with them in Octop"
     },
     "skills": {
       "title": "Skills",
