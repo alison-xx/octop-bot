@@ -143,7 +143,7 @@ async def test_ask_mode_does_not_attach_connectors() -> None:
 @pytest.mark.parametrize(
     ("runner", "permission", "expected"),
     [
-        ("codex", "ask", ("workspace-write", "ask")),
+        ("codex", "ask", ("read-only", "ask")),
         ("codex", "yolo", ("agent-full-access", "yolo")),
         ("claude_code", "ask", ("default", "ask")),
         ("claude_code", "yolo", ("bypassPermissions", "yolo")),

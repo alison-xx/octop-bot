@@ -225,7 +225,6 @@ def _install() -> None:
         return result
 
     _keep_bot_files_in_workspace(service_module)
-
     _ask_about_paths_outside_folder()
     ACPService.run_turn = guarded_run  # type: ignore[method-assign]
     ACPService.resume_permission = guarded_resume  # type: ignore[method-assign]
