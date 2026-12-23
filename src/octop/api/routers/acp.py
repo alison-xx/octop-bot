@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Request
 from pydantic import BaseModel, Field
@@ -16,7 +16,13 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import assert_agent_owner as _assert_agent_owner
 from octop.api.common.bot_cloud import no_cloud_tenant
 from octop.api.deps import current_user, get_server, require_admin
-from octop.infra.agents.settings.acp_host import acp_host_ask, acp_host_status
+from octop.infra.agents.settings.acp import BUILTIN_RUNNER_IDS
+from octop.infra.agents.settings.acp_host import (
+    acp_host_ask,
+    acp_host_connect,
+    acp_host_detect,
+    acp_host_status,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.locale import resolve_request_locale
 
@@ -25,19 +31,6 @@ logger = logging.getLogger(__name__)
 # Host-level operator features: not for cloud tenants.
 router = APIRouter(dependencies=[Depends(no_cloud_tenant)])
 
-_BUILTIN_RUNNERS = frozenset(
-    {
-        "opencode",
-        "codebuddy",
-        "claude_code",
-        "codex",
-        "kimi_code",
-        "cursor_cli",
-        "pi",
-        "qwen_code",
-        "antigravity",
-    }
-)
 _ALLOWED_PARSE_MODES = frozenset({"call_title", "update_detail", "call_detail"})
 _DEFAULT_STDIO_BUFFER = 50 * 1024 * 1024
 
@@ -72,6 +65,31 @@ class ACPHostBody(BaseModel):
     command: str = ""
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
+
+
+class ACPDetectedAgent(BaseModel):
+    runner: str = Field(description="ACP runner id")
+    path: str = Field(description="Where the agent's own CLI was found on this host")
+    enabled: bool = Field(description="Already connected for the current user")
+
+
+class ACPDetectResponse(BaseModel):
+    agents: list[ACPDetectedAgent]
+
+
+class ACPConnectBody(BaseModel):
+    runners: list[str] = Field(description="Runner ids to connect", max_length=64)
+
+
+class ACPConnectResult(BaseModel):
+    runner: str
+    status: Literal["connected", "needs_login", "failed"]
+    detail: str = Field(default="", description="What the agent reported when it did not connect")
+    login_command: str = Field(default="", description="Command that signs in, for needs_login")
+
+
+class ACPConnectResponse(BaseModel):
+    results: list[ACPConnectResult]
 
 
 class ACPAgentToolBody(BaseModel):
@@ -227,6 +245,48 @@ async def probe_acp_runner(
     )
 
 
+@router.post(
+    "/acp/detect",
+    summary="Find agents installed on this host",
+    response_model=ACPDetectResponse,
+)
+async def detect_acp_agents(
+    user: Any = Depends(require_admin()),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """List the built-in agents whose CLI is installed. Starts no process."""
+    runners = _registry(server).acp_settings.load_runners(user.id)
+    return {"agents": await acp_host_detect(runners)}
+
+
+@router.post(
+    "/acp/connect",
+    summary="Connect installed agents",
+    response_model=ACPConnectResponse,
+)
+async def connect_acp_agents(
+    body: ACPConnectBody,
+    user: Any = Depends(require_admin()),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Start each agent, open a session, and enable the ones that accept it.
+
+    An agent that asks for a login or does not answer stays disabled, and the
+    result says why. The first start of Claude Code or Codex downloads its adapter.
+    """
+    settings = _registry(server).acp_settings
+    results = await acp_host_connect(settings.load_runners(user.id), body.runners)
+    connected = {item["runner"] for item in results if item["status"] == "connected"}
+    if connected:
+        # Reload: another request may have saved runners while the agents started.
+        runners = settings.load_runners(user.id)
+        for name in connected & runners.keys():
+            runners[name]["enabled"] = True
+        settings.save_runners(user.id, runners)
+        _schedule_reload_user_agents(server, user.id)
+    return {"results": results}
+
+
 @router.post("/acp/ask", summary="Send a probe prompt to an ACP runner")
 async def ask_acp_runner(
     body: ACPHostBody,
@@ -304,7 +364,7 @@ async def delete_global_acp_runner(
     user: Any = Depends(require_admin()),
     server: Any = Depends(get_server),
 ) -> None:
-    if runner_name in _BUILTIN_RUNNERS:
+    if runner_name in BUILTIN_RUNNER_IDS:
         raise OctopError(ErrorCode.FORBIDDEN, f"built-in runner {runner_name!r} cannot be deleted")
     registry = _registry(server)
     runners = registry.acp_settings.load_runners(user.id)

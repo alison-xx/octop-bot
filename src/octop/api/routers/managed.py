@@ -13,6 +13,7 @@ from octop.api.deps import current_user, get_server
 from octop.api.routers.agents import _row_dict
 from octop.infra.agents.acp.session_modes import (
     approval_for_session,
+    ask_session_mode_id,
     resolve_managed_session_mode,
 )
 from octop.infra.agents.experts.composer_files import (
@@ -171,6 +172,8 @@ async def create_managed_agent(
         else None
     )
     session_mode = resolve_managed_session_mode(explicit=body.session_mode)
+    if not session_mode and body.permission_mode != "yolo":
+        session_mode = ask_session_mode_id(runner)
     config: dict[str, Any] = {
         "managed_runner": runner,
         "managed_permission_mode": approval_for_session(

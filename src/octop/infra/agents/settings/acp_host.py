@@ -15,18 +15,22 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from octop.infra.agents.settings.acp import host_runner_argv
+from octop.infra.agents.settings.acp import host_cli_path, host_runner_argv
 from octop.infra.utils.host_dirs import assert_safe_host_file
 
 logger = logging.getLogger(__name__)
 
 _INSTALL_TIMEOUT_SEC = 180
 _PROBE_TIMEOUT_SEC = 20
-_NPX_PROBE_TIMEOUT_SEC = 50
+_NPX_PROBE_TIMEOUT_SEC = 180  # the first start downloads the adapter
+_CONNECT_TIMEOUT_SEC = 60
+_CONNECT_CONCURRENCY = 4
+_AUTH_REQUIRED = -32000  # ACP error code
 _ASK_TIMEOUT_SEC = 90
 _ASK_PROMPT = "who are you?"
 
@@ -48,6 +52,14 @@ class _RunnerSpec:
     label_zh: str
     label_en: str
     scripts: dict[str, _PlatformScript]
+    # Binary that proves the agent is installed, when ``command`` does not.
+    binary: str = ""
+    # Command that signs in. Empty means the CLI asks on its first start.
+    login: str = ""
+
+    @property
+    def cli(self) -> str:
+        return self.binary or (self.requires[0] if self.requires else self.command)
 
 
 def _posix(script: str, *, auto: bool = True) -> _PlatformScript:
@@ -56,6 +68,11 @@ def _posix(script: str, *, auto: bool = True) -> _PlatformScript:
 
 def _win(script: str, *, auto: bool = True) -> _PlatformScript:
     return _PlatformScript(script=script, auto=auto)
+
+
+def _npm(package: str) -> dict[str, _PlatformScript]:
+    line = f"npm install -g {package}\n# Requires Node.js. Install Node.js if npm is not on PATH."
+    return {plat: _PlatformScript(script=line, auto=True) for plat in _PLATFORMS}
 
 
 _CATALOG: dict[str, _RunnerSpec] = {
@@ -79,14 +96,15 @@ _CATALOG: dict[str, _RunnerSpec] = {
                 auto=False,
             ),
         },
+        login="opencode auth login",
     ),
     "codebuddy": _RunnerSpec(
         command="codebuddy",
         args=("--acp",),
         requires=(),
         docs_url="https://www.codebuddy.cn/docs/cli/installation",
-        label_zh="CodeBuddy",
-        label_en="CodeBuddy",
+        label_zh="WorkBuddy / CodeBuddy",
+        label_en="WorkBuddy / CodeBuddy",
         scripts={
             "linux": _posix("curl -fsSL https://www.codebuddy.cn/cli/install.sh | bash"),
             "darwin": _posix("curl -fsSL https://www.codebuddy.cn/cli/install.sh | bash"),
@@ -95,7 +113,7 @@ _CATALOG: dict[str, _RunnerSpec] = {
     ),
     "claude_code": _RunnerSpec(
         command="npx",
-        args=("-y", "@zed-industries/claude-agent-acp"),
+        args=("-y", "@agentclientprotocol/claude-agent-acp"),
         requires=("claude",),
         docs_url="https://code.claude.com/docs/en/setup",
         label_zh="Claude Code",
@@ -103,24 +121,24 @@ _CATALOG: dict[str, _RunnerSpec] = {
         scripts={
             "linux": _posix(
                 "curl -fsSL https://claude.ai/install.sh | bash\n"
-                "# ACP starts with: npx -y @zed-industries/claude-agent-acp\n"
+                "# ACP starts with: npx -y @agentclientprotocol/claude-agent-acp\n"
                 "# Install Node.js if npx is not on PATH."
             ),
             "darwin": _posix(
                 "curl -fsSL https://claude.ai/install.sh | bash\n"
-                "# ACP starts with: npx -y @zed-industries/claude-agent-acp\n"
+                "# ACP starts with: npx -y @agentclientprotocol/claude-agent-acp\n"
                 "# Install Node.js if npx is not on PATH."
             ),
             "win32": _win(
                 "irm https://claude.ai/install.ps1 | iex\n"
-                "# ACP starts with: npx -y @zed-industries/claude-agent-acp\n"
+                "# ACP starts with: npx -y @agentclientprotocol/claude-agent-acp\n"
                 "# Install Node.js if npx is not on PATH."
             ),
         },
     ),
     "codex": _RunnerSpec(
         command="npx",
-        args=("-y", "@zed-industries/codex-acp"),
+        args=("-y", "@agentclientprotocol/codex-acp"),
         requires=("codex",),
         docs_url="https://developers.openai.com/codex/cli",
         label_zh="Codex",
@@ -128,20 +146,21 @@ _CATALOG: dict[str, _RunnerSpec] = {
         scripts={
             "linux": _posix(
                 "curl -fsSL https://chatgpt.com/codex/install.sh | sh\n"
-                "# ACP starts with: npx -y @zed-industries/codex-acp\n"
+                "# ACP starts with: npx -y @agentclientprotocol/codex-acp\n"
                 "# Install Node.js if npx is not on PATH."
             ),
             "darwin": _posix(
                 "curl -fsSL https://chatgpt.com/codex/install.sh | sh\n"
-                "# ACP starts with: npx -y @zed-industries/codex-acp\n"
+                "# ACP starts with: npx -y @agentclientprotocol/codex-acp\n"
                 "# Install Node.js if npx is not on PATH."
             ),
             "win32": _win(
                 "irm https://chatgpt.com/codex/install.ps1 | iex\n"
-                "# ACP starts with: npx -y @zed-industries/codex-acp\n"
+                "# ACP starts with: npx -y @agentclientprotocol/codex-acp\n"
                 "# Install Node.js if npx is not on PATH."
             ),
         },
+        login="codex login",
     ),
     "kimi_code": _RunnerSpec(
         command="kimi",
@@ -155,6 +174,7 @@ _CATALOG: dict[str, _RunnerSpec] = {
             "darwin": _posix("curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash"),
             "win32": _win("irm https://code.kimi.com/kimi-code/install.ps1 | iex"),
         },
+        login="kimi login",
     ),
     "cursor_cli": _RunnerSpec(
         command="agent",
@@ -168,6 +188,8 @@ _CATALOG: dict[str, _RunnerSpec] = {
             "darwin": _posix("curl https://cursor.com/install -fsS | bash"),
             "win32": _win("irm 'https://cursor.com/install?win32=true' | iex"),
         },
+        binary="cursor-agent",
+        login="agent login",
     ),
     "pi": _RunnerSpec(
         command="npx",
@@ -229,6 +251,146 @@ _CATALOG: dict[str, _RunnerSpec] = {
             "win32": _win("irm https://antigravity.google/cli/install.ps1 | iex"),
         },
     ),
+    "gemini_cli": _RunnerSpec(
+        command="gemini",
+        args=("--acp",),
+        requires=(),
+        docs_url="https://github.com/google-gemini/gemini-cli",
+        label_zh="Gemini CLI",
+        label_en="Gemini CLI",
+        scripts=_npm("@google/gemini-cli"),
+    ),
+    "github_copilot": _RunnerSpec(
+        command="copilot",
+        args=("--acp",),
+        requires=(),
+        docs_url="https://github.com/github/copilot-cli",
+        label_zh="GitHub Copilot",
+        label_en="GitHub Copilot",
+        scripts=_npm("@github/copilot"),
+        login="copilot login",
+    ),
+    "grok": _RunnerSpec(
+        command="grok",
+        args=("agent", "stdio"),
+        requires=(),
+        docs_url="https://www.npmjs.com/package/@xai-official/grok",
+        label_zh="Grok",
+        label_en="Grok",
+        scripts=_npm("@xai-official/grok"),
+        login="grok login",
+    ),
+    "qoder": _RunnerSpec(
+        command="qodercli",
+        args=("--acp",),
+        requires=(),
+        docs_url="https://www.npmjs.com/package/@qoder-ai/qodercli",
+        label_zh="Qoder",
+        label_en="Qoder",
+        scripts=_npm("@qoder-ai/qodercli"),
+        login="qodercli login",
+    ),
+    "kilo_code": _RunnerSpec(
+        command="kilo",
+        args=("acp",),
+        requires=(),
+        docs_url="https://github.com/Kilo-Org/kilocode",
+        label_zh="Kilo Code",
+        label_en="Kilo Code",
+        scripts=_npm("@kilocode/cli"),
+        login="kilo auth login",
+    ),
+    "cline": _RunnerSpec(
+        command="cline",
+        args=("--acp",),
+        requires=(),
+        docs_url="https://github.com/cline/cline",
+        label_zh="Cline",
+        label_en="Cline",
+        scripts=_npm("cline"),
+    ),
+    "factory_droid": _RunnerSpec(
+        command="droid",
+        args=("exec", "--output-format", "acp"),
+        requires=(),
+        docs_url="https://www.npmjs.com/package/droid",
+        label_zh="Factory Droid",
+        label_en="Factory Droid",
+        scripts=_npm("droid"),
+    ),
+    "auggie": _RunnerSpec(
+        command="auggie",
+        args=("--acp",),
+        requires=(),
+        docs_url="https://github.com/augmentcode/auggie",
+        label_zh="Auggie",
+        label_en="Auggie",
+        scripts=_npm("@augmentcode/auggie"),
+        login="auggie auth login",
+    ),
+    "goose": _RunnerSpec(
+        command="goose",
+        args=("acp",),
+        requires=(),
+        docs_url="https://goose-docs.ai/docs/getting-started/installation",
+        label_zh="Goose",
+        label_en="Goose",
+        scripts={
+            "linux": _posix(
+                "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh"
+                " | CONFIGURE=false bash"
+            ),
+            "darwin": _posix(
+                "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh"
+                " | CONFIGURE=false bash"
+            ),
+            "win32": _win(
+                "# Follow https://goose-docs.ai/docs/getting-started/installation", auto=False
+            ),
+        },
+        login="goose configure",
+    ),
+    "devin": _RunnerSpec(
+        command="devin",
+        args=("acp",),
+        requires=(),
+        docs_url="https://docs.devin.ai/cli",
+        label_zh="Devin",
+        label_en="Devin",
+        scripts={
+            "linux": _posix("curl -fsSL https://cli.devin.ai/install.sh | bash"),
+            "darwin": _posix("curl -fsSL https://cli.devin.ai/install.sh | bash"),
+            "win32": _win("irm https://static.devin.ai/cli/setup.ps1 | iex"),
+        },
+    ),
+    "kiro": _RunnerSpec(
+        command="kiro-cli",
+        args=("acp",),
+        requires=(),
+        docs_url="https://kiro.dev/docs/cli",
+        label_zh="Kiro",
+        label_en="Kiro",
+        scripts={
+            "linux": _posix("curl -fsSL https://cli.kiro.dev/install | bash"),
+            "darwin": _posix("curl -fsSL https://cli.kiro.dev/install | bash"),
+            "win32": _win("# Follow https://kiro.dev/docs/cli", auto=False),
+        },
+        login="kiro-cli login",
+    ),
+    "mistral_vibe": _RunnerSpec(
+        command="vibe-acp",
+        args=(),
+        requires=(),
+        docs_url="https://docs.mistral.ai/vibe/code/cli/install-setup",
+        label_zh="Mistral Vibe",
+        label_en="Mistral Vibe",
+        scripts={
+            "linux": _posix("curl -LsSf https://mistral.ai/vibe/install.sh | bash"),
+            "darwin": _posix("curl -LsSf https://mistral.ai/vibe/install.sh | bash"),
+            "win32": _win("uv tool install --python 3.14 mistral-vibe"),
+        },
+        login="vibe",
+    ),
 }
 
 
@@ -263,6 +425,7 @@ def _host_env(extra: dict[str, str] | None) -> dict[str, str]:
     existing = [str(path) for path in candidates if path.is_dir()]
     if existing:
         env["PATH"] = os.pathsep.join(existing) + os.pathsep + env.get("PATH", "")
+    env["PATH"] = host_cli_path(env.get("PATH", ""))
     return env
 
 
@@ -487,6 +650,43 @@ async def _handshake(command: str, args: list[str], env: dict[str, str]) -> tupl
         return False, text[:400]
 
 
+async def _connect(command: str, args: list[str], env: dict[str, str]) -> tuple[str, str]:
+    """``connected``, ``needs_login`` or ``failed`` after opening one session."""
+    from acp import PROTOCOL_VERSION, RequestError, spawn_agent_process
+    from acp.schema import ClientCapabilities, Implementation
+
+    npx = Path(command).name.lower().startswith("npx")
+    command, args = host_runner_argv(command, args, env)
+    result: tuple[str, str] | None = None
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as cwd:
+            async with asyncio.timeout(_NPX_PROBE_TIMEOUT_SEC if npx else _CONNECT_TIMEOUT_SEC):
+                async with spawn_agent_process(
+                    cast(Any, _ProbeClient()), command, *args, cwd=cwd, env=env
+                ) as (conn, process):
+                    try:
+                        await conn.initialize(
+                            protocol_version=PROTOCOL_VERSION,
+                            capabilities=ClientCapabilities(),
+                            client_info=Implementation(name="octop-acp-probe", version="0.1.0"),
+                        )
+                        await conn.new_session(cwd=cwd)
+                        result = ("connected", "")
+                    except RequestError as exc:
+                        status = "needs_login" if exc.code == _AUTH_REQUIRED else "failed"
+                        result = (status, str(exc)[:400])
+                    finally:
+                        if process.returncode is None:
+                            _kill_process(process.pid)
+    except TimeoutError:
+        return result or ("failed", "timed out waiting for the agent")
+    except Exception as exc:
+        # Killing the process can raise while the connection closes. An answer
+        # that already arrived still counts.
+        return result or ("failed", f"{type(exc).__name__}: {exc}"[:400])
+    return result
+
+
 async def _ask(command: str, args: list[str], env: dict[str, str]) -> tuple[bool, str]:
     """Open one ACP session, send a fixed prompt, and return the assistant text."""
     from acp import PROTOCOL_VERSION, spawn_agent_process
@@ -685,6 +885,43 @@ async def acp_host_status(
     }
 
 
+async def acp_host_detect(runners: dict[str, Any]) -> list[dict[str, Any]]:
+    """Built-in agents whose CLI is on this host. Starts no process."""
+
+    def scan() -> list[dict[str, Any]]:
+        env = _host_env(None)
+        found: list[dict[str, Any]] = []
+        for runner, spec in _CATALOG.items():
+            path = _which(spec.cli, env)
+            if path is not None:
+                enabled = bool(runners.get(runner, {}).get("enabled"))
+                found.append({"runner": runner, "path": path, "enabled": enabled})
+        return found
+
+    return await asyncio.to_thread(scan)
+
+
+async def acp_host_connect(runners: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
+    """Start each named built-in agent and report whether it accepts a session."""
+    gate = asyncio.Semaphore(_CONNECT_CONCURRENCY)
+
+    async def one(name: str) -> dict[str, Any]:
+        spec = _CATALOG.get(name)
+        saved = runners.get(name)
+        if spec is None or not isinstance(saved, dict):
+            return {"runner": name, "status": "failed", "detail": "unknown agent"}
+        env = _host_env(saved["env"])
+        missing = _missing_binary(command=saved["command"], spec=spec, env=env)
+        if missing is not None:
+            return {"runner": name, "status": "failed", "detail": missing}
+        async with gate:
+            status, detail = await _connect(saved["command"], list(saved["args"]), env)
+        login = (spec.login or spec.cli) if status == "needs_login" else ""
+        return {"runner": name, "status": status, "detail": detail, "login_command": login}
+
+    return list(await asyncio.gather(*(one(name) for name in dict.fromkeys(names))))
+
+
 async def acp_host_ask(
     *,
     runner: str,
@@ -729,4 +966,4 @@ async def acp_host_ask(
     }
 
 
-__all__ = ["acp_host_ask", "acp_host_status"]
+__all__ = ["acp_host_ask", "acp_host_connect", "acp_host_detect", "acp_host_status"]

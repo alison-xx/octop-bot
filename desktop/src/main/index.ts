@@ -228,6 +228,7 @@ let serverPicker: ServerPicker | null = null;
 let enterprisePreconfig: EnterprisePreconfig | null = null;
 // Set when this launch shows a self-hosted server; no local service runs then.
 let remoteOrigin: string | null = null;
+let loginShellPath: string | undefined;
 // Octop Bot background updates (packaged Bot builds only) and the last verified manifest.
 let botUpdater: BotUpdater | null = null;
 let botManifest: BotManifest | null = null;
@@ -1076,6 +1077,7 @@ async function startBackend(): Promise<boolean> {
     portableDir: backend.portableDir,
     port,
     bindHost: "127.0.0.1",
+    loginShellPath,
   });
   backendPort = port;
   const sidecar = new SidecarSupervisor({
@@ -1808,6 +1810,7 @@ async function boot(): Promise<void> {
   // inherit it). The extraction dir and the child env must agree on one root.
   const loginShellEnv =
     process.platform === "win32" ? {} : await readLoginShellEnv(process.env.SHELL);
+  loginShellPath = loginShellEnv.PATH;
   const octopHome = resolveOctopHome(process.env, loginShellEnv, undefined, botOnly);
   installDesktopLog(octopHome);
   desktopLog().info(`desktop ${appVersion} home=${octopHome}`);

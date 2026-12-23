@@ -123,24 +123,31 @@ _CATALOG: dict[str, tuple[AcpSessionMode, ...]] = {
             "Runs without approval prompts.",
         ),
     ),
-    # Ids from ``@zed-industries/codex-acp``, the adapter Octop launches.
+    # Ids from ``@agentclientprotocol/codex-acp``, the adapter Octop launches.
     "codex": (
         _mode(
-            "auto",
-            "自动",
-            "Auto",
-            "可在工作区里改文件。",
-            "Can edit files inside the workspace.",
+            "workspace-write",
+            "工作区可写",
+            "Workspace access",
+            "可在工作区里改文件，越出工作区或联网前先询问。",
+            "Edits workspace files. Asks before leaving the workspace or using the network.",
+        ),
+        _mode(
+            "agent",
+            "自动审核",
+            "Auto review",
+            "可在工作区里改文件，只有可能不安全的操作才询问。",
+            "Edits workspace files. Only asks for actions that may be unsafe.",
         ),
         _mode(
             "read-only",
             "只读",
             "Read-only",
-            "只读，不改文件。",
-            "Read-only. Does not edit files.",
+            "只读，改文件或联网前先询问。",
+            "Read-only. Asks before editing files or using the network.",
         ),
         _mode(
-            "full-access",
+            "agent-full-access",
             "完全访问",
             "Full access",
             "关闭沙箱，相当于 YOLO。",
@@ -219,6 +226,15 @@ _CATALOG: dict[str, tuple[AcpSessionMode, ...]] = {
 }
 
 
+# Mode ids saved while Octop launched the older Codex adapter.
+_CODEX_RENAMED_MODES = {"auto": "agent", "full-access": "agent-full-access"}
+
+
+def current_mode_id(runner: object, mode_id: str) -> str:
+    """The id this agent uses today for a mode saved under an older one."""
+    return _CODEX_RENAMED_MODES.get(mode_id, mode_id) if runner == "codex" else mode_id
+
+
 def session_modes(runner: str) -> list[AcpSessionMode]:
     return list(_CATALOG.get((runner or "").strip(), ()))
 
@@ -228,6 +244,15 @@ def yolo_session_mode_id(runner: str) -> str:
         if is_unattended_mode(mode.id):
             return mode.id
     return ""
+
+
+def ask_session_mode_id(runner: str) -> str:
+    """Mode to pin when the user wants approvals and has not picked a mode.
+
+    Codex starts in whatever ``~/.codex/config.toml`` says, full access
+    included, and none of its mode names tell the harness which one asks.
+    """
+    return "workspace-write" if (runner or "").strip() == "codex" else ""
 
 
 def approval_for_session(session_mode: str, permission_mode: str, *, runner: str) -> str:
@@ -254,13 +279,14 @@ def resolve_managed_session_mode(
     Stored ``ask`` and ``craft`` are Octop conversation modes and are ignored.
     ``plan`` is also an ACP mode id, so a stored plan is kept.
     """
-    chosen = _acp_mode_id(explicit) or _acp_mode_id(stored)
-    if chosen:
-        return chosen
     cfg = config if isinstance(config, dict) else {}
-    pinned = _acp_mode_id(cfg.get("managed_session_mode"))
-    if pinned:
-        return pinned
+    chosen = (
+        _acp_mode_id(explicit)
+        or _acp_mode_id(stored)
+        or _acp_mode_id(cfg.get("managed_session_mode"))
+    )
+    if chosen:
+        return current_mode_id(cfg.get("managed_runner"), chosen)
     if cfg.get("managed_permission_mode") == "yolo":
         runner = cfg.get("managed_runner")
         return yolo_session_mode_id(runner if isinstance(runner, str) else "")

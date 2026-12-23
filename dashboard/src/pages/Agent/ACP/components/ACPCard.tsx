@@ -18,6 +18,7 @@ import {
 import {
   isBuiltinRunner,
   runnerIcon,
+  runnerIconIsDark,
   runnerIntroKey,
   runnerLabelKey,
 } from "../constants";
@@ -96,7 +97,9 @@ export function ACPCard({
           <img
             src={icon}
             alt={label}
-            className={runnerKey === "pi" ? acpStyles.invertOnDark : undefined}
+            className={
+              runnerIconIsDark(runnerKey) ? acpStyles.invertOnDark : undefined
+            }
             style={{
               width: "100%",
               height: "100%",

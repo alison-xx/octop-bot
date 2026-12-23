@@ -579,16 +579,18 @@ async def attach_managed_turn(manager: Any, agent_id: str, request: dict[str, An
         request["configurable"] = configurable
     configurable["acp_mcp_servers"] = specs
     session_mode = _managed_session_mode(manager, agent_id, request, configurable)
-    if session_mode:
-        configurable["acp_session_mode"] = session_mode
-    from octop.infra.agents.acp.session_modes import approval_for_session
+    from octop.infra.agents.acp.session_modes import approval_for_session, ask_session_mode_id
 
     stored = _stored_config(manager, agent_id)
-    runner = stored.get("managed_runner") if isinstance(stored, dict) else ""
+    raw_runner = stored.get("managed_runner") if isinstance(stored, dict) else ""
+    runner = raw_runner if isinstance(raw_runner, str) else ""
+    permission_mode = acp_permission_mode(manager, request, agent_id)
+    if not session_mode and permission_mode == "ask":
+        session_mode = ask_session_mode_id(runner)
+    if session_mode:
+        configurable["acp_session_mode"] = session_mode
     configurable["acp_permission_mode"] = approval_for_session(
-        session_mode,
-        acp_permission_mode(manager, request, agent_id),
-        runner=runner if isinstance(runner, str) else "",
+        session_mode, permission_mode, runner=runner
     )
     if note:
         configurable["acp_prompt_note"] = note

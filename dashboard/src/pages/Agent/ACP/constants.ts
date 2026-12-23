@@ -7,6 +7,16 @@ import cursorIcon from "../../../assets/acp/cursor.png";
 import piIcon from "../../../assets/acp/pi.png";
 import qwenIcon from "../../../assets/acp/qwen.svg";
 import antigravityIcon from "../../../assets/acp/antigravity.svg";
+import geminiCliIcon from "../../../assets/acp/gemini-cli.svg";
+import copilotIcon from "../../../assets/acp/github-copilot.svg";
+import grokIcon from "../../../assets/acp/grok.svg";
+import qoderIcon from "../../../assets/acp/qoder.svg";
+import kiloIcon from "../../../assets/acp/kilo-code.svg";
+import clineIcon from "../../../assets/acp/cline.svg";
+import gooseIcon from "../../../assets/acp/goose.svg";
+import devinIcon from "../../../assets/acp/devin.svg";
+import kiroIcon from "../../../assets/acp/kiro.svg";
+import vibeIcon from "../../../assets/acp/mistral-vibe.svg";
 import customRunnerIcon from "../../../assets/providers/custom-provider.svg";
 
 /** Built-in ACP runner ids (order preserved in the grid). */
@@ -20,6 +30,18 @@ export const BUILTIN_RUNNER_ORDER = [
   "pi",
   "qwen_code",
   "antigravity",
+  "gemini_cli",
+  "github_copilot",
+  "grok",
+  "qoder",
+  "kilo_code",
+  "cline",
+  "factory_droid",
+  "auggie",
+  "goose",
+  "devin",
+  "kiro",
+  "mistral_vibe",
 ] as const;
 
 export type BuiltinRunnerKey = (typeof BUILTIN_RUNNER_ORDER)[number];
@@ -38,6 +60,16 @@ export const RUNNER_ICONS: Record<string, string> = {
   pi: piIcon,
   qwen_code: qwenIcon,
   antigravity: antigravityIcon,
+  gemini_cli: geminiCliIcon,
+  github_copilot: copilotIcon,
+  grok: grokIcon,
+  qoder: qoderIcon,
+  kilo_code: kiloIcon,
+  cline: clineIcon,
+  goose: gooseIcon,
+  devin: devinIcon,
+  kiro: kiroIcon,
+  mistral_vibe: vibeIcon,
 };
 
 export const RUNNER_LABEL_KEYS: Record<string, string> = {
@@ -50,6 +82,18 @@ export const RUNNER_LABEL_KEYS: Record<string, string> = {
   pi: "acp.runner_pi",
   qwen_code: "acp.runner_qwen_code",
   antigravity: "acp.runner_antigravity",
+  gemini_cli: "acp.runner_gemini_cli",
+  github_copilot: "acp.runner_github_copilot",
+  grok: "acp.runner_grok",
+  qoder: "acp.runner_qoder",
+  kilo_code: "acp.runner_kilo_code",
+  cline: "acp.runner_cline",
+  factory_droid: "acp.runner_factory_droid",
+  auggie: "acp.runner_auggie",
+  goose: "acp.runner_goose",
+  devin: "acp.runner_devin",
+  kiro: "acp.runner_kiro",
+  mistral_vibe: "acp.runner_mistral_vibe",
 };
 
 export const RUNNER_INTRO_KEYS: Record<string, string> = {
@@ -62,7 +106,33 @@ export const RUNNER_INTRO_KEYS: Record<string, string> = {
   pi: "acp.intro_pi",
   qwen_code: "acp.intro_qwen_code",
   antigravity: "acp.intro_antigravity",
+  gemini_cli: "acp.intro_gemini_cli",
+  github_copilot: "acp.intro_github_copilot",
+  grok: "acp.intro_grok",
+  qoder: "acp.intro_qoder",
+  kilo_code: "acp.intro_kilo_code",
+  cline: "acp.intro_cline",
+  factory_droid: "acp.intro_factory_droid",
+  auggie: "acp.intro_auggie",
+  goose: "acp.intro_goose",
+  devin: "acp.intro_devin",
+  kiro: "acp.intro_kiro",
+  mistral_vibe: "acp.intro_mistral_vibe",
 };
+
+/** Near-black marks on transparent. They need inverting on dark cards. */
+const DARK_MARKS = new Set([
+  "pi",
+  "github_copilot",
+  "grok",
+  "kilo_code",
+  "cline",
+  "goose",
+]);
+
+export function runnerIconIsDark(key: string): boolean {
+  return DARK_MARKS.has(key);
+}
 
 export function runnerIcon(key: string): string {
   return RUNNER_ICONS[key] ?? customRunnerIcon;
@@ -89,6 +159,19 @@ export const RUNNER_INSTALL_COMMANDS: Partial<
   pi: "curl -fsSL https://pi.dev/install.sh | sh",
   qwen_code: "npm install -g @qwen-code/qwen-code@latest",
   antigravity: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+  gemini_cli: "npm install -g @google/gemini-cli",
+  github_copilot: "npm install -g @github/copilot",
+  grok: "npm install -g @xai-official/grok",
+  qoder: "npm install -g @qoder-ai/qodercli",
+  kilo_code: "npm install -g @kilocode/cli",
+  cline: "npm install -g cline",
+  factory_droid: "npm install -g droid",
+  auggie: "npm install -g @augmentcode/auggie",
+  goose:
+    "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash",
+  devin: "curl -fsSL https://cli.devin.ai/install.sh | bash",
+  kiro: "curl -fsSL https://cli.kiro.dev/install | bash",
+  mistral_vibe: "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
 };
 
 export function runnerInstallCommand(key: string): string | null {

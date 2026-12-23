@@ -20,6 +20,7 @@ import {
   formValuesToRunner,
   runnerToFormValues,
 } from "./components/ACPDrawer";
+import { LocalAgentsPanel } from "./components/LocalAgentsPanel";
 import { BUILTIN_RUNNER_ORDER, isBuiltinRunner } from "./constants";
 import styles from "./index.module.less";
 
@@ -91,6 +92,11 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
   useEffect(() => {
     activeAgentIdRef.current = activeAgentId;
   }, [activeAgentId]);
+
+  const reloadRunners = useCallback(async () => {
+    const data = await acpApi.getGlobalRunners(runnersScopeId);
+    setRunners(data.runners || EMPTY_RUNNERS);
+  }, [runnersScopeId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -337,6 +343,9 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
     <>
       {agentIdProp === undefined ? (
         <PeerOnlyRemoteAlert hintKey="peerOnlyAcp" />
+      ) : null}
+      {agentIdProp === undefined ? (
+        <LocalAgentsPanel onConnected={reloadRunners} />
       ) : null}
       <div className={styles.toolbar}>
         <div className={styles.toolbarText}>

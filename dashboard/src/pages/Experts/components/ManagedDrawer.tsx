@@ -16,6 +16,7 @@ import { skillPackagesApi } from "../../../api/modules/skillPackages";
 import {
   managedAgentsApi,
   managedWorkspaceDir,
+  mintAgentId,
   type ManagedQuickPrompt,
   type ManagedWorkspaceFile,
 } from "../../../api/modules/managedAgents";
@@ -81,14 +82,6 @@ interface FormValues {
 
 function storedColor(palette: string): string {
   return isCuratedPalette(palette) ? expertPaletteColor(palette) : palette;
-}
-
-const AGENT_ID_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
-function mintAgentId(): string {
-  const bytes = new Uint8Array(6);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => AGENT_ID_ALPHABET[byte & 31]).join("");
 }
 
 function WorkspaceDirField({

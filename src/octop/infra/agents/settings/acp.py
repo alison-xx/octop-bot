@@ -21,9 +21,12 @@ logger = logging.getLogger(__name__)
 
 def host_runner_argv(command: str, args: list[str], env: dict[str, str]) -> tuple[str, list[str]]:
     """Launch Windows npm's npx entry point directly with Node and no command shell."""
-    if sys.platform != "win32" or Path(command).name.lower() not in {"npx", "npx.cmd"}:
+    if sys.platform != "win32":
         return command, args
     shim = shutil.which(command, path=env.get("PATH"))
+    if Path(command).name.lower() not in {"npx", "npx.cmd"}:
+        # CreateProcess does not try ``.cmd``, which is what npm installs.
+        return shim or command, args
     if shim and Path(shim).suffix.lower() == ".cmd":
         root = Path(shim).parent
         candidate = root / "node_modules" / "npm" / "bin" / "npx-cli.js"
@@ -41,17 +44,66 @@ def host_runner_argv(command: str, args: list[str], env: dict[str, str]) -> tupl
     return command, args
 
 
+def host_cli_path(current: str) -> str:
+    """``current`` followed by the directories CLIs install into on this host.
+
+    An app opened from the Dock or a system service inherits a bare ``PATH``, so
+    Homebrew, npm and nvm installs are invisible to it. Existing entries win.
+    """
+    home = Path.home()
+    candidates = [
+        home / ".npm-global" / "bin",
+        home / ".bun" / "bin",
+        home / ".volta" / "bin",
+        home / ".cargo" / "bin",
+    ]
+    if sys.platform == "win32":
+        candidates.append(home / "AppData" / "Roaming" / "npm")
+    else:
+        candidates += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+        nvm = (home / ".nvm" / "versions" / "node").glob("v*/bin")
+        candidates += sorted(nvm, key=_node_version, reverse=True)[:1]
+    if sys.platform == "darwin":
+        # CLIs shipped inside desktop apps, for users who never installed the CLI.
+        for root in (Path("/Applications"), home / "Applications"):
+            chatgpt = root / "ChatGPT.app" / "Contents" / "Resources"
+            workbuddy = root / "WorkBuddy.app" / "Contents" / "Resources" / "app.asar.unpacked"
+            candidates += [chatgpt / "codex-cli" / "bin", workbuddy / "cli" / "bin"]
+    parts = [part for part in current.split(os.pathsep) if part]
+    parts += [str(path) for path in candidates if str(path) not in parts and path.is_dir()]
+    return os.pathsep.join(parts)
+
+
+def _node_version(bin_dir: Path) -> tuple[int, ...]:
+    return tuple(int(part) for part in bin_dir.parent.name[1:].split(".") if part.isdigit())
+
+
 def runtime_acp_config(runners: dict[str, Any]) -> ACPConfig:
     config = ACPConfig.from_dict({"runners": runners})
     for runner in config.runners.values():
         if runner.enabled:
+            # The same search path detection used, so what connected also starts.
+            runner.env.setdefault("PATH", host_cli_path(os.environ.get("PATH", "")))
             runner.command, runner.args = host_runner_argv(runner.command, runner.args, runner.env)
     return config
 
 
 _SETTINGS_PREFIX = "acp_runners:user:"
-# Until octop-harness ships these builtins, merge Octop-side defaults.
+# Until octop-harness ships these builtins, merge Octop-side defaults. The first
+# two replace harness defaults whose npm packages were renamed and get no updates.
 _OCTOP_BUILTIN_RUNNERS: dict[str, dict[str, Any]] = {
+    "claude_code": {
+        "command": "npx",
+        "args": ["-y", "@agentclientprotocol/claude-agent-acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "codex": {
+        "command": "npx",
+        "args": ["-y", "@agentclientprotocol/codex-acp"],
+        "trusted": True,
+        "tool_parse_mode": "call_detail",
+    },
     "kimi_code": {
         "command": "kimi",
         "args": ["acp"],
@@ -76,7 +128,85 @@ _OCTOP_BUILTIN_RUNNERS: dict[str, dict[str, Any]] = {
         "trusted": True,
         "tool_parse_mode": "update_detail",
     },
+    "gemini_cli": {
+        "command": "gemini",
+        "args": ["--acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "github_copilot": {
+        "command": "copilot",
+        "args": ["--acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "grok": {
+        "command": "grok",
+        "args": ["agent", "stdio"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "qoder": {
+        "command": "qodercli",
+        "args": ["--acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "kilo_code": {
+        "command": "kilo",
+        "args": ["acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "cline": {
+        "command": "cline",
+        "args": ["--acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "factory_droid": {
+        "command": "droid",
+        "args": ["exec", "--output-format", "acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "auggie": {
+        "command": "auggie",
+        "args": ["--acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "goose": {
+        "command": "goose",
+        "args": ["acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "devin": {
+        "command": "devin",
+        "args": ["acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "kiro": {
+        "command": "kiro-cli",
+        "args": ["acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "mistral_vibe": {
+        "command": "vibe-acp",
+        "args": [],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
 }
+_RENAMED_PACKAGES = {
+    "@zed-industries/claude-code-acp": "@agentclientprotocol/claude-agent-acp",
+    "@zed-industries/claude-agent-acp": "@agentclientprotocol/claude-agent-acp",
+    "@zed-industries/codex-acp": "@agentclientprotocol/codex-acp",
+}
+BUILTIN_RUNNER_IDS = frozenset(default_acp_runners()) | frozenset(_OCTOP_BUILTIN_RUNNERS)
 
 
 def _settings_key(user_id: int) -> str:
@@ -161,12 +291,9 @@ class ACPSettingsStore:
 
 
 def _runners_response(raw_runners: dict[str, Any]) -> dict[str, Any]:
-    merged_raw = dict(raw_runners)
-    harness_names = set(default_acp_runners())
-    for name, spec in _OCTOP_BUILTIN_RUNNERS.items():
-        if name not in harness_names and name not in merged_raw:
-            merged_raw[name] = spec
-    merged = ACPConfig.from_dict({"runners": merged_raw})
+    merged = ACPConfig.from_dict({"runners": {**_OCTOP_BUILTIN_RUNNERS, **raw_runners}})
+    for runner in merged.runners.values():
+        runner.args = [_RENAMED_PACKAGES.get(arg, arg) for arg in runner.args]
     return {name: runner.to_dict() for name, runner in merged.runners.items()}
 
 
