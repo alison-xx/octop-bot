@@ -484,3 +484,54 @@ describe("Bot web sign-in", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("Octop theme sign-in", () => {
+  beforeEach(() => vi.stubEnv("VITE_OCTOP_THEME", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  function openTheme() {
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<BotLogin />} />
+          <Route path="/login/octop" element={<h1>Local sign-in</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("offers Lynxce, this server's accounts and a cloud instance", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    openTheme();
+    // The demo workspace shows first; nothing asks a stock Octop for Lynxce.
+    expect(authApi.getAuthStatus).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "botPreview.signIn" })[0],
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /botTheme\.lynxce/ }),
+    );
+    expect(assign).toHaveBeenLastCalledWith("https://bot.lynxce.cn/login");
+
+    const address = screen.getByRole("textbox", {
+      name: "botTheme.cloudAddress",
+    });
+    await userEvent.type(address, "ftp://nope");
+    await userEvent.click(
+      screen.getByRole("button", { name: "botTheme.cloudOpen" }),
+    );
+    expect(screen.getByText("botTheme.cloudInvalid")).toBeInTheDocument();
+    await userEvent.clear(address);
+    await userEvent.type(address, "bot.example.com{Enter}");
+    expect(assign).toHaveBeenLastCalledWith("https://bot.example.com/login");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /botTheme\.local/ }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Local sign-in" }),
+    ).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+});

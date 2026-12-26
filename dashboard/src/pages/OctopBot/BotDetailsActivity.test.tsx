@@ -1,4 +1,5 @@
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -35,6 +36,7 @@ const mock = vi.hoisted(() => ({
   bridge: false,
   permissions: ["tasks", "token_usage"],
   edition: "desktop" as "desktop" | "cloud",
+  theme: false,
   t: (k: string, p?: Record<string, string>) =>
     p?.name ? k + " " + p.name : k,
 }));
@@ -52,6 +54,7 @@ vi.mock("../../hooks/useCurrentUser", () => ({
 }));
 vi.mock("../../utils/desktopBridge", () => ({
   isBotOnlyDesktop: () => true,
+  isOctopTheme: () => mock.theme,
 }));
 vi.mock("../../hooks/useLynxceStatus", () => ({
   useLynxceStatus: () => ({ status: null }),
@@ -136,6 +139,7 @@ beforeEach(() => {
   mock.bridge = false;
   mock.permissions = ["tasks", "token_usage"];
   mock.edition = "desktop";
+  mock.theme = false;
   vi.mocked(octopCronApi.list).mockResolvedValue([]);
   vi.mocked(octopCronApi.settings).mockResolvedValue({
     timezone: "Asia/Shanghai",
@@ -155,6 +159,26 @@ beforeEach(() => {
 });
 
 describe("activity from the standalone Bot profile", () => {
+  it("leaves out what needs an Octop Bot server in the Octop theme", async () => {
+    openDetails();
+    expect(screen.getByRole("button", { name: "octopBot.side" })).toBeVisible();
+    cleanup();
+
+    mock.theme = true;
+    openDetails();
+    expect(
+      screen.getByRole("button", { name: "octopBot.history" }),
+    ).toBeVisible();
+    for (const name of [
+      "octopBot.side",
+      "octopBot.teamMemory",
+      "octopBot.privacy",
+      "octopBot.computer.section",
+    ])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByText("octopBot.computer.section")).toBeNull();
+  });
+
   it("keeps history and local schedules without cloud workspace shortcuts", async () => {
     vi.mocked(octopCronApi.list).mockResolvedValue([
       { ...job, enabled: false },

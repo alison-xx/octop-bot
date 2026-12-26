@@ -246,6 +246,109 @@
     font-size: 16px;
   }
 }
+/* Octop theme build: Lynxce, this server, or a cloud instance. */
+.choice {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  > svg {
+    color: var(--subtle);
+  }
+  strong {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 620;
+  }
+  em {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #fbe7ec;
+    color: #a5385a;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 600;
+  }
+  small {
+    display: block;
+    margin-top: 2px;
+    color: var(--subtle);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+button.choice {
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+  &:hover {
+    border-color: #de5e78;
+    background: color-mix(in srgb, #de5e78 4%, var(--paper));
+  }
+}
+.choiceIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  object-fit: contain;
+}
+img.choiceIcon {
+  padding: 6px;
+}
+.cloudRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+  :global(input) {
+    font-size: 14px;
+  }
+  > :global(.octop-btn) {
+    flex: none;
+  }
+}
+@media (max-width: 680px) {
+  // Phones: smaller icons; the badge wraps under the name in one piece.
+  .choice {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px;
+  }
+  .choiceIcon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  img.choiceIcon {
+    padding: 4px;
+  }
+  .choice strong {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .choice em {
+    white-space: nowrap;
+  }
+  form.choice {
+    grid-template-columns: 28px minmax(0, 1fr);
+    align-items: start;
+  }
+}
 :global(html[data-theme="dark"]) .split {
   --paper: #232125;
   --ink: #f5eff2;

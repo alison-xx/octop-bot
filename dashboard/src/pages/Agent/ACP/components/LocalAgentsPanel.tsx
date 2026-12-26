@@ -19,7 +19,9 @@ import { useAgent } from "../../../../context/AgentContext";
 import { apiErrorMessage } from "../../../../utils/apiError";
 import { copyText } from "../../../../utils/copyText";
 import { message } from "../../../../utils/antdMessage";
+import { isOctopTheme } from "../../../../utils/desktopBridge";
 import { runnerIcon, runnerIconIsDark, runnerLabelKey } from "../constants";
+import { askSessionMode, themeConnect, themeDetect } from "../themeAcp";
 import styles from "../index.module.less";
 
 const LOGIN_RETRY_GAP_MS = 10_000;
@@ -46,7 +48,9 @@ export function LocalAgentsPanel({
     setScanning(true);
     setScanError("");
     try {
-      const detected = (await acpApi.detect()).agents;
+      const detected = isOctopTheme()
+        ? await themeDetect()
+        : (await acpApi.detect()).agents;
       setFound(detected);
       onDetected?.(detected.map((agent) => agent.runner));
     } catch (err) {
@@ -85,6 +89,7 @@ export function LocalAgentsPanel({
         runner,
         agent_id: id,
         workspace_dir: managedWorkspaceDir(home, id),
+        ...(isOctopTheme() && { session_mode: await askSessionMode(runner) }),
       });
     }
   };
@@ -98,12 +103,14 @@ export function LocalAgentsPanel({
       const pending = runners.filter((runner) => !isEnabled(runner));
       const ready = runners.filter(isEnabled);
       if (pending.length > 0) {
-        const response = await acpApi.connect(pending);
+        const results = isOctopTheme()
+          ? await themeConnect(pending)
+          : (await acpApi.connect(pending)).results;
         setResults((prev) => ({
           ...prev,
-          ...Object.fromEntries(response.results.map((r) => [r.runner, r])),
+          ...Object.fromEntries(results.map((r) => [r.runner, r])),
         }));
-        const connected = response.results
+        const connected = results
           .filter((result) => result.status === "connected")
           .map((result) => result.runner);
         ready.push(...connected);

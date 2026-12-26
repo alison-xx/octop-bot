@@ -10,6 +10,7 @@
  */
 
 import { request } from "../request";
+import { botServerOnly } from "./botServerOnly";
 
 export interface StrongMemoryFile {
   content: string;
@@ -820,7 +821,9 @@ export const memoryDashboardApi = {
 
   // pending distillation + on-demand run
   extractionStatus: (aid: string) =>
-    request<MemoryExtractionStatus>(`${base(aid)}/extraction`),
+    botServerOnly(() =>
+      request<MemoryExtractionStatus>(`${base(aid)}/extraction`),
+    ),
 
   startExtraction: (aid: string) =>
     request<MemoryExtractionStatus>(`${base(aid)}/extraction`, {

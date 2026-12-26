@@ -1,4 +1,5 @@
 import { request } from "../request";
+import { botServerOnly } from "./botServerOnly";
 
 /** A card one of my Bots is waiting on (a question, an approval or a takeover). */
 export interface BotInboxItem {
@@ -13,5 +14,6 @@ export interface BotInboxItem {
 }
 
 export const botInboxApi = {
-  list: () => request<{ items: BotInboxItem[] }>("/octop-bot/inbox"),
+  list: () =>
+    botServerOnly(() => request<{ items: BotInboxItem[] }>("/octop-bot/inbox")),
 };
