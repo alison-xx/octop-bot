@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Building2,
   CalendarClock,
+  Compass,
   Cpu,
   ExternalLink,
   Gauge,
@@ -31,12 +32,15 @@ import { isBotOnlyDesktop } from "../../utils/desktopBridge";
 import { switchSurface } from "../../utils/surfaceMode";
 import {
   BOT_CAPABILITY_UPSTREAM,
+  BOT_HOME,
   BOT_SETTINGS,
   botSettingsPath,
 } from "../../utils/botClientRoute";
 import { canAccessPath } from "../../utils/permissions";
 import { LynxceAccountAvatar } from "../../components/LynxceAccountAvatar";
 import { useLynxceAccount } from "../../context/LynxceAccountContext";
+import { ONBOARDING_CHANGED } from "./onboarding/useOnboarding";
+import { botOnboardingApi } from "../../api/modules/botOnboarding";
 import { botCloudApi } from "../../api/modules/botCloud";
 import lynxceLogo from "../../assets/providers/lynxce.png";
 import { BotCharacter, octopCharacter } from "./BotCharacter";
@@ -186,6 +190,17 @@ export default function AccountMenu({
   };
   const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
   const go = (path: string) => navigate(path, from);
+  const reopenGuide = async () => {
+    try {
+      await botOnboardingApi.change({ action: "restart" });
+    } catch (error) {
+      message.error(apiErrorMessage(error, t("octopBot.failed"), t));
+      return;
+    }
+    window.dispatchEvent(new Event(ONBOARDING_CHANGED));
+    // The guide opens over Chief's chat.
+    navigate(BOT_HOME);
+  };
   const plain = (
     key: string,
     icon: ReactNode,
@@ -245,6 +260,12 @@ export default function AccountMenu({
       BOT_SETTINGS,
       <kbd className={styles.shortcut}>{isMac ? "⌘," : "Ctrl+,"}</kbd>,
     ),
+    {
+      key: "guide",
+      icon: <Compass size={16} />,
+      label: t("botGuide.title"),
+      onClick: () => void reopenGuide(),
+    },
     { type: "divider" as const },
     {
       key: "classic",

@@ -289,19 +289,25 @@ class ThreadRepo:
             return None
         return int(row[0])
 
-    def latest_activity_by_agent(self, user_id: int, agent_ids: list[str]) -> dict[str, int]:
+    def latest_activity_by_agent(
+        self, user_id: int, agent_ids: list[str], *, include_bot_groups: bool = True
+    ) -> dict[str, int]:
         """Latest own-thread touch per agent.
 
         ``last_active`` of 0 means the thread has no turns yet, so those rows
         are ignored. Another user's threads on a shared expert do not count.
+        A member's reply inside a Bot group lives on its own thread; leave those
+        out where the group already reports the same activity.
         """
         if not agent_ids:
             return {}
         placeholders = sql_in_placeholders(len(agent_ids))
+        groups = "" if include_bot_groups else "AND channel_type <> 'octop_bot_group' "
         with self._db.connect() as conn:
             rows = conn.execute(
                 "SELECT agent_id, MAX(last_active) AS last_active FROM threads "
                 f"WHERE user_id = ? AND last_active > 0 AND agent_id IN ({placeholders}) "
+                f"{groups}"
                 "GROUP BY agent_id",
                 (user_id, *agent_ids),
             ).fetchall()

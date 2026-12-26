@@ -281,6 +281,16 @@ def test_latest_activity_by_agent_is_per_viewer(repos):
     assert threads.latest_activity_by_agent(1, ["a1", "a2", "missing"]) == {"a1": 40}
     assert threads.latest_activity_by_agent(peer_id, ["a1"]) == {"a1": 99}
     assert threads.latest_activity_by_agent(1, []) == {}
+    threads.insert(
+        thread_id="thr_group",
+        agent_id="a1",
+        user_id=1,
+        channel_type="octop_bot_group",
+        session_key="group",
+        last_active=70,
+    )
+    assert threads.latest_activity_by_agent(1, ["a1"]) == {"a1": 70}
+    assert threads.latest_activity_by_agent(1, ["a1"], include_bot_groups=False) == {"a1": 40}
 
 
 def test_threads_pinned_sort_first(repos):

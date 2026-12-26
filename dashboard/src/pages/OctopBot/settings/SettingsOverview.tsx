@@ -9,8 +9,8 @@ import {
   type ConnectorInstance,
 } from "../../../api/modules/connectors";
 import {
-  getAccountUsage,
-  type BotUsageSummary,
+  getUsageSeries,
+  type UsageSeries,
 } from "../../../api/modules/botUsage";
 import { useTheme } from "../../../context/ThemeContext";
 import {
@@ -68,7 +68,7 @@ export default function SettingsOverview({
   const [connectors, setConnectors] = useState<ConnectorInstance[] | null>(
     null,
   );
-  const [usage, setUsage] = useState<BotUsageSummary | null>(null);
+  const [usage, setUsage] = useState<UsageSeries | null>(null);
   const canConnect = Boolean(tabs.connect?.includes("connectors"));
 
   useEffect(() => {
@@ -77,7 +77,7 @@ export default function SettingsOverview({
       (value) => live && setWorkspace(value),
       () => undefined,
     );
-    getAccountUsage("by_day", "last_7d").then(
+    getUsageSeries({ window: "last_7d", bucket: "day" }).then(
       (value) => live && setUsage(value),
       () => undefined,
     );
@@ -136,7 +136,7 @@ export default function SettingsOverview({
     });
 
   const bots = workspace?.bots ?? [];
-  const days = usage?.buckets ?? [];
+  const days = usage?.points.slice(-7) ?? [];
   const peak = Math.max(1, ...days.map((d) => d.total_tokens));
   const themeName = t(`botSettings.overview.theme.${preference}`);
   const allCards: QuickCard[] = [
@@ -291,7 +291,7 @@ export default function SettingsOverview({
               <div>
                 <strong>
                   {usage
-                    ? compactNumber(usage.total_tokens, i18n.language)
+                    ? compactNumber(usage.totals.total_tokens, i18n.language)
                     : "—"}
                 </strong>
                 <small>Token</small>
@@ -299,7 +299,7 @@ export default function SettingsOverview({
               <div>
                 <strong>
                   {usage
-                    ? compactNumber(usage.model_calls, i18n.language)
+                    ? compactNumber(usage.totals.model_calls, i18n.language)
                     : "—"}
                 </strong>
                 <small>{t("botSettings.overview.calls")}</small>
@@ -313,7 +313,7 @@ export default function SettingsOverview({
                 </div>
               )}
             </div>
-            {days.length > 0 && (
+            {days.some((day) => day.total_tokens > 0) && (
               <div
                 className={styles.spark}
                 role="img"
@@ -323,7 +323,7 @@ export default function SettingsOverview({
                   <span
                     key={day.key}
                     title={
-                      day.label +
+                      day.key +
                       " · " +
                       compactNumber(day.total_tokens, i18n.language) +
                       " Token"

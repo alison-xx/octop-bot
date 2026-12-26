@@ -8,13 +8,18 @@ import {
   type UiLocale,
 } from "./utils/localePrefs";
 
+import { botWording } from "./utils/botWording";
+import { isBotClient } from "./utils/desktopBridge";
+
 export type { UiLocale } from "./utils/localePrefs";
 
 async function loadLocaleBundle(locale: UiLocale) {
-  if (locale === "zh") {
-    return (await import("./locales/zh.json")).default;
-  }
-  return (await import("./locales/en.json")).default;
+  const bundle =
+    locale === "zh"
+      ? (await import("./locales/zh.json")).default
+      : (await import("./locales/en.json")).default;
+  // Switching surface reloads the page, so the choice holds for this load.
+  return isBotClient() ? botWording(bundle, locale) : bundle;
 }
 
 export async function ensureLocaleBundle(locale: UiLocale): Promise<void> {

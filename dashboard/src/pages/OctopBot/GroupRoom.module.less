@@ -345,3 +345,21 @@
   font-style: normal;
   color: #e5484d;
 }
+.memberError {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.memberLink {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--bot-muted, var(--fn-text-secondary));
+  &:hover,
+  &:focus-visible {
+    color: var(--bot-ink, var(--fn-text-primary));
+    text-decoration: underline;
+  }
+}

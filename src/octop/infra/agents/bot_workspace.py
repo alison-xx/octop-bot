@@ -154,7 +154,8 @@ def bot_activity(services: SharedServices, owner: int) -> list[dict[str, Any]]:
     """Unread pushes and latest own-chat activity for every bot in the workspace."""
     ids = [row.agent_id for row in services.agent_repo.list_by_user(owner) if row.kind != "team"]
     unread = services.session_repo.unread_totals_by_agent(owner, ids)
-    active = services.thread_repo.latest_activity_by_agent(owner, ids)
+    # A group reply is announced by its group; counting it here would notify twice.
+    active = services.thread_repo.latest_activity_by_agent(owner, ids, include_bot_groups=False)
     return [
         {"agent_id": i, "unread_count": unread.get(i, 0), "last_active": active.get(i)} for i in ids
     ]

@@ -44,6 +44,7 @@ import { isImeComposing } from "../../../utils/ime";
 import { formatMessageTime } from "../../../utils/formatMessageTime";
 import { useServerTimezone } from "../../../hooks/useServerTimezone";
 import { isBotClient } from "../../../utils/desktopBridge";
+import { BOT_HOME, botClientDestination } from "../../../utils/botClientRoute";
 import { useVoiceOutputContext } from "../../../context/VoiceOutputContext";
 import { prepareSpeechText } from "../../../utils/plainTextForSpeech";
 import {
@@ -764,7 +765,15 @@ function MessageBubble({
   const errorBodyText = isError
     ? formatChatStreamError(errorSource, t)
     : textContent;
-  const errorAction = isError ? chatStreamErrorAction(errorSource) : null;
+  const knownAction = isError ? chatStreamErrorAction(errorSource, t) : null;
+  // The Bot client has no page for some upstream fixes; its links would only go home.
+  const errorAction =
+    botOnly &&
+    knownAction &&
+    !knownAction.fix &&
+    botClientDestination(knownAction.path) === BOT_HOME
+      ? null
+      : knownAction;
   const connectorAuthError =
     isError && isConnectorAuthError(message.errorInfo?.code, errorSource);
   const attachments = message.attachments || [];
@@ -1008,7 +1017,7 @@ function MessageBubble({
                 {errorBodyText && (
                   <div className={styles.errorMessageBody}>{errorBodyText}</div>
                 )}
-                {errorDebugTags.length > 0 && (
+                {!botOnly && errorDebugTags.length > 0 && (
                   <div className={styles.errorDebugRow}>
                     {errorDebugTags.map((tag) => (
                       <span key={tag} className={styles.errorDebugTag}>

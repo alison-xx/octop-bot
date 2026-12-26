@@ -15,6 +15,9 @@ function stored(storage: () => Storage, key: string): string | null {
   }
 }
 
+/** Sent on ``window`` when the guide's state changed outside this hook (account menu). */
+export const ONBOARDING_CHANGED = "octop-bot-onboarding-changed";
+
 export interface Onboarding {
   state: OnboardingState | null;
   change: (change: OnboardingChange) => Promise<OnboardingState | null>;
@@ -48,6 +51,13 @@ export function useOnboarding(
       current = false;
     };
   }, [enabled, userId]);
+  useEffect(() => {
+    if (!enabled) return;
+    const reread = () =>
+      void botOnboardingApi.read().then(setState, () => undefined);
+    window.addEventListener(ONBOARDING_CHANGED, reread);
+    return () => window.removeEventListener(ONBOARDING_CHANGED, reread);
+  }, [enabled]);
   const watching =
     state?.show && state.status === "active" && state.step === "ask";
   useEffect(() => {

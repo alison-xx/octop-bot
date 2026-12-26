@@ -375,8 +375,14 @@ export function formatChatStreamError(
 /** Optional settings deep-link for known stream failures. */
 export function chatStreamErrorAction(
   message: string | null | undefined,
+  t?: TFunction,
 ): StreamErrorAction | null {
-  const key = classifyChatStreamError(message);
+  // The server usually sends the finished sentence, not the provider's raw error.
+  const key =
+    classifyChatStreamError(message) ??
+    (t && message
+      ? _STREAM_ERROR_KEYS.find((name) => t(name) === message.trim())
+      : undefined);
   if (!key) return null;
   return STREAM_ERROR_ACTIONS[key] ?? null;
 }

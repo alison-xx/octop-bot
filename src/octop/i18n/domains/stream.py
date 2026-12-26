@@ -329,6 +329,10 @@ def format_stream_error(exc: BaseException | str, locale: str | Locale = "en") -
     Tool / path failures (e.g. ``send_file_to_user`` missing file) pass through so
     the UI does not mislabel them as a model-call outage.
     """
+    # ``OctopError`` already carries reviewed copy; its ``str()`` is an internal message.
+    localized = getattr(exc, "localized_message", None)
+    if callable(localized):
+        return str(localized(locale))
     current = exc if isinstance(exc, BaseException) else None
     seen: set[int] = set()
     while current is not None and id(current) not in seen:

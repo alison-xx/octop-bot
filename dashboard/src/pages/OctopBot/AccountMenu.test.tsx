@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { lynxceWalletApi } from "../../api/modules/lynxceWallet";
+import { botOnboardingApi } from "../../api/modules/botOnboarding";
+import { ONBOARDING_CHANGED } from "./onboarding/useOnboarding";
 import AccountMenu from "./AccountMenu";
 import * as serverInfo from "./useBotServerInfo";
 import * as credits from "./useLynxceCredits";
@@ -160,6 +162,36 @@ it("opens the website sign-in from a self-hosted workspace without a cloud walle
     edition.mockRestore();
     popup.mockRestore();
   }
+});
+
+it("reopens the new-user guide in Chief's chat", async () => {
+  const change = vi
+    .spyOn(botOnboardingApi, "change")
+    .mockResolvedValue(
+      {} as Awaited<ReturnType<typeof botOnboardingApi.change>>,
+    );
+  const changed = vi.fn();
+  window.addEventListener(ONBOARDING_CHANGED, changed);
+  function Where() {
+    return <output>{useLocation().pathname}</output>;
+  }
+  render(
+    <MemoryRouter initialEntries={["/octop-bot/bots/writer"]}>
+      <AccountMenu />
+      <Where />
+    </MemoryRouter>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /botClient.menu.settings/ }),
+  );
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: "botGuide.title" }),
+  );
+  expect(await screen.findByText("/octop-bot")).toBeInTheDocument();
+  expect(change).toHaveBeenCalledWith({ action: "restart" });
+  expect(changed).toHaveBeenCalledOnce();
+  window.removeEventListener(ONBOARDING_CHANGED, changed);
+  change.mockRestore();
 });
 
 it("goes straight to the main settings places and classic Agent mode", async () => {

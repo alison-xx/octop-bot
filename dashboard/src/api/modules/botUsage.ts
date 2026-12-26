@@ -22,7 +22,7 @@ export function getBotUsage(agentId: string, window: UsageWindow) {
 
 /** The signed-in account's usage across all its Bots (default: the last 30 days). */
 export function getAccountUsage(
-  granularity: "by_agent" | "by_model" | "by_day",
+  granularity: "by_agent" | "by_model",
   window: UsageWindow = "last_30d",
 ) {
   const query = new URLSearchParams({ window, granularity });

@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { describe, expect, it } from "vitest";
 import {
   chatStreamErrorAction,
@@ -53,6 +54,16 @@ describe("classifyChatStreamError", () => {
       path: "/admin/models",
       labelKey: "modelConfig.configureButton",
     });
+  });
+
+  it("offers the model settings for a sentence the server already localized", () => {
+    const t = ((key: string) =>
+      key === "stream_errors.auth" ? "模型服务鉴权失败。" : key) as TFunction;
+    expect(chatStreamErrorAction("模型服务鉴权失败。", t)).toEqual({
+      path: "/admin/models",
+      labelKey: "modelConfig.configureButton",
+    });
+    expect(chatStreamErrorAction("别的回答", t)).toBeNull();
   });
 
   it("classifies MindIE 422 parameter rejection as invalid_request", () => {

@@ -265,9 +265,9 @@ export function LocalAgentsPanel({
           {scanError}
         </p>
       ) : found === null ? (
-        <p className={styles.localAgentsEmpty}>
+        <div className={styles.localAgentsEmpty}>
           <Spin size="small" /> {t("acp.local.scanning")}
-        </p>
+        </div>
       ) : found.length === 0 ? (
         <p className={styles.localAgentsEmpty}>{t("acp.local.none")}</p>
       ) : (

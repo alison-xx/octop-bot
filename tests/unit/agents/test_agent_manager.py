@@ -2184,6 +2184,16 @@ def test_auto_route_fallback_skips_model_in_cooldown(manager: AgentManager) -> N
 
     assert manager.resolve_fallback_model_ref() == "p/ready"
 
+    # With every circuit open, the preferred model is still offered.
+    manager._model_health.record_failure(
+        "p/ready",
+        kind="provider_unavailable",
+        scope=FailureScope.MODEL,
+    )
+    assert manager.resolve_fallback_model_ref() == "p/bad"
+    # Never for someone who may not use any model.
+    assert manager.resolve_fallback_model_ref(user_id=0) is None
+
 
 def test_build_harness_config_auto_expert_falls_back_to_first_model(
     manager: AgentManager,

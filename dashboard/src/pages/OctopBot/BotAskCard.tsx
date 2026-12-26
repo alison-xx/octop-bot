@@ -325,24 +325,27 @@ export default function BotAskCard({
           )}
         </span>
         {review ? (
-          <span className={styles.actions}>
-            <button
-              type="button"
-              className={styles.pill}
-              disabled={page === 0}
-              onClick={() => go(page - 1)}
-            >
-              {t("chat.ask.back")}
-            </button>
-            <button
-              type="button"
-              className={styles.pill}
-              disabled={isLast}
-              onClick={() => go(page + 1)}
-            >
-              {t("chat.ask.next")}
-            </button>
-          </span>
+          // One answered question has nowhere to page to.
+          total > 1 && (
+            <span className={styles.actions}>
+              <button
+                type="button"
+                className={styles.pill}
+                disabled={page === 0}
+                onClick={() => go(page - 1)}
+              >
+                {t("chat.ask.back")}
+              </button>
+              <button
+                type="button"
+                className={styles.pill}
+                disabled={isLast}
+                onClick={() => go(page + 1)}
+              >
+                {t("chat.ask.next")}
+              </button>
+            </span>
+          )
         ) : (
           <span className={styles.actions}>
             {page > 0 ? (

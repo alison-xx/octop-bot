@@ -723,3 +723,14 @@ async def test_all_members_round_lets_other_members_pass_quietly(room):
     assert _text("may_pass", user) in prompts["a"]
     visible = [m for m in list_messages(services, user.id, everyone.group_id) if m.role != "user"]
     assert [(m.agent_id, m.text) for m in visible] == [("c", "Chief answer.")]
+
+
+def test_member_start_failure_is_worded_for_the_room() -> None:
+    from octop.infra.bot_groups.turns import _member_error
+    from octop.infra.errors import ErrorCode, OctopError
+
+    failed = _member_error(OctopError(ErrorCode.AGENT_FAILED, "agent 'A1' failed to start"), "zh")
+    stopped = _member_error(OctopError(ErrorCode.AGENT_NOT_RUNNING, "agent 'A1' not running"), "zh")
+    assert failed.startswith("这位成员没能启动")
+    assert stopped.startswith("这位成员还没有启动")
+    assert "模型服务鉴权失败" in _member_error(RuntimeError("Error code: 401"), "zh")

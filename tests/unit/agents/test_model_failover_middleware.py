@@ -498,3 +498,39 @@ def test_transport_status_precedes_connection_wrapper(status, allowed):
     assert transient_model_failure(wrapper) is allowed
     if allowed:
         assert classify_model_failure(cause).failover
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_only_model_is_still_tried_while_its_circuit_is_open(
+    monkeypatch, asynchronous: bool
+) -> None:
+    """One failure must not lock every later turn out of the only model."""
+    from octop.infra.agents.providers.health import FailureScope
+
+    model = _model("p/a", 100_000)
+    health = ModelHealthRegistry(clock=lambda: 100.0)
+    health.record_failure("p/a", kind="auth", scope=FailureScope.PROVIDER)
+    assert not health.is_routable("p/a")
+    middleware = SafeModelFailoverMiddleware(
+        health=health,
+        candidates=lambda _current, _vision: [AutoRouteCandidate("p/b", 100_000)],
+        model_for_ref=MagicMock(side_effect=AssertionError("p/b shares the open provider")),
+        max_retries=0,
+        initial_delay=0,
+        max_delay=0,
+        on_failure="error",
+    )
+    monkeypatch.setattr(
+        model_failover, "_configurable", lambda _request: {"model": "p/a", "octop_auto_route": True}
+    )
+    reply = ModelResponse(result=[AIMessage(content="ok")])
+    request = ModelRequest(model=model, messages=[HumanMessage(content="hello")])
+
+    if asynchronous:
+        response = await middleware.awrap_model_call(request, AsyncMock(return_value=reply))
+    else:
+        response = middleware.wrap_model_call(request, MagicMock(return_value=reply))
+
+    assert response.result[0].content == "ok"
+    assert health.is_routable("p/a")
