@@ -450,6 +450,7 @@ async function retryWithDesktopSession(
 export async function request<T = unknown>(
   path: string,
   options: RequestInit = {},
+  onResponseStatus?: (status: number) => void,
 ): Promise<T> {
   assertNotSetupLocked(path);
   let sentToken = getAuthToken();
@@ -474,6 +475,8 @@ export async function request<T = unknown>(
     response = retried.response;
     sentToken = retried.token;
   }
+  // Expose the final status even if decoding the body fails. Never pass the body or headers.
+  onResponseStatus?.(response.status);
 
   if (await check503ForSetupRequired(path, response)) {
     throw new SetupRequiredError();
@@ -515,16 +518,18 @@ export async function request<T = unknown>(
  */
 export async function requestBlob(
   path: string,
-  options: RequestInit = {},
+  options: RequestInit & { consumeRenewedAccessToken?: boolean } = {},
   onProgress?: (loaded: number, total: number) => void,
 ): Promise<Blob> {
   assertNotSetupLocked(path);
   const sentToken = getAuthToken();
 
+  const { consumeRenewedAccessToken = true, ...fetchOptions } = options;
+
   const url = getApiUrl(path);
   const headers = buildAuthHeaders(path);
   const response = await fetch(url, {
-    ...options,
+    ...fetchOptions,
     headers: { ...headers, ...(options.headers as Record<string, string>) },
   });
 
@@ -533,7 +538,9 @@ export async function requestBlob(
   }
 
   await throwIfUnauthorized(path, response, sentToken);
-  applyRenewedAccessToken(response, sentToken);
+  if (consumeRenewedAccessToken) {
+    applyRenewedAccessToken(response, sentToken);
+  }
 
   if (!response.ok) {
     throw await responseError(response);

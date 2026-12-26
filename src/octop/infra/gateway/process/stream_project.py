@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from anyio import create_memory_object_stream
 from octop_gateway.media import MediaBackend
 from octop_gateway.models import MessageEvent
+from octop_harness.backends.workspace import BackendWorkspace
 
 from octop.i18n import channel_tool_hint_end, channel_tool_hint_start, tool_display_name, tr
 from octop.infra.agents.security.hitl_session import im_approval_scope
@@ -21,7 +22,6 @@ from octop.infra.cloud.computers.handoff import (
 )
 from octop.infra.desktop import bot_cloud_enabled
 from octop.infra.gateway.hitl.format import (
-    format_hitl_card,
     needs_owner_decision,
     normalize_hitl_request,
 )
@@ -114,7 +114,10 @@ async def _project_chunks(
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
     tool_state = _ToolProjectionState()
-    harness_workspace = harness_workspace_for_agent(agent_manager, agent_id)
+    # stream() / resume_hitl() load a cold expert before the first chunk, so
+    # the workspace is resolved on the first tool result rather than up front.
+    harness_workspace: BackendWorkspace | None = None
+    workspace_resolved = False
     # Reads the agent and owner rows: off the event loop.
     host_files = await asyncio.to_thread(agent_manager.host_files_allowed, agent_id)
 
@@ -202,6 +205,9 @@ async def _project_chunks(
                 tool_state.tool_name_buf.pop(idx, None)
                 tool_state.tool_started.discard(idx)
                 tool_state.active_tool_idx = None
+            if not workspace_resolved:
+                harness_workspace = harness_workspace_for_agent(agent_manager, agent_id)
+                workspace_resolved = True
             if harness_workspace is not None:
                 chunk_for_media = select_turn_tool_results(
                     chunk,
@@ -236,12 +242,9 @@ async def _project_chunks(
                 ):
                     yield MessageEvent.text(tr("slash.hitl.owner_inbox", loc))
                 else:
-                    card = format_hitl_card(
-                        record.action_requests, pending_id=record.pending_id, locale=loc
-                    )
-                    yield MessageEvent.text(
-                        card, metadata={"octop_hitl_pending_id": record.pending_id}
-                    )
+                    fallback_event = await hitl_coordinator.present_pending(record, locale=loc)
+                    if fallback_event is not None:
+                        yield fallback_event
             return
 
         elif ctype == "state_update":

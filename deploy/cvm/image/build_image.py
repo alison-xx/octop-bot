@@ -95,7 +95,9 @@ def main() -> int:
         create = cm.CreateImageRequest()
         create.InstanceId = builder
         create.ImageName = "octop-bot-desktop-" + time.strftime("%Y%m%d-%H%M")
-        create.ImageDescription = "Octop Bot cloud computer: XFCE, Xvnc, OSWorld desktop server, nginx"
+        create.ImageDescription = (
+            "Octop Bot cloud computer: XFCE, Xvnc, OSWorld desktop server, nginx"
+        )
         image = cvm.CreateImage(create).ImageId
         log(f"image {image} creating")
         _wait_image(cvm, image)
@@ -148,7 +150,9 @@ def _wait_invocation(tat: tat_client.TatClient, invocation: str) -> tuple[bool, 
         tasks = tat.DescribeInvocationTasks(req).InvocationTaskSet
         if tasks and tasks[0].TaskStatus not in ("PENDING", "DELIVERING", "RUNNING", "START"):
             result = tasks[0].TaskResult
-            output = base64.b64decode(result.Output or "").decode(errors="replace") if result else ""
+            output = (
+                base64.b64decode(result.Output or "").decode(errors="replace") if result else ""
+            )
             code = result.ExitCode if result else None
             log(f"setup.sh {tasks[0].TaskStatus} (exit {code})")
             return tasks[0].TaskStatus == "SUCCESS" and code == 0, output

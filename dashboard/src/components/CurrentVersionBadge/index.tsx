@@ -1,3 +1,4 @@
+import { useBranding } from "../../context/branding";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Tooltip } from "antd";
@@ -16,6 +17,7 @@ export default function CurrentVersionBadge({
   isMobile,
 }: CurrentVersionBadgeProps) {
   const { t } = useTranslation();
+  const { show_version } = useBranding();
   const navigate = useNavigate();
   const user = useCurrentUser();
   const { status } = useUpdateStatus();
@@ -23,7 +25,7 @@ export default function CurrentVersionBadge({
   // The badge shows the upstream Octop version; updates follow Octop Bot's
   // own current_version, which the tooltip names so both stay readable.
   const botVersion = status?.current_version;
-  if (!botVersion) return null;
+  if (!show_version || !botVersion) return null;
 
   const canUpdate = userCan(user, "update");
   const versions = { octop: OCTOP_VERSION, bot: botVersion };

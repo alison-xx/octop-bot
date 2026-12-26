@@ -33,6 +33,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 PROVIDER = "fake"
+TURN_NOTE_HEADERS = ("[本轮说明]", "[turn note]")
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,10 @@ class FakeRequest:
         """Text of the latest user or tool message (what the model is answering)."""
         for message in reversed(self.messages):
             if message.get("role") in {"user", "tool"}:
-                return _text(message.get("content"))
+                text = _text(message.get("content"))
+                # The harness adds the turn's date and time as a note of its own.
+                if not text.startswith(TURN_NOTE_HEADERS):
+                    return text
         return ""
 
     @property

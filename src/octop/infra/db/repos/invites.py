@@ -36,6 +36,8 @@ class InviteRow:
     require_approval: bool = False
     """Accounts from this invite wait, disabled, for an administrator's approval."""
     department_id: str | None = None
+    create_default_expert: bool = True
+    expert_template_id: str | None = None
 
     @classmethod
     def from_row(cls, row: DbRow) -> InviteRow:
@@ -54,6 +56,14 @@ class InviteRow:
             role=_optional_text(row["role"]) if "role" in keys else None,
             require_approval=bool(row["require_approval"]) if "require_approval" in keys else False,
             department_id=_optional_text(row["department_id"]) if "department_id" in keys else None,
+            create_default_expert=(
+                bool(row["create_default_expert"])
+                if "create_default_expert" in keys and row["create_default_expert"] is not None
+                else True
+            ),
+            expert_template_id=(
+                _optional_text(row["expert_template_id"]) if "expert_template_id" in keys else None
+            ),
         )
 
     @property
@@ -85,6 +95,8 @@ class InviteRepo:
         max_uses: int | None = None,
         require_approval: bool = False,
         department_id: str | None = None,
+        create_default_expert: bool = True,
+        expert_template_id: str | None = None,
     ) -> InviteRow:
         ts = now_ts()
         with self._db.transaction() as conn:
@@ -92,8 +104,8 @@ class InviteRepo:
                 conn,
                 "INSERT INTO user_invites("
                 "code, created_by, note, created_at, expires_at, role_name, role, max_uses, "
-                "require_approval, department_id"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "require_approval, department_id, create_default_expert, expert_template_id"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     code,
                     created_by,
@@ -105,6 +117,8 @@ class InviteRepo:
                     max_uses,
                     int(require_approval),
                     department_id,
+                    int(create_default_expert),
+                    expert_template_id,
                 ),
             )
         row = self.get(invite_id)
@@ -287,4 +301,6 @@ def invite_status_payload(invite: InviteRow, *, now: int | None = None) -> dict[
         "role": invite.role,
         "require_approval": invite.require_approval,
         "department_id": invite.department_id,
+        "create_default_expert": invite.create_default_expert,
+        "expert_template_id": invite.expert_template_id,
     }

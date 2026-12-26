@@ -178,7 +178,7 @@ _CATALOG: dict[str, _RunnerSpec] = {
     ),
     "cursor_cli": _RunnerSpec(
         command="agent",
-        args=("acp",),
+        args=("--trust", "acp"),
         requires=(),
         docs_url="https://cursor.com/docs/cli/installation",
         label_zh="Cursor CLI",
@@ -390,6 +390,31 @@ _CATALOG: dict[str, _RunnerSpec] = {
             "win32": _win("uv tool install --python 3.14 mistral-vibe"),
         },
         login="vibe",
+    ),
+    "deepseek_harness": _RunnerSpec(
+        command="dsh",
+        args=("acp",),
+        requires=(),
+        docs_url="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md",
+        label_zh="DeepSeek Harness",
+        label_en="DeepSeek Harness",
+        scripts={
+            "linux": _posix(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+            "darwin": _posix(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+            "win32": _win(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+        },
     ),
 }
 

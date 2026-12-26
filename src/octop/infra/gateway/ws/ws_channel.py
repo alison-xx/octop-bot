@@ -29,6 +29,7 @@ from octop.infra.gateway.media.attachment_hints import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    STEER_CONTINUATION_KEY,
     resolve_user_id_for_message,
 )
 from octop.infra.gateway.steer import DiscardBundle, DrainBundle, SteerCoordinator
@@ -179,6 +180,7 @@ class WebSocketChannel(BaseChannel):
             thread_id, message.metadata if isinstance(message.metadata, dict) else None
         )
         self._hub.mark_turn_active(thread_id)
+        summary = None
         failed = False
         stream = None
         reply_text = ""
@@ -193,10 +195,13 @@ class WebSocketChannel(BaseChannel):
                     "thread_id": thread_id,
                 },
             )
-            await self._hub.push_to_thread(
-                thread_id,
-                _turn_user_frame(message, thread_id, processor),
-            )
+            msg_meta["_turn_id"] = turn_id
+            # Parked steers already emit their own user frame with meta.steer.
+            if not msg_meta.get("_resume_of") and not msg_meta.get(STEER_CONTINUATION_KEY):
+                await self._hub.push_to_thread(
+                    thread_id,
+                    _turn_user_frame(message, thread_id, processor),
+                )
             current = message
             while True:
                 saw_tool_result = False
@@ -245,6 +250,7 @@ class WebSocketChannel(BaseChannel):
                     if chunk_type == "token":
                         reply_text += str(chunk.get("content") or "")
                     if chunk_type == "error":
+                        summary = chunk.get("last_turn")
                         failed = True
                         break
                     if chunk_type == "hitl_required":
@@ -310,11 +316,7 @@ class WebSocketChannel(BaseChannel):
                         "thread_id": thread_id,
                     },
                 )
-                current = _continuation_inbound(
-                    message,
-                    text=outcome.text,
-                    blocks=outcome.content_blocks,
-                )
+                current = _continuation_inbound(message, outcome)
         except Exception as exc:
             failed = True
             logger.exception("websocket turn failed")
@@ -338,6 +340,17 @@ class WebSocketChannel(BaseChannel):
             except Exception:
                 logger.exception("websocket failed to deliver error frame thread=%s", thread_id)
         finally:
+            finish = getattr(processor, "finish_chat", None)
+            if summary is None and callable(finish):
+                try:
+                    summary = await finish(
+                        thread_id,
+                        turn_id,
+                        RuntimeError("stream failed") if failed else None,
+                        paused=self._steer.is_hitl_paused(thread_id),
+                    )
+                except Exception:
+                    logger.exception("turn result persistence failed")
             discarded = self._steer.end_turn(thread_id, failed=failed)
             self._hub.mark_turn_idle(thread_id)
             if stream is not None:
@@ -358,17 +371,18 @@ class WebSocketChannel(BaseChannel):
                     )
                 except Exception:
                     logger.exception("websocket failed to deliver steer.discarded")
+            hitl_parked = self._steer.is_hitl_paused(thread_id)
             try:
                 # hitl_paused means the steer queue is parked server-side and
                 # survives the approval pause (drains after SSE resume) — the
                 # dashboard keeps its chips instead of clearing them.
-                hitl_parked = self._steer.is_hitl_paused(thread_id)
                 await self._hub.push_to_thread(
                     thread_id,
                     {
                         "type": "turn.ended",
                         "turn_id": turn_id,
                         "thread_id": thread_id,
+                        **({"last_turn": summary} if summary else {}),
                         "failed": failed or None,
                         **({"hitl_paused": True} if hitl_parked else {}),
                     },
@@ -383,6 +397,25 @@ class WebSocketChannel(BaseChannel):
                 failed=failed,
                 waiting=hitl_parked,
             )
+            if starter > 0:
+                agent_id = str(message.tenant_id or "").strip()
+                user_ended: dict[str, Any] = {
+                    "type": "turn.ended",
+                    "turn_id": turn_id,
+                    "thread_id": thread_id,
+                    **({"agent_id": agent_id} if agent_id else {}),
+                    **({"last_turn": summary} if summary else {}),
+                    **({"failed": True} if failed else {}),
+                    **({"hitl_paused": True} if hitl_parked else {}),
+                }
+                try:
+                    await self._hub.push_to_user(starter, user_ended)
+                except Exception:
+                    logger.exception(
+                        "websocket failed to deliver user turn.ended thread=%s user=%s",
+                        thread_id,
+                        starter,
+                    )
 
     def _notify_if_unwatched(
         self,
@@ -575,15 +608,13 @@ def _media_kind(media: ContentPart) -> str:
     return "file"
 
 
-def _continuation_inbound(
-    original: InboundMessage,
-    *,
-    text: str,
-    blocks: tuple[dict[str, Any], ...] = (),
-) -> InboundMessage:
-    """Clone inbound for a steer continuation (same thread / connection)."""
+def _continuation_inbound(original: InboundMessage, bundle: DrainBundle) -> InboundMessage:
+    """Keep the steer frame's identity in history, distinct from the original question."""
     meta = dict(original.metadata or {})
-    content = _content_from_steer(text, blocks)
+    meta.pop("_resume_of", None)
+    meta["client_message_id"] = bundle.message_id
+    meta[STEER_CONTINUATION_KEY] = True
+    content = _content_from_steer(bundle.text, bundle.content_blocks)
     attachments = inbound_attachments_from_parts(content)
     if attachments:
         meta[INBOUND_ATTACHMENTS_KEY] = attachments
@@ -638,6 +669,8 @@ async def resume_parked_steers(
         logger.error("steer resume has no dashboard queue thread=%s", thread_id)
         return
     meta = steer.continuation_metadata(thread_id)
+    meta["client_message_id"] = bundle.message_id
+    meta[STEER_CONTINUATION_KEY] = True
     meta["thread_id"] = thread_id
     meta["session_key"] = session_key
     # Subscribers already on the thread receive the turn. This id only

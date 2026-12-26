@@ -54,10 +54,11 @@ A managed Bot works in its own workspace. In the Octop Bot desktop app its owner
 | `claude_code` | `npx` | `-y`, `@agentclientprotocol/claude-agent-acp` |
 | `codex` | `npx` | `-y`, `@agentclientprotocol/codex-acp` |
 | `kimi_code` | `kimi` | `acp` |
-| `cursor_cli` | `agent` | `acp` |
+| `cursor_cli` | `agent` | `--trust`, `acp` |
 | `pi` | `npx` | `-y`, `pi-acp` |
 | `qwen_code` | `qwen` | `--acp` |
 | `antigravity` | `agy` | `acp` |
+| `deepseek_harness` | `dsh` | `acp` |
 | `gemini_cli` | `gemini` | `--acp` |
 | `github_copilot` | `copilot` | `--acp` |
 | `grok` | `grok` | `agent`, `stdio` |
@@ -84,8 +85,9 @@ Install the CLI on the host where `octop run` executes, ensure it is on `PATH` (
 | `pi` | `curl -fsSL https://pi.dev/install.sh \| sh` | `irm https://pi.dev/install.ps1 \| iex` |
 | `qwen_code` | `npm install -g @qwen-code/qwen-code@latest` | `npm install -g @qwen-code/qwen-code@latest` |
 | `antigravity` | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | `irm https://antigravity.google/cli/install.ps1 \| iex` |
+| `deepseek_harness` | `npm install -g @deepseek-ai/dsh@latest` | `npm install -g @deepseek-ai/dsh@latest` |
 
-Claude Code, Codex, and Pi still start over ACP with `npx`, so Node.js has to be on `PATH` as well as the CLI itself. Qwen Code installs with `npm` and requires Node.js 20+.
+Claude Code, Codex, and Pi still start over ACP with `npx`, so Node.js has to be on `PATH` as well as the CLI itself. Qwen Code installs with `npm` and requires Node.js 20+. DeepSeek Harness installs with `npm` and requires Node.js 24.9+; ACP starts with `dsh acp`.
 
 Built-in runners cannot be deleted; turning one off keeps the ID. Custom runners can be added from **Add runner**, and a disabled custom ID can be added again to update and re-enable it.
 
@@ -237,6 +239,7 @@ Runner shape:
 | Pi runner fails to start | Requires Node.js for `npx -y pi-acp`; ensure network access for first npm fetch |
 | Qwen Code fails to start | Requires Node.js 20+ for `npm install -g @qwen-code/qwen-code`; configure qwen auth on the host |
 | Antigravity fails to start | Install the [Antigravity CLI](https://antigravity.google/docs/install?tab=cli) and sign in with `agy` on the host |
+| DeepSeek Harness fails to start | Install `@deepseek-ai/dsh` (Node.js 24.9+) and configure a DeepSeek API key and model in the `acp` profile |
 
 ---
 

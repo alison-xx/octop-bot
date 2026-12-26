@@ -61,14 +61,20 @@ CUES: dict[str, tuple[float, list]] = {
     # Loops while the call connects: a gentle two-note "purr", then quiet (3 s cycle).
     "dialing": (
         3.0,
-        [_note(A5, 0.0, 0.9, 0.5, 0.7), _note(E6, 0.0, 0.9, 0.45, 0.35),
-         _note(A5, 1.0, 0.9, 0.5, 0.7), _note(E6, 1.0, 0.9, 0.45, 0.35)],
+        [
+            _note(A5, 0.0, 0.9, 0.5, 0.7),
+            _note(E6, 0.0, 0.9, 0.45, 0.35),
+            _note(A5, 1.0, 0.9, 0.5, 0.7),
+            _note(E6, 1.0, 0.9, 0.45, 0.35),
+        ],
     ),
     # Rising: the Bot picked up.
     "connected": (0.5, [_note(E6, 0.0, 0.25, 0.12), _note(A5 * 2, 0.11, 0.38, 0.16)]),
     # Falling: the call ended normally.
-    "ended": (0.55, [_note(A5 * 2, 0.0, 0.25, 0.12), _note(E6, 0.12, 0.25, 0.12),
-                     _note(A5, 0.24, 0.3, 0.16)]),
+    "ended": (
+        0.55,
+        [_note(A5 * 2, 0.0, 0.25, 0.12), _note(E6, 0.12, 0.25, 0.12), _note(A5, 0.24, 0.3, 0.16)],
+    ),
     # One short low tick / one short high tick.
     "mute_on": (0.14, [_note(G5, 0.0, 0.12, 0.05)]),
     "mute_off": (0.14, [_note(D6, 0.0, 0.12, 0.05)]),
@@ -77,8 +83,10 @@ CUES: dict[str, tuple[float, list]] = {
     # Back: the "connected" figure, shorter and quieter.
     "reconnected": (0.35, [_note(E6, 0.0, 0.16, 0.08, 0.8), _note(A5 * 2, 0.08, 0.25, 0.1, 0.8)]),
     # Low credits / call about to hit its limit: three notes, gently down.
-    "warning": (0.7, [_note(E6, 0.0, 0.2, 0.1), _note(D6, 0.16, 0.2, 0.1),
-                      _note(A5, 0.32, 0.35, 0.16)]),
+    "warning": (
+        0.7,
+        [_note(E6, 0.0, 0.2, 0.1), _note(D6, 0.16, 0.2, 0.1), _note(A5, 0.32, 0.35, 0.16)],
+    ),
     # Fatal error or dropped for good: two low notes, down.
     "failed": (0.6, [_note(E5, 0.0, 0.25, 0.12), _note(C5, 0.2, 0.35, 0.16)]),
 }

@@ -8,6 +8,8 @@ import { mount } from "./mount";
 import "./base.less";
 import styles from "./error.module.less";
 
+const startupLogo = new URLSearchParams(window.location.search).get("logo");
+
 const PAYLOAD_PARAM = "payload";
 const COPY_FEEDBACK_MS = 2200;
 
@@ -26,7 +28,7 @@ type CopyState = "idle" | "copied" | "failed";
 function FailureMark({ botOnly }: { botOnly: boolean }) {
   return (
     <div className={styles.mark} aria-hidden="true">
-      <img className={styles.markImg} src={botOnly ? mascotUrl : markUrl} alt="" width={352} height={255} />
+      <img className={styles.markImg} src={startupLogo || (botOnly ? mascotUrl : markUrl)} alt="" width={352} height={255} />
       <span className={styles.badge}>
         <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
           <rect x="5.15" y="1" width="1.7" height="6.2" rx="0.85" fill="currentColor" />

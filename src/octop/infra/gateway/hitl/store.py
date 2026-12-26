@@ -432,6 +432,24 @@ class HitlPendingStore:
                 continue
             self.mark_resolved(record.pending_id, "expired")
 
+    def expire_pending_for_session(
+        self,
+        session_key: str,
+        *,
+        agent_id: str,
+        user_id: int | None = None,
+    ) -> None:
+        """Expire open pauses bound to *session_key* (e.g. IM ``/new`` or ``/stop``)."""
+        self._gc()
+        for record in self._find("session_key", session_key):
+            if record.session_key != session_key or record.status != "pending":
+                continue
+            if record.agent_id != agent_id:
+                continue
+            if user_id is not None and record.user_id != user_id:
+                continue
+            self.mark_resolved(record.pending_id, "expired")
+
     def mark_resolved(
         self,
         pending_id: str,

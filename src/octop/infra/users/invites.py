@@ -89,6 +89,8 @@ class InviteService:
         role: str | None = None,
         require_approval: bool = False,
         department_id: str | None = None,
+        create_default_expert: bool = True,
+        expert_template_id: str | None = None,
     ) -> InviteRow:
         days = int(expires_in_days)
         if days < MIN_EXPIRES_DAYS or days > MAX_EXPIRES_DAYS:
@@ -115,6 +117,8 @@ class InviteService:
                     role=role,
                     require_approval=require_approval,
                     department_id=department_id,
+                    create_default_expert=create_default_expert,
+                    expert_template_id=expert_template_id,
                 )
                 self._services.audit_repo.write(
                     actor=actor_username,

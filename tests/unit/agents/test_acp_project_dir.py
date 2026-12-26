@@ -11,6 +11,7 @@ from octop.infra.agents.acp.turn_outcome import ManagedTurn, managed_turn_scope
 
 AGENT = """
 import asyncio, os, uuid, acp
+from acp.schema import AgentMessageChunk, TextContentBlock
 
 class Agent(acp.Agent):
     def on_connect(self, conn):
@@ -25,9 +26,10 @@ class Agent(acp.Agent):
 
     async def prompt(self, session_id, **_):
         text = "|".join([os.getcwd(), self.cwd, os.environ.get("WHERE", ""), str(os.getpid())])
-        await self.conn.session_update(
-            session_id=session_id, update=acp.update_agent_message_text(text)
+        chunk = AgentMessageChunk(
+            session_update="agent_message_chunk", content=TextContentBlock(type="text", text=text)
         )
+        await self.conn.session_update(session_id=session_id, update=chunk)
         return acp.PromptResponse(stop_reason="end_turn")
 
 asyncio.run(acp.run_agent(Agent()))

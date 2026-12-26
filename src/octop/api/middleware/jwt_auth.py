@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from octop.api.deps import (
     ACCESS_TOKEN_RESPONSE_HEADER,
+    SKIP_SLIDING_RENEWAL_ATTR,
     authenticate_request,
     enforce_agent_token_boundary,
     extract_raw_token,
@@ -87,11 +88,12 @@ def install(app: Any, server: Any) -> None:
             METRICS.inc("query_token_sse_total" if is_sse else "query_token_http_total")
 
         response = await call_next(request)
-        if raw is not None:
+        if raw is not None and not getattr(request.state, SKIP_SLIDING_RENEWAL_ATTR, False):
             try:
                 renewed = maybe_sliding_renew_token(server, raw, request.state.octop_user)
             except OctopError:
                 renewed = None
             if renewed:
                 response.headers[ACCESS_TOKEN_RESPONSE_HEADER] = renewed
+                response.headers["Cache-Control"] = "no-store"
         return response

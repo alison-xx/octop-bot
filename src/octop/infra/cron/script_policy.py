@@ -72,7 +72,6 @@ def _assert_row_supports_cron_script(
             exec_spec,
             named_kind=_named_kind,
             previous=None,
-            require_present=True,
         )
 
 

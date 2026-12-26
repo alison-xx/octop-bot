@@ -6,9 +6,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-VERSION = "1.0.15+bounded.1"
+VERSION = "1.0.17+bounded.1"
 WHEEL = Path(__file__).resolve().parents[2] / f"vendor/octop_harness-{VERSION}-py3-none-any.whl"
-SHA256 = "4bde4faf25b9974d5be86e3c481e7da3b1e6e9205b02ff18c19c08c1b61b9da6"
+SHA256 = "16c1e88ce4d0aa523a2221d30ee4d09179f78c5f59b871fc6d0ad3d217576a6c"
 REQUIREMENT = f"octop-harness=={VERSION} --hash=sha256:{SHA256}"
 
 
