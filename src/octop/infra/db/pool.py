@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from octop.infra.utils.async_tasks import finish
+from octop.infra.utils.async_tasks import finish, lock_thread
 
 SQLITE_BUSY_TIMEOUT_MS = 30_000
 
@@ -245,14 +245,14 @@ class PostgresPool:
             return bool(row and row[0])
 
         try:
-            await finish(asyncio.to_thread(open_session))
-            while not await asyncio.to_thread(try_lock):
+            await finish(lock_thread(open_session))
+            while not await lock_thread(try_lock):
                 await asyncio.sleep(0.1)
             yield
         finally:
             try:
                 if conn is not None:
-                    await finish(asyncio.to_thread(conn.close))
+                    await finish(lock_thread(conn.close))
             finally:
                 slots.release()
 

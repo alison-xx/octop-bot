@@ -22,12 +22,12 @@ computer in one direction so commands can open them. Deleting a file on one side
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import logging
 import posixpath
 import shlex
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
 from deepagents.backends.protocol import (
@@ -39,11 +39,17 @@ from deepagents.backends.protocol import (
     FileUploadResponse,
 )
 from deepagents.backends.sandbox import BaseSandbox
+from octop_harness.backends.utils import (
+    sandbox_read_bytes_range,
+    sandbox_read_text_bounded,
+    sandbox_stat_file,
+)
 
 from octop.infra.cloud.computers.driver import WORKSPACE, ComputerDriver
 from octop.infra.cloud.computers.manager import WAKE_COMMAND_TIMEOUT, ComputerUnavailable
 from octop.infra.cloud.computers.office import OfficePreviewError, guest_preview
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.async_tasks import run_in
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -143,6 +149,11 @@ def left_on_computer(workspace: Any, path: str) -> bool:
     starts, its deliverables are copied into the store."""
     backend = getattr(workspace, "backend", None)
     return isinstance(backend, CloudComputer) and backend.may_hold(path)
+
+
+# A command can run for minutes; on the default executor a few of them would hold up everything
+# else that needs a thread, sign-in included.
+_COMPUTER_THREADS = ThreadPoolExecutor(max_workers=32, thread_name_prefix="cloud-computer")
 
 
 class CloudComputer(BaseSandbox):
@@ -410,6 +421,50 @@ class CloudComputer(BaseSandbox):
         self._after_command()
         return ExecuteResponse(output=output, exit_code=exit_code, truncated=False)
 
+    async def aexecute(self, command: str, *, timeout: int | None = None) -> ExecuteResponse:
+        return await run_in(_COMPUTER_THREADS, self.execute, command, timeout=timeout)
+
+    # -- harness reads --------------------------------------------------------
+    # Without these the harness reads and stats any sandbox file through ``execute``, which
+    # starts the computer even for the context kept in the store.
+
+    def _store_bytes(self, path: str) -> bytes | None:
+        assert self._store is not None
+        return self._store.download_files([path])[0].content
+
+    def read_text_bounded(self, path: str, *, limit: int = 10_000_000) -> str | None:
+        if not self._stored(path):
+            return sandbox_read_text_bounded(self, self._map_path(path), limit=limit)
+        data = self._store_bytes(path)
+        if data is None:
+            return None
+        try:
+            return data.decode("utf-8")[: max(0, limit)]
+        except UnicodeDecodeError:
+            return None
+
+    def read_bytes_range(self, path: str, *, offset: int = 0, max_bytes: int) -> bytes | None:
+        if not self._stored(path):
+            return sandbox_read_bytes_range(
+                self, self._map_path(path), offset=offset, max_bytes=max_bytes
+            )
+        data = self._store_bytes(path)
+        start = max(0, offset)
+        return None if data is None else data[start : start + max(0, max_bytes)]
+
+    def stat_file(self, path: str) -> dict[str, Any] | None:
+        if not self._stored(path):
+            return sandbox_stat_file(self, self._map_path(path))
+        assert self._store is not None
+        key = posixpath.normpath("/" + path.strip().lstrip("/"))
+        for entry in self._store.ls(posixpath.dirname(key)).entries or []:
+            if str(entry.get("path") or "").rstrip("/") == key:
+                return {
+                    "size": entry.get("size") or 0,
+                    "is_dir": bool(entry.get("is_dir")),
+                }
+        return None
+
     # -- path mapping ---------------------------------------------------------
 
     def _map_path(self, path: str | None) -> str:
@@ -530,10 +585,10 @@ class CloudComputer(BaseSandbox):
     # deepagents>=0.6.12 runs the async file tools through ``aexecute`` with the raw path,
     # bypassing the sync overrides above; route them through the mapped sync methods.
     async def als(self, path: str) -> Any:
-        return await asyncio.to_thread(self.ls, path)
+        return await run_in(_COMPUTER_THREADS, self.ls, path)
 
     async def aglob(self, pattern: str, path: str | None = None) -> Any:
-        return await asyncio.to_thread(self.glob, pattern, path)
+        return await run_in(_COMPUTER_THREADS, self.glob, pattern, path)
 
     async def agrep(
         self,
@@ -543,18 +598,20 @@ class CloudComputer(BaseSandbox):
         *,
         max_count: int | None = None,
     ) -> Any:
-        return await asyncio.to_thread(self.grep, pattern, path, glob, max_count=max_count)
+        return await run_in(_COMPUTER_THREADS, self.grep, pattern, path, glob, max_count=max_count)
 
     async def aread(self, file_path: str, offset: int = 0, limit: int = 2000) -> Any:
-        return await asyncio.to_thread(self.read, file_path, offset, limit)
+        return await run_in(_COMPUTER_THREADS, self.read, file_path, offset, limit)
 
     async def awrite(self, file_path: str, content: str) -> Any:
-        return await asyncio.to_thread(self.write, file_path, content)
+        return await run_in(_COMPUTER_THREADS, self.write, file_path, content)
 
     async def aedit(
         self, file_path: str, old_string: str, new_string: str, replace_all: bool = False
     ) -> Any:
-        return await asyncio.to_thread(self.edit, file_path, old_string, new_string, replace_all)
+        return await run_in(
+            _COMPUTER_THREADS, self.edit, file_path, old_string, new_string, replace_all
+        )
 
     def delete(self, file_path: str) -> DeleteResult:
         if self._stored(file_path):

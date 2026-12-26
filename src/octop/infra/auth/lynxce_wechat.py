@@ -1,6 +1,5 @@
 """Short-lived desktop WeChat sign-in flows; credentials never leave this process."""
 
-import asyncio
 import hmac
 import secrets
 import time
@@ -14,6 +13,7 @@ from pydantic import BaseModel
 from octop.infra.auth import lynxce_cloud as cloud
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.async_tasks import lock_thread
 
 
 class StartResult(BaseModel):
@@ -133,7 +133,7 @@ async def _save(services: SharedServices, user_id: int, data: Any) -> cloud.Clou
     except OctopError:
         raise _error() from None
     async with cloud._lock(services, user_id):
-        await cloud._finish(asyncio.to_thread(cloud._save, services, user_id, grant))
+        await cloud._finish(lock_thread(cloud._save, services, user_id, grant))
     return grant.status()
 
 
