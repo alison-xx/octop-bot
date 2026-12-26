@@ -310,6 +310,18 @@ def _stub_gateway(seen: list[str]) -> ThreadingHTTPServer:
     return server
 
 
+def test_memory_distillation_answers_without_thinking_first():
+    from octop_harness.config import HarnessAgentConfig
+
+    model = lynxce.CloudAccountModel(7, "cloud", "tencent/chat")
+    config = model.harness_config(HarnessAgentConfig(), None)
+    assert config.memory_aux_extra_body == {"thinking": {"type": "disabled"}}
+    chosen = model.harness_config(HarnessAgentConfig(memory_aux_thinking="on"), None)
+    assert chosen.memory_aux_extra_body is None
+    other = lynxce.CloudAccountModel(7, "cloud", "gpt-5").harness_config(HarnessAgentConfig(), None)
+    assert other.memory_aux_extra_body is None
+
+
 async def test_memory_distillation_calls_the_tenant_model_synchronously(monkeypatch):
     """Distillation invokes its model from a worker thread; the key still comes from the loop."""
     from octop_harness.config import HarnessAgentConfig

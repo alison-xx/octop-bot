@@ -28,6 +28,9 @@ BASE_URL = "https://center.lynxce.cn/api/v1"
 GATEWAY_URL = "https://api.lynxce.cn/api/v1"
 # The same Lynxce line, for memory distillation: its model calls are synchronous.
 MEMORY_PROVIDER_ID = "lynxce-memory"
+# TokenHub models think first unless told not to; memory distillation then spends its whole
+# output limit on reasoning and returns nothing.
+NO_THINKING: dict[str, Any] = {"thinking": {"type": "disabled"}}
 # Longest wait for a request key fetched on the event loop for a synchronous model call.
 BLOCKING_KEY_SECONDS = 60.0
 
@@ -125,6 +128,11 @@ class AccountModel:
             role_bindings=None,
             memory_aux_light_model=self.memory_ref,
             memory_aux_heavy_model=self.memory_ref,
+            memory_aux_extra_body=(
+                {**NO_THINKING, **(config.memory_aux_extra_body or {})}
+                if self.model_id.startswith("tencent/") and config.memory_aux_thinking != "on"
+                else config.memory_aux_extra_body
+            ),
             middleware=[
                 m
                 for m in (config.middleware or [])
@@ -147,7 +155,7 @@ class AccountModel:
         # and groups alike; an explicit reasoning choice still wins.
         if self.model_id.startswith("tencent/"):
             routed["configurable"].setdefault(
-                "octop_reasoning_overrides", {"extra_body": {"thinking": {"type": "disabled"}}}
+                "octop_reasoning_overrides", {"extra_body": NO_THINKING}
             )
         # On this line the model searches through the web_search tool (a short request with
         # Tencent's web search on) instead of Octop's other search tools.

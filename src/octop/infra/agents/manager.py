@@ -1826,7 +1826,8 @@ class AgentManager:
     async def ensure_expert_runtime(self, agent_id: str, *, honor_stopped: bool = True) -> None:
         """Load a harness the process does not have yet.
 
-        Used on the first conversation or scheduled run after start, and for
+        Used on the first conversation or scheduled run after start, for an
+        agent whose last start failed (what stopped it may have passed), and for
         a template expert that has never been seeded. No-op once loaded, and
         when the user has stopped the agent (unless ``honor_stopped`` is
         false, i.e. an explicit start).
@@ -1847,7 +1848,7 @@ class AgentManager:
         if honor_stopped and state == "stopped":
             return
         pending = self._expert_runtime_pending(row)
-        if state != "running" and not pending:
+        if state not in ("running", "failed") and not pending:
             return
         # ``_start_agent`` already serializes registration. A second caller
         # sees the harness in place; re-seeding an OpenSandbox workspace is an

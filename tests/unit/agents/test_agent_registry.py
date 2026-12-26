@@ -163,6 +163,32 @@ async def test_boot_leaves_running_agents_until_next_turn(
 
 
 @pytest.mark.asyncio
+async def test_the_next_message_retries_an_agent_that_failed_to_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services = _make_services(tmp_path)
+    fake_hm = _patch_harness(monkeypatch)
+    services.repos.agent_repo.create(agent_id="bot1", user_id=None, name="bot")
+    working = fake_hm.acreate_agent.side_effect
+    fake_hm.acreate_agent.side_effect = RuntimeError("temporary")
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    await registry.boot()
+    row = services.repos.agent_repo.get("bot1")
+    assert row is not None and row.last_state == "failed"
+
+    fake_hm.acreate_agent.side_effect = working
+    await registry.ensure_expert_runtime("bot1")
+    row = services.repos.agent_repo.get("bot1")
+    assert row is not None and row.last_state == "running"
+
+    services.repos.agent_repo.set_state("bot1", "stopped")
+    fake_hm.acreate_agent.reset_mock()
+    monkeypatch.setattr(registry, "_octop_harness_or_none", lambda agent_id: None)
+    await registry.ensure_expert_runtime("bot1")
+    fake_hm.acreate_agent.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_boot_skips_disabled_agents(tmp_path: Path, monkeypatch) -> None:
     """boot() must not start agents that have enabled=0."""
     services = _make_services(tmp_path)
