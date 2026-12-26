@@ -95,6 +95,7 @@ _RUNNER_PROJECT_ROOTS: dict[str, str] = {
     "devin": ".agents",
     "kiro": ".kiro",
     "mistral_vibe": ".vibe",
+    "deepseek_harness": ".dsh",
 }
 _DEFAULT_PROJECT_ROOT = ".octop"
 

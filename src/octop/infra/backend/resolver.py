@@ -265,22 +265,17 @@ def backend_spec_supports_execution(spec: Any) -> bool:
     A spec that already resolved to a backend object (a cloud tenant's cloud
     computer) supports execution when that object can execute.
     """
-    if spec is None:
-        return True
-    if isinstance(spec, str):
-        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}
-    if not isinstance(spec, dict):
+    from octop_harness.backends import spec_supports_execution
+
+    if spec is not None and not isinstance(spec, (str, dict)):
         return callable(getattr(spec, "execute", None))
-    kind = spec.get("type")
-    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}:
-        return True
-    if kind == "composite":
-        if backend_spec_supports_execution(spec.get("default")):
-            return True
+    if isinstance(spec, dict) and spec.get("type") == "composite":
         routes = spec.get("routes")
-        if isinstance(routes, dict):
-            return any(backend_spec_supports_execution(route) for route in routes.values())
-    return False
+        children = routes.values() if isinstance(routes, dict) else ()
+        return any(
+            backend_spec_supports_execution(child) for child in (spec.get("default"), *children)
+        )
+    return spec_supports_execution(spec, include_routes=True)
 
 
 def backend_spec_can_execute_script(spec: Any) -> bool:
@@ -289,15 +284,8 @@ def backend_spec_can_execute_script(spec: Any) -> bool:
     Unlike :func:`backend_spec_supports_execution`, ``CompositeBackend.execute``
     delegates only to ``default`` and never to path ``routes``.
     """
-    if spec is None:
-        return True
-    if isinstance(spec, str):
-        return spec in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}
-    if not isinstance(spec, dict):
+    from octop_harness.backends import spec_supports_execution
+
+    if spec is not None and not isinstance(spec, (str, dict)):
         return False
-    kind = spec.get("type")
-    if kind in {"local_shell", "docker", "opensandbox", "cubesandbox", "e2b_compat"}:
-        return True
-    if kind == "composite":
-        return backend_spec_can_execute_script(spec.get("default"))
-    return False
+    return spec_supports_execution(spec, include_routes=False)

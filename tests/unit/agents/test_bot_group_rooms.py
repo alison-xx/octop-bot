@@ -280,6 +280,7 @@ async def test_chief_private_and_group_turns_use_the_real_gateway_request_builde
         seen.append((agent_id, request["source"], request["thread_id"]))
         yield {"type": "token", "content": "hello"}
 
+    manager.ensure_expert_runtime = AsyncMock()
     manager.stream = stream
     processor = GlobalProcessor(
         agent_manager=manager,

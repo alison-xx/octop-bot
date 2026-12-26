@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.workspace import (
     coerce_read_content,
     file_info_to_dict,
@@ -1400,12 +1401,6 @@ async def import_workspace_archive(
     # An archive may carry any path, so a company Bot with locked parts refuses it whole.
     if expert_library.locked_parts(server.services, agent_id):
         raise OctopError.localized(ErrorCode.ENTERPRISE_MANAGED_LOCKED, status=403)
-    raw = await file.read()
-    if len(raw) > _MAX_WORKSPACE_ARCHIVE_BYTES:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "workspace archive too large (max 200MB)")
-    if not raw:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
-
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
@@ -1413,6 +1408,12 @@ async def import_workspace_archive(
         ".", server=server, agent_id=agent_id, ws=ws, host_files=_host_files(server, agent_id)
     )
     _keep_computer_off(ws, ".", search=True)
+    raw = await read_upload_capped(
+        file, max_bytes=_MAX_WORKSPACE_ARCHIVE_BYTES, code=ErrorCode.SLASH_BAD_ARGS
+    )
+    if not raw:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
+
     # Replace clears the agent's local folder first, for agents whose files live there.
     local_ws = (
         resolve_agent_workspace_dir(server, agent_id) if _host_files(server, agent_id) else None

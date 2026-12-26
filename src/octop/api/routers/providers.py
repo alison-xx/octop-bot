@@ -315,6 +315,7 @@ class ProviderTestBody(BaseModel):
     api_mode: Literal["chat_completions", "responses"] | None = None
     api_fallback: Literal["none", "chat_completions"] | None = None
     embedding: bool = False
+    rerank: bool = False
 
 
 class ProviderTestDraftBody(BaseModel):
@@ -327,6 +328,7 @@ class ProviderTestDraftBody(BaseModel):
     api_fallback: Literal["none", "chat_completions"] = "none"
     extra_json: str | None = None
     embedding: bool = False
+    rerank: bool = False
     provider_id: int | None = None
 
 
@@ -767,6 +769,7 @@ async def admin_test_provider_draft(
         api_fallback=body.api_fallback,
         extra_json=body.extra_json,
         embedding=body.embedding,
+        rerank=body.rerank,
     )
     return await probe_provider_row(
         row,
@@ -1052,7 +1055,7 @@ async def admin_test_provider(
     _: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Probe a provider: chat ping, or ``POST /embeddings`` for embedding models."""
+    """Probe a saved provider using the selected model's capability."""
     row = server.services.provider_repo.get(provider_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "provider not found")
@@ -1061,11 +1064,13 @@ async def admin_test_provider(
     api_mode = body.api_mode if body else None
     api_fallback = body.api_fallback if body else None
     embedding = body.embedding if body else None
+    rerank = body.rerank if body else None
     return await probe_provider_row(
         row,
         model_id=model_id,
         api_mode=api_mode,
         api_fallback=api_fallback,
         embedding=embedding,
+        rerank=rerank,
         locale=resolve_request_locale(request),
     )

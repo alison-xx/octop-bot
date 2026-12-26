@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -44,7 +43,7 @@ class TestValidateCustomAgentId:
 def _make_manager(*, existing_agent_ids: set[str]):
     """Minimal AgentManager with fakes — no DB, no harness runtime.
 
-    Workspace creation raises a sentinel RuntimeError so tests can assert
+    Workspace path resolution raises a sentinel RuntimeError so tests can assert
     exactly how far ``create()`` progressed before bailing out.
     """
     from octop.infra.agents import manager as manager_mod
@@ -55,7 +54,7 @@ def _make_manager(*, existing_agent_ids: set[str]):
     class WorkspaceReached(RuntimeError):
         pass
 
-    def ensure_workspace(agent_id: str):
+    def workspace_path(agent_id: str):
         raise WorkspaceReached(agent_id)
 
     mgr = object.__new__(manager_mod.AgentManager)
@@ -64,7 +63,9 @@ def _make_manager(*, existing_agent_ids: set[str]):
         user_policy_repo=SimpleNamespace(get=lambda *args, **kwargs: None),
         settings_repo=SimpleNamespace(with_prefix=lambda prefix: {}),
     )
-    mgr._paths = SimpleNamespace(agent_workspace=Path, ensure_agent_workspace=ensure_workspace)
+    mgr._paths = SimpleNamespace(
+        agent_workspace=workspace_path, ensure_agent_workspace=workspace_path
+    )
     mgr._lock = asyncio.Lock()
     mgr._assert_agent_name_available = lambda user_id, name: None  # type: ignore[method-assign]
     return mgr, WorkspaceReached
@@ -97,7 +98,7 @@ class TestCreateWithCustomAgentId:
         assert exc.value.code == ErrorCode.AGENT_ID_TAKEN
 
     @pytest.mark.asyncio
-    async def test_valid_custom_id_reaches_workspace_creation(self) -> None:
+    async def test_valid_custom_id_reaches_workspace_resolution(self) -> None:
         mgr, sentinel = _make_manager(existing_agent_ids=set())
         spec = AgentCreateSpec(name="New", agent_id="my-writer", user_id=1)
         with pytest.raises(sentinel) as exc:

@@ -17,6 +17,7 @@ import gooseIcon from "../../../assets/acp/goose.svg";
 import devinIcon from "../../../assets/acp/devin.svg";
 import kiroIcon from "../../../assets/acp/kiro.svg";
 import vibeIcon from "../../../assets/acp/mistral-vibe.svg";
+import deepseekIcon from "../../../assets/providers/deepseek.png";
 import customRunnerIcon from "../../../assets/providers/custom-provider.svg";
 
 /** Built-in ACP runner ids (order preserved in the grid). */
@@ -42,6 +43,7 @@ export const BUILTIN_RUNNER_ORDER = [
   "devin",
   "kiro",
   "mistral_vibe",
+  "deepseek_harness",
 ] as const;
 
 export type BuiltinRunnerKey = (typeof BUILTIN_RUNNER_ORDER)[number];
@@ -70,6 +72,7 @@ export const RUNNER_ICONS: Record<string, string> = {
   devin: devinIcon,
   kiro: kiroIcon,
   mistral_vibe: vibeIcon,
+  deepseek_harness: deepseekIcon,
 };
 
 export const RUNNER_LABEL_KEYS: Record<string, string> = {
@@ -94,6 +97,7 @@ export const RUNNER_LABEL_KEYS: Record<string, string> = {
   devin: "acp.runner_devin",
   kiro: "acp.runner_kiro",
   mistral_vibe: "acp.runner_mistral_vibe",
+  deepseek_harness: "acp.runner_deepseek_harness",
 };
 
 export const RUNNER_INTRO_KEYS: Record<string, string> = {
@@ -118,6 +122,7 @@ export const RUNNER_INTRO_KEYS: Record<string, string> = {
   devin: "acp.intro_devin",
   kiro: "acp.intro_kiro",
   mistral_vibe: "acp.intro_mistral_vibe",
+  deepseek_harness: "acp.intro_deepseek_harness",
 };
 
 /** Near-black marks on transparent. They need inverting on dark cards. */
@@ -172,6 +177,7 @@ export const RUNNER_INSTALL_COMMANDS: Partial<
   devin: "curl -fsSL https://cli.devin.ai/install.sh | bash",
   kiro: "curl -fsSL https://cli.kiro.dev/install | bash",
   mistral_vibe: "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
+  deepseek_harness: "npm install -g @deepseek-ai/dsh@latest",
 };
 
 export function runnerInstallCommand(key: string): string | null {

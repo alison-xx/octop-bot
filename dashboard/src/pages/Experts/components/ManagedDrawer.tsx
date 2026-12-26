@@ -26,7 +26,6 @@ import {
   avatarPickerStyles,
   expertPresetSrc,
 } from "../../../components/AvatarPicker";
-import BetaBadge from "../../../components/BetaBadge";
 import ExpertColorPicker from "../../../components/ExpertColorPicker";
 import {
   ResourceVisibilityFormItem,
@@ -318,12 +317,7 @@ export default function ManagedDrawer({
 
   return (
     <Drawer
-      title={
-        <span className={styles.titleWithBeta}>
-          {t("experts.managed.createTitle")}
-          <BetaBadge />
-        </span>
-      }
+      title={t("experts.managed.createTitle")}
       open={open}
       onClose={onClose}
       width={expertDrawerWidth}
@@ -339,14 +333,6 @@ export default function ManagedDrawer({
         </div>
       }
     >
-      {runners.length === 0 ? (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t("experts.managed.noRunners")}
-        />
-      ) : null}
       <Form
         form={form}
         layout="vertical"
@@ -492,6 +478,14 @@ export default function ManagedDrawer({
 
         {/* ── Skills & resources (the runner powers a managed expert) ── */}
         <ExpertDrawerSection id={SECTION_IDS.resources}>
+          {runners.length === 0 ? (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 14 }}
+              message={t("experts.managed.noRunners")}
+            />
+          ) : null}
           <Form.Item
             name="runner"
             colon={false}

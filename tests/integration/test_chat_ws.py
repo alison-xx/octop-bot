@@ -146,6 +146,31 @@ async def test_ws_rebind_after_disconnect_receives_later_chunks(env: Any, shared
     assert next_turn[0]["turn_id"] != frames[0]["turn_id"]
 
 
+async def test_message_sent_while_a_turn_is_being_saved_starts_the_next_turn(env: Any) -> None:
+    """A message sent right after ``done`` must not be queued on the ended turn and dropped."""
+    c, srv, _fake, auth, _bob_auth, aid = env
+    tid = (await c.post(f"/api/agents/{aid}/threads", headers=auth)).json()["thread_id"]
+    processor = srv.app_runtime.gateway.processor
+    finish = processor.finish_chat
+
+    async def slow_finish(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(0.3)
+        return await finish(*args, **kwargs)
+
+    processor.finish_chat = slow_finish
+    async with _chat_ws(c, aid, auth) as ws:
+        turn = {"type": "user_turn", "text": "hi", "thread_id": tid}
+        await ws.send_json(turn)
+        while (await ws.receive_json())["type"] != "done":
+            pass
+        await ws.send_json(turn)
+        seen = []
+        while not seen or seen[-1] != "done":
+            seen.append((await ws.receive_json())["type"])
+    assert "turn.started" in seen
+    assert "steer.discarded" not in seen
+
+
 async def _turn_with_second_subscriber(
     c: httpx.AsyncClient,
     aid: str,

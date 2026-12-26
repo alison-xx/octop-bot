@@ -122,7 +122,16 @@ export interface DesktopCallFloatState {
   };
 }
 
+export type StarProbe =
+  | { kind: "already_starred" }
+  | { kind: "can_star"; login: string; ticket: string }
+  | { kind: "web" };
+
 export interface OctopDesktopBridge {
+  githubStar?: {
+    check(): Promise<StarProbe>;
+    star(ticket: string): Promise<"starred" | "account_changed" | "unknown">;
+  };
   showBotOrb?: () => void;
   /**
    * Floating call window: shown by the shell while a call runs and the main

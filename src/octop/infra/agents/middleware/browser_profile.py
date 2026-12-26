@@ -24,6 +24,7 @@ from octop.infra.utils.browser_media import parse_octop_user_id, user_browser_pr
 logger = logging.getLogger(__name__)
 
 _BROWSER_TOOL = "browser_use"
+_SCREENSHOT_ACTIONS = frozenset({"screenshot", "snapshot"})
 _MISSING_USER = (
     "browser_use blocked: the current turn has no Octop user id, "
     "so a browser profile cannot be isolated."

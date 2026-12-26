@@ -12,6 +12,7 @@ export const CONNECTOR_CATEGORY_ORDER: readonly ConnectorCategory[] = [
   "business",
   "productivity",
   "travel",
+  "calendar",
   "media",
   "professional",
   "self_hosted",

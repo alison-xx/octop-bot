@@ -96,8 +96,8 @@ def test_format_hitl_card_contains_commands() -> None:
 
 
 @pytest.mark.asyncio
-async def test_project_stream_keeps_text_card_with_native_sender() -> None:
-    """Octop Bot keeps its text approval card; upstream's native IM card is not wired in."""
+async def test_project_stream_sends_the_native_card_instead_of_text() -> None:
+    """A channel that renders the approval natively gets no second text card."""
 
     async def _stream(*_args: object, **_kwargs: object):
         yield {
@@ -136,8 +136,8 @@ async def test_project_stream_keeps_text_card_with_native_sender() -> None:
         events.append(ev)
 
     assert state.hitl_paused is True
-    assert sent == []
-    assert len(events) == 1
+    assert sent == [state.hitl_pending_id]
+    assert events == []
 
 
 @pytest.mark.asyncio

@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from octop.infra.auth.sso.service import SsoService
     from octop.infra.db.services import SharedServices
     from octop.infra.history.trajectory.service import TrajectoryService
+    from octop.infra.tailscale import TailscaleManager
 
 logger = logging.getLogger(__name__)
 
@@ -273,6 +274,42 @@ def _purge_stale_logs(log_dir: Path, retention_days: int) -> None:
                 entry.unlink()
 
 
+_SENSITIVE_QUERY_RE = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|apikey|secret|corpsecret|client_secret|password)=)([^&\s\"'<>#]+)"
+)
+_BEARER_TOKEN_RE = re.compile(r"(?i)(Bearer\s+)([A-Za-z0-9\-._~+/]+=*)")
+
+
+def redact_log_secrets(text: str) -> str:
+    """Mask query-string tokens/secrets and Bearer credentials in log text."""
+    redacted = _SENSITIVE_QUERY_RE.sub(r"\1[REDACTED]", text)
+    return _BEARER_TOKEN_RE.sub(r"\1[REDACTED]", redacted)
+
+
+class _SensitiveLogRedactionFilter(logging.Filter):
+    """Redact credential query parameters and Bearer tokens from log records."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_log_secrets(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                redact_log_secrets(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+        elif isinstance(record.args, dict):
+            record.args = {
+                k: redact_log_secrets(v) if isinstance(v, str) else v
+                for k, v in record.args.items()
+            }
+        return True
+
+
+def _attach_redaction_filter(target: logging.Logger | logging.Handler) -> None:
+    """Attach the log-redaction filter to ``target`` at most once."""
+    if not any(isinstance(f, _SensitiveLogRedactionFilter) for f in target.filters):
+        target.addFilter(_SensitiveLogRedactionFilter())
+
+
 def _attach_log_handler(target: logging.Logger, handler: TimedRotatingFileHandler) -> None:
     """Add ``handler`` to ``target`` only if an equivalent one is not present yet."""
     if not any(
@@ -326,6 +363,7 @@ class OctopServer:
         self.expert_catalog: ExpertCatalog | None = None
         self.subagent_catalog: SubagentCatalog | None = None
         self.plugin_manager: PluginManager | None = None
+        self.tailscale_manager: TailscaleManager | None = None
         self.wizard_tokens = WizardTokenStore(ttl_seconds=300)
         self._started = False
         self._room_recovery: asyncio.Task[None] | None = None
@@ -439,6 +477,7 @@ class OctopServer:
         self.plugin_manager.seed_bundled()
         self.plugin_manager.load_installed(install_deps=True)
         self._apply_plugin_channels()
+        self._init_tailscale_manager()
 
         import time  # noqa: PLC0415
 
@@ -556,6 +595,9 @@ class OctopServer:
         )
         self.plugin_manager.seed_bundled()
         self.plugin_manager.load_installed(install_deps=True)
+        if self.tailscale_manager is not None:
+            self.tailscale_manager.set_settings_repo(self.services.settings_repo)
+            self.tailscale_manager.attach_plugin_manager(self.plugin_manager)
 
         from octop.infra.utils.browser_media import (  # noqa: PLC0415
             configure_browser_idle_timeout,
@@ -821,7 +863,12 @@ class OctopServer:
         from octop.infra.extensions import run_startup_hooks  # noqa: PLC0415
 
         self._started_extensions = await run_startup_hooks(self)
+        from octop.infra.examples_seed import seed_examples_once  # noqa: PLC0415
+
+        with suppress(Exception):
+            seed_examples_once(self)
         self._start_theme_sync_loop()
+        await self._resume_tailscale()
 
     def _start_theme_sync_loop(self) -> None:
         from octop.infra.theme_sync import (  # noqa: PLC0415
@@ -888,6 +935,22 @@ class OctopServer:
                 "plugin channel registration failed",
                 details={"registration_errors": errors},
             )
+
+    def _init_tailscale_manager(self) -> None:
+        """Create the instance Tailscale manager (daemon starts only when opted in)."""
+        from octop.infra.tailscale import TailscaleManager  # noqa: PLC0415
+
+        self.tailscale_manager = TailscaleManager(
+            paths=self.paths,
+            settings_repo=self.services.settings_repo if self.services is not None else None,
+            plugin_manager=self.plugin_manager,
+        )
+
+    async def _resume_tailscale(self) -> None:
+        if self.tailscale_manager is None:
+            return
+        # NeedsLogin can wait up to AuthURL timeout; do not block control-plane boot.
+        self.tailscale_manager.schedule_resume()
 
     def _apply_plugin_channels(self) -> None:
         """Register plugin-contributed channel kinds with the gateway.
@@ -996,9 +1059,15 @@ class OctopServer:
                 await rt.gateway.shutdown()
                 await rt.agent_registry.shutdown()
                 await rt.user_manager.shutdown_all()
+            if self.tailscale_manager is not None:
+                with suppress(Exception):
+                    await self.tailscale_manager.shutdown()
             from octop.infra.backend.browse import dispose_all_browse_sessions
 
             dispose_all_browse_sessions()
+            from octop.infra.control import computer_use_session  # noqa: PLC0415
+
+            await computer_use_session.close_all()
         finally:
             from octop.infra.cloud.computers.manager import shutdown_manager  # noqa: PLC0415
 
@@ -1036,11 +1105,17 @@ class OctopServer:
         # Catch up: gzip older plains, leave the newest rotated file plain (delaycompress).
         delaycompress_rotated_logs(log_dir, enabled=compress_rotated)
 
+        _attach_redaction_filter(handler)
+
         root = logging.getLogger()
         _attach_log_handler(root, handler)
-        # Persist framework (uvicorn) request/error logs into the same file too.
+        _attach_redaction_filter(root)
+        # Persist framework (uvicorn) request/error logs into the same file too,
+        # and filter query-string tokens (e.g. WS ?token=...) before console or file output.
         for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
-            _attach_log_handler(logging.getLogger(name), handler)
+            uv_logger = logging.getLogger(name)
+            _attach_log_handler(uv_logger, handler)
+            _attach_redaction_filter(uv_logger)
 
         level = os.environ.get("OCTOP_LOG_LEVEL", "info").upper()
         root.setLevel(getattr(logging, level, logging.INFO))

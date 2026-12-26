@@ -181,6 +181,7 @@ export default function ModelsPage({
       {grouped.map((group) => (
         <PresetGroupCard
           key={group.groupKey}
+          catalog
           group={group}
           providers={providers}
           onSaved={afterConnectionSaved}
@@ -192,6 +193,7 @@ export default function ModelsPage({
       {singles.map((preset) => (
         <PresetProviderCard
           key={preset.id}
+          catalog
           preset={preset}
           providers={providers}
           onSaved={afterConnectionSaved}
@@ -443,8 +445,7 @@ export default function ModelsPage({
                 </Title>
                 <Button
                   type="primary"
-                  size="small"
-                  icon={<Plus size={13} />}
+                  icon={<Plus size={14} />}
                   onClick={() => setAddOpen(true)}
                 >
                   {t("models.addCustomProvider")}
@@ -455,6 +456,7 @@ export default function ModelsPage({
                   {customProviders.map((p) => (
                     <ProviderCard
                       key={p.id}
+                      catalog
                       provider={p}
                       onSaved={afterConnectionSaved}
                       isHover={hoveredCard === String(p.id)}

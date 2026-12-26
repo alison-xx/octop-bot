@@ -186,8 +186,7 @@ def main() -> None:
     todo = [
         v
         for v in VOICES
-        if (not wanted or v.id in wanted)
-        and (force or not (AVATAR_DIR / f"{v.id}.webp").exists())
+        if (not wanted or v.id in wanted) and (force or not (AVATAR_DIR / f"{v.id}.webp").exists())
     ]
 
     def run(voice: Voice) -> str:

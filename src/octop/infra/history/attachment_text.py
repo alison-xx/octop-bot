@@ -46,7 +46,7 @@ def _parse_image_ref_json_text(text: str) -> dict[str, Any] | None:
         return None
     try:
         parsed = json.loads(stripped)
-    except json.JSONDecodeError:
+    except (ValueError, TypeError, RecursionError):
         return None
     if isinstance(parsed, dict) and is_history_noise_image_block(parsed):
         return parsed

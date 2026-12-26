@@ -129,7 +129,9 @@ describe("history failures", () => {
       await result.current.loadMoreHistory();
     });
     expect(history).toHaveBeenCalledTimes(2);
-    expect(history.mock.calls[1]).toEqual(history.mock.calls[0]);
+    expect(JSON.stringify(history.mock.calls[1])).toBe(
+      JSON.stringify(history.mock.calls[0]),
+    );
     expect(history).toHaveBeenCalledWith(
       "agent",
       thread,

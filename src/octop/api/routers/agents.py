@@ -18,7 +18,7 @@ from octop.api.common.agent import (
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.common.workspace import require_agent_workspace
-from octop.api.deps import current_user, get_server
+from octop.api.deps import SKIP_SLIDING_RENEWAL_ATTR, current_user, get_server
 from octop.infra.agents.error_display import visible_agent_error
 from octop.infra.agents.experts.avatar import (
     agent_avatar_api_path,
@@ -108,6 +108,13 @@ def _attach_viewer_stats(
 
 def _bootstrap_pending_for(server: Any, agent_id: str) -> bool:
     return not server.app_runtime.agent_registry.is_bootstrapped(agent_id)
+
+
+def _loaded_for(server: Any, agent_id: str) -> bool:
+    runtime = getattr(server, "app_runtime", None) if server is not None else None
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+    checker = getattr(registry, "is_loaded", None)
+    return bool(checker(agent_id)) if callable(checker) else False
 
 
 def _memory_maintenance_status(server: Any, agent_id: str) -> dict[str, Any] | None:
@@ -228,6 +235,7 @@ def _row_dict(
         "default_model": row.default_model,
         "system_prompt": "" if redact_shared_prompt else row.system_prompt,
         "state": row.last_state or "unknown",
+        "loaded": _loaded_for(server, row.agent_id),
         "last_error": visible_agent_error(
             row.agent_id, row.last_error, is_admin=viewer.is_admin, locale=viewer.locale
         ),
@@ -615,6 +623,7 @@ async def get_agent_avatar(
     server: Any = Depends(get_server),
 ) -> Response:
     """Return the uploaded avatar bytes. Owner or shared-agent viewers."""
+    setattr(request.state, SKIP_SLIDING_RENEWAL_ATTR, True)
     workspace = await require_agent_workspace(agent_id, user=user, server=server, owner_only=False)
     found = await read_workspace_avatar(workspace)
     if found is None:
@@ -712,6 +721,7 @@ async def agent_status(
     cron_jobs = server.app_runtime.cron_manager.list_by_agent(agent_id)
     return {
         "state": row.last_state or "unknown",
+        "loaded": _loaded_for(server, agent_id),
         "last_error": visible_agent_error(
             row.agent_id, row.last_error, is_admin=user.is_admin, locale=user.locale
         ),

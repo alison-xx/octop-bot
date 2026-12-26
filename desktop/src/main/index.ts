@@ -14,6 +14,7 @@ import {
   systemPreferences,
   Tray,
   type MenuItemConstructorOptions,
+  type IpcMainInvokeEvent,
   type NativeImage,
   type WebContents,
 } from "electron";
@@ -37,12 +38,14 @@ import {
   type BotUpdateStatus,
 } from "../shared/ipc-contract";
 import { connectLocalDevice, disconnectLocalDevice, setLocalDeviceOrigins } from "./local-device/connection";
+import { createGitHubStar, isStarDashboard } from "./github-star";
 import { resolveAppVersion } from "./app-version";
 import { BOT_HOME_PATH, BOT_PRODUCT_NAME, isBotProduct } from "../shared/product";
 import { desktopLog, installDesktopLog } from "./log/desktop-log";
 import { DeviceCredentialStore } from "./session/device-credential";
 import { DeviceSessionClient } from "./session/device-session";
 import { safeStorageCipher, warnIfKeychainUnavailable } from "./session/safe-storage-cipher";
+import { loadStartupBranding, syncStartupBranding } from "./storage/branding";
 import { ClientSettingsStore, defaultClientSettingsPath } from "./storage/client-settings";
 import {
   botProfileName,
@@ -133,6 +136,7 @@ import {
 } from "./windows/app-menu";
 import { DEEP_LINK_SCHEME, deepLinkPath, deepLinkPathFromArgv } from "./deep-link";
 import { createEarlyWindow } from "./windows/early-window";
+import { startComputerUseOverlay, stopComputerUseOverlay } from "./computer-use/overlay";
 import { createMainWindow, installDashboardGuards } from "./windows/main-window";
 import type { EarlyWindow } from "./windows/early-window";
 import { isWindowOnScreen, presentWindows, shouldKeepWindowOnClose } from "./windows/present";
@@ -353,6 +357,9 @@ async function writeLocalVersion(octopHome: string, version: string): Promise<vo
   await fs.writeFile(join(dir, "version.json"), JSON.stringify({ version, sha256: "" }, null, 2), "utf8");
 }
 
+const starDocuments = new WeakMap<WebContents, ReturnType<typeof createGitHubStar>>();
+let allowLocalStar: (url: string) => boolean = () => false;
+
 function registerProtocol(staticRootDir: string, octopHome: string): void {
   let cachedStamp = "";
   let cachedTheme: ReturnType<typeof resolveActiveThemeRoot> | null = null;
@@ -405,6 +412,27 @@ function registerProtocol(staticRootDir: string, octopHome: string): void {
     return resolved;
   };
 
+  // Custom themes share octop://app with the bundled UI. Once a different
+  // root has served code, a switch back must not elevate that document.
+  let builtinOnly =
+    app.isPackaged &&
+    process.env.OCTOP_DESKTOP_GITHUB_STAR === "1" &&
+    !process.env.OCTOP_DASHBOARD_DIR &&
+    !process.env.OCTOP_PORTABLE_DIR;
+  allowLocalStar = (url) => {
+    if (!builtinOnly || apiAdmissionClosed) return false;
+    const theme = resolveTheme();
+    return (
+      theme.ok &&
+      theme.themeId === "default" &&
+      theme.root === staticRootDir &&
+      isStarDashboard(url, staticRootDir)
+    );
+  };
+
+  let brandingQueue = Promise.resolve();
+  let dockCustomized = false;
+  const originalTray = trayIcon;
   protocol.handle("octop", async (request) => {
     const url = new URL(request.url);
     const pathname = url.pathname;
@@ -414,17 +442,41 @@ function registerProtocol(staticRootDir: string, octopHome: string): void {
       const target = toBackendUrl(backendPort, pathname, url.search);
       const headers = sanitizeForwardHeaders(request.headers);
       headers["x-octop-proxy"] = "1";
-      return net.fetch(target, {
+      const response = await net.fetch(target, {
         method: request.method,
         headers,
         body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
         // @ts-expect-error duplex is required for streaming request bodies in undici
         duplex: "half",
       });
+      if (response.ok && (
+        (pathname === "/api/branding" && request.method === "GET") ||
+        (pathname === "/api/admin/app-config/branding" && request.method === "PUT")
+      )) {
+        const copy = response.clone();
+        const port = backendPort;
+        brandingQueue = brandingQueue.then(async () => {
+          const snapshot = await syncStartupBranding(octopHome, copy, (slot) =>
+            net.fetch(toBackendUrl(port, "/api/branding/image", "?slot=" + slot), { cache: "no-store" }),
+          );
+          const icon = snapshot.mark ? nativeImage.createFromDataURL(snapshot.mark) : null;
+          if (app.dock && (icon || dockCustomized)) {
+            app.dock.setIcon(icon ?? join(resourcesRoot(), "icon.png"));
+            dockCustomized = Boolean(icon);
+          }
+          if (tray && originalTray && !tray.isDestroyed()) {
+            const size = process.platform === "linux" ? 24 : 32;
+            trayIcon = icon?.resize({ width: size, height: size }) ?? originalTray;
+            tray.setImage(trayIcon);
+          }
+        }).catch(() => desktopLog().warn("Could not refresh startup branding"));
+      }
+      return response;
     }
 
     // Re-read config.json only when it, the manifest, or index.html changes.
     const theme = resolveTheme();
+    if (!theme.ok || theme.themeId !== "default") builtinOnly = false;
     const swRequest = pathname === "/sw.js" || pathname === "sw.js";
     if (swRequest && theme.themeId !== "default") {
       const customSw = theme.ok ? join(theme.root, "sw.js") : "";
@@ -690,6 +742,22 @@ async function runShellUpdate(
   }
 }
 
+function starDocument(event: IpcMainInvokeEvent) {
+  const { sender, senderFrame } = event;
+  const service = starDocuments.get(sender);
+  if (!service || !senderFrame) return null;
+  const url = senderFrame.url;
+  const valid = () =>
+    !sender.isDestroyed() &&
+    starDocuments.get(sender) === service &&
+    senderFrame === sender.mainFrame &&
+    senderFrame.url === url &&
+    sender.isFocused() &&
+    Boolean(BrowserWindow.fromWebContents(sender)?.isVisible()) &&
+    allowLocalStar(url);
+  return { service, valid };
+}
+
 // ---------------------------------------------------------------------------
 // The shell checks in the background. The update window collects consent for
 // downloading and, after verification, for opening the platform installer.
@@ -853,6 +921,14 @@ function refreshUpdateMenus(): void {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.handle(IPC_CHANNELS.githubStarCheck, (event) => {
+    const doc = starDocument(event);
+    return doc?.service.check(doc.valid) ?? { kind: "web" };
+  });
+  ipcMain.handle(IPC_CHANNELS.githubStarSubmit, (event, ticket: unknown) => {
+    const doc = starDocument(event);
+    return doc?.service.star(ticket, doc.valid) ?? "unknown";
+  });
   ipcMain.on(IPC_CHANNELS.showBotOrb, () => botOrb?.show(true));
   // Settings → About: the same server picker as the menu's "Connect to a Server…".
   ipcMain.on(IPC_CHANNELS.openServerPicker, (event) => {
@@ -1129,6 +1205,9 @@ function openExternal(url: string): void {
 /** Close-to-tray and the "backend ready" signal. Shared by the first window and a later one. */
 function watchDashboardLifetime(win: BrowserWindow): void {
   win.once("closed", () => botOrb?.window?.destroy());
+  win.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) starDocuments.delete(win.webContents);
+  });
   win.on("close", (event) => {
     if (
       !shouldKeepWindowOnClose({
@@ -1151,6 +1230,9 @@ function watchDashboardLifetime(win: BrowserWindow): void {
   });
   win.webContents.on("did-finish-load", () => {
     if (win.isDestroyed()) return;
+    if (allowLocalStar(win.webContents.getURL())) {
+      starDocuments.set(win.webContents, createGitHubStar());
+    }
     win.webContents.send(IPC_CHANNELS.onBackendReady, { ok: true });
     botOrb?.show();
   });
@@ -1742,6 +1824,10 @@ async function boot(): Promise<void> {
   // Packaged builds only: a dev run must not take the scheme from the installed app.
   if (botOnly && app.isPackaged) app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
 
+  // Resolve the same home for the startup image and the sidecar. GUI apps
+  // on macOS and Linux may only receive OCTOP_HOME from the login shell.
+  const loginEnv: Promise<NodeJS.ProcessEnv> =
+    process.platform === "win32" ? Promise.resolve({}) : readLoginShellEnv(process.env.SHELL);
   appVersion = await resolveProductVersion();
   if (botOnly && process.platform === "darwin") {
     const iconPath = botWindowIcon();
@@ -1792,8 +1878,7 @@ async function boot(): Promise<void> {
 
   if (remoteOrigin) {
     // A self-hosted server: no local runtime, sidecar or Dashboard bridge on this launch.
-    const loginShellEnv = process.platform === "win32" ? {} : await readLoginShellEnv(process.env.SHELL);
-    installDesktopLog(resolveOctopHome(process.env, loginShellEnv, undefined, botOnly));
+    installDesktopLog(resolveOctopHome(process.env, await loginEnv, undefined, botOnly));
     desktopLog().info(`desktop ${appVersion} server=${remoteOrigin}`);
     await installSystemTray();
     openRemoteWindow(remoteOrigin);
@@ -1801,7 +1886,12 @@ async function boot(): Promise<void> {
     return;
   }
 
+  const loginShellEnv = await loginEnv;
+  loginShellPath = loginShellEnv.PATH;
+  const octopHome = resolveOctopHome(process.env, loginShellEnv, undefined, botOnly);
+  const branding = await loadStartupBranding(octopHome);
   const early = createEarlyWindow({
+    branding,
     splashFile: SPLASH_PATH,
     errorFile: ERROR_PATH,
     version: appVersion,
@@ -1814,15 +1904,11 @@ async function boot(): Promise<void> {
   });
   watchLinuxCaptionState(early.browserWindow);
 
-  // Resolve OCTOP_HOME, reading the login shell on macOS/Linux (GUI apps don't
-  // inherit it). The extraction dir and the child env must agree on one root.
-  const loginShellEnv =
-    process.platform === "win32" ? {} : await readLoginShellEnv(process.env.SHELL);
-  loginShellPath = loginShellEnv.PATH;
-  const octopHome = resolveOctopHome(process.env, loginShellEnv, undefined, botOnly);
   installDesktopLog(octopHome);
   desktopLog().info(`desktop ${appVersion} home=${octopHome}`);
   await installSystemTray();
+  // The backend marks computer use turns under <home>/run; show the takeover overlay.
+  startComputerUseOverlay(octopHome, productName);
 
   // Local dev escape hatch: point at an already-extracted runtime (e.g. the one
   // `pnpm dev:runtime` writes to .dev-runtime) and skip bundling/extraction.
@@ -1995,6 +2081,7 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   botUpdater?.stop();
   destroySystemTray();
+  stopComputerUseOverlay();
   const sidecar = supervisor;
   const relay = wsRelay;
   // Set before any return: a server-window close handler reads it, and with

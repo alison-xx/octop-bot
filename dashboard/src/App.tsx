@@ -29,6 +29,7 @@ import { AntdAppProvider } from "./components/AntdAppProvider";
 import { popupLayer } from "./utils/overlayLayers";
 import GlobalErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
+import { useBranding } from "./context/branding";
 import { AgentProvider } from "./context/AgentContext";
 import { LayoutModeProvider } from "./context/LayoutModeContext";
 import { VoiceOutputProvider } from "./context/VoiceOutputContext";
@@ -94,10 +95,11 @@ function ThemedApp() {
     };
   }, [isZh]);
 
-  // Set document title based on current language
+  const pageTitle =
+    useBranding().page_title || t(botOnly ? "nav.octopBot" : "app.pageTitle");
   useEffect(() => {
-    document.title = t(botOnly ? "nav.octopBot" : "app.pageTitle");
-  }, [t, botOnly]);
+    document.title = pageTitle;
+  }, [pageTitle]);
 
   const themeConfig = useMemo(() => {
     // Black primary derives controlOutline ≈ rgba(0,0,0,0.75) at 2px, which reads as
@@ -226,6 +228,10 @@ function ThemedApp() {
               fontSize: 13,
               marginXS: 4,
               marginSM: 10,
+              colorInfoBg: "#f5f8ff",
+              colorInfoBorder: "rgba(59, 130, 246, 0.22)",
+              colorWarningBg: "#fffbeb",
+              colorWarningBorder: "rgba(245, 158, 11, 0.28)",
             },
             Button: {
               colorPrimary: "#000000",
@@ -250,6 +256,7 @@ function ThemedApp() {
       prefixCls="octop"
       locale={antdLocale}
       empty={EMPTY_CONFIG}
+      button={{ autoInsertSpace: false }}
       getPopupContainer={popupLayer}
       spin={{ indicator: <OctopSpinner /> }}
     >

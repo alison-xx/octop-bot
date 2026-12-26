@@ -49,11 +49,15 @@ import {
   railShortcutLabel,
 } from "../utils/railShortcuts";
 import { preferencesApi } from "../api/modules/preferences";
+import { pluginsApi, type PluginAppItem } from "../api/modules/plugins";
+import { PLUGINS_CHANGED_EVENT } from "../pages/Admin/Plugins/pluginsEvents";
 import { publicUrl } from "../utils/publicUrl";
+import { useBranding, wordmark, brandMark } from "../context/branding";
 import {
   COLLAPSED_WIDTH,
   EXPANDED_WIDTH,
   buildNavSections,
+  navItemLabel,
   navSectionLabel,
   type NavItem,
   type NavSection,
@@ -139,6 +143,7 @@ function useNavGroupCollapse(navSections: NavSection[], selectedKey: string) {
 }
 
 interface SidebarProps {
+  onGuideReady?: (userId: number | null) => void;
   selectedKey: string;
   collapsed: boolean;
   onToggle: () => void;
@@ -246,7 +251,7 @@ function NavItemButton({
             minWidth: 0,
           }}
         >
-          {t(item.labelKey)}
+          {navItemLabel(item, t)}
           {item.key === "admin-advanced" && role === "admin" && hasUpdate ? (
             <span className={styles.navUpdateBadge}>
               {t("nav.newVersionBadge", "有新版本")}
@@ -429,6 +434,7 @@ function NavList({
 }
 
 export default function Sidebar({
+  onGuideReady,
   selectedKey,
   collapsed,
   onToggle,
@@ -437,8 +443,9 @@ export default function Sidebar({
 }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isDark } = useTheme();
+  const branding = useBranding();
   const role = useUserRole();
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
@@ -450,18 +457,30 @@ export default function Sidebar({
   const [chatSidebarOpen, setChatSidebarOpen] = useChatSidebarOpen();
   const showChatRailToggle = !isMinimal;
   const chatRailOpen = showChatRailToggle && onChatPath && chatSidebarOpen;
+  const [pluginApps, setPluginApps] = useState<PluginAppItem[]>([]);
+  const locale = i18n.resolvedLanguage || i18n.language;
   const botEdition = isBotEdition();
   const edition = useBotServerInfo(botEdition)?.edition;
   // Octop Bot cloud in classic Agent mode: tenants get no host-level pages.
   const cloudTenant = edition === "cloud" && user?.role !== "admin";
   const catalog = useMemo(
-    () => buildNavSections(user, { mobileEnabled, cloudTenant }),
-    [user, mobileEnabled, cloudTenant],
+    () =>
+      buildNavSections(user, {
+        mobileEnabled,
+        cloudTenant,
+        pluginApps,
+        locale,
+      }),
+    [user, mobileEnabled, cloudTenant, pluginApps, locale],
   );
   const [savedLayout, setSavedLayout] = useState<SidebarNavLayout | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingChecked = useRef(false);
+  const [guideDoneFor, setGuideDoneFor] = useState<number | null>(null);
+  useEffect(() => {
+    onGuideReady?.(onboardingOpen ? null : guideDoneFor);
+  }, [guideDoneFor, onboardingOpen, onGuideReady]);
   const navSections = useMemo(
     () => sectionsFromLayout(catalog, savedLayout),
     [catalog, savedLayout],
@@ -472,6 +491,30 @@ export default function Sidebar({
   );
 
   useEffect(() => {
+    if (!user) {
+      setPluginApps([]);
+      return;
+    }
+    let cancelled = false;
+    const loadPluginApps = () => {
+      void pluginsApi
+        .listApps()
+        .then((apps) => {
+          if (!cancelled) setPluginApps(apps);
+        })
+        .catch(() => {
+          /* plugin apps are optional */
+        });
+    };
+    loadPluginApps();
+    window.addEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
+    };
+  }, [user]);
+
+  useEffect(() => {
     if (!user) return;
     let cancelled = false;
     void preferencesApi
@@ -479,6 +522,7 @@ export default function Sidebar({
       .then((prefs) => {
         if (cancelled) return;
         setSavedLayout(prefs.sidebar_nav ?? null);
+        setGuideDoneFor(prefs.onboarding_completed ? user.id : null);
         // Open the welcome guide once per session for users who have not
         // finished or skipped it yet.
         if (!onboardingChecked.current) {
@@ -498,9 +542,7 @@ export default function Sidebar({
   // macOS traffic lights sit above the brand; Windows already has its own
   // caption row, so the logo starts at the top of the rail.
   const reserveTrafficLightBand = desktopChrome === "mac";
-  const wordmarkSrc = isDark
-    ? publicUrl("logo_horizontal_white.png")
-    : publicUrl("logo_horizontal_dark.png");
+  const wordmarkSrc = wordmark(branding, isDark);
 
   const selectMinimalPane = useCallback(
     (pane: MinimalNavPane, opts?: { expand?: boolean }) => {
@@ -539,22 +581,36 @@ export default function Sidebar({
     if (isMobile) onToggle();
   };
 
+  const centerDrawerLogo = isMobile && !branding.show_version;
   const brandInner = (
     <>
       <img
-        src={isRailCollapsed ? publicUrl("logo_mark.svg") : wordmarkSrc}
+        src={
+          isRailCollapsed
+            ? brandMark(branding) ?? publicUrl("logo_mark.svg")
+            : wordmarkSrc
+        }
         alt="Octop"
-        className={isRailCollapsed ? styles.brandMarkCollapsed : undefined}
+        className={cx(
+          !isRailCollapsed && !isMobile && styles.wordmark,
+          isRailCollapsed && !branding.mark && styles.brandMarkCollapsed,
+        )}
         style={{
-          height: isRailCollapsed ? 26 : isMobile ? 38 : 36,
+          height: isRailCollapsed ? 26 : isMobile ? 38 : undefined,
           width: "auto",
-          maxWidth: isRailCollapsed ? 36 : isMobile ? 190 : 160,
+          maxWidth: isRailCollapsed
+            ? 36
+            : centerDrawerLogo
+            ? "calc(100% - 80px)"
+            : isMobile
+            ? 190
+            : undefined,
           objectFit: "contain",
           display: "block",
           flexShrink: 0,
         }}
       />
-      {!isRailCollapsed && !isMobile && (
+      {!isRailCollapsed && !isMobile && branding.show_version && (
         /* Let the version badges shrink without squeezing the wordmark. */
         <div className={styles.brandMeta}>
           <CurrentVersionBadge isMobile={isMobile} />
@@ -618,6 +674,7 @@ export default function Sidebar({
   const onboarding = (
     <OnboardingGuide
       open={onboardingOpen}
+      onCompleted={() => setGuideDoneFor(user?.id ?? null)}
       onClose={() => setOnboardingOpen(false)}
     />
   );
@@ -791,7 +848,10 @@ export default function Sidebar({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            padding: "env(safe-area-inset-top, 0px) 12px 0 16px",
+            position: "relative",
+            padding: centerDrawerLogo
+              ? "env(safe-area-inset-top, 0px) 12px 0"
+              : "env(safe-area-inset-top, 0px) 12px 0 16px",
             boxSizing: "border-box",
             flexShrink: 0,
             gap: 8,
@@ -801,6 +861,7 @@ export default function Sidebar({
             style={{
               display: "flex",
               alignItems: "center",
+              justifyContent: centerDrawerLogo ? "center" : undefined,
               gap: 6,
               minWidth: 0,
               flex: 1,
@@ -813,6 +874,7 @@ export default function Sidebar({
             onClick={onToggle}
             aria-label={t("nav.collapseSidebar")}
             style={{
+              ...(centerDrawerLogo && { position: "absolute", right: 12 }),
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -914,6 +976,9 @@ export default function Sidebar({
           className={cx(
             styles.brandRow,
             isRailCollapsed && styles.brandRowCollapsed,
+            !isRailCollapsed &&
+              !branding.show_version &&
+              styles.brandRowAligned,
           )}
         >
           {brandInner}
