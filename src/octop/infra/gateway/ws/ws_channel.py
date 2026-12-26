@@ -340,6 +340,11 @@ class WebSocketChannel(BaseChannel):
             except Exception:
                 logger.exception("websocket failed to deliver error frame thread=%s", thread_id)
         finally:
+            # Stop taking steers before the save below awaits: one accepted after the
+            # last drain would be discarded instead of starting the next turn.
+            discarded = self._steer.end_turn(thread_id, failed=failed)
+            self._hub.mark_turn_idle(thread_id)
+            hitl_parked = self._steer.is_hitl_paused(thread_id)
             finish = getattr(processor, "finish_chat", None)
             if summary is None and callable(finish):
                 try:
@@ -347,12 +352,10 @@ class WebSocketChannel(BaseChannel):
                         thread_id,
                         turn_id,
                         RuntimeError("stream failed") if failed else None,
-                        paused=self._steer.is_hitl_paused(thread_id),
+                        paused=hitl_parked,
                     )
                 except Exception:
                     logger.exception("turn result persistence failed")
-            discarded = self._steer.end_turn(thread_id, failed=failed)
-            self._hub.mark_turn_idle(thread_id)
             if stream is not None:
                 await close_event_stream(stream)
             if discarded is not None:
@@ -371,7 +374,6 @@ class WebSocketChannel(BaseChannel):
                     )
                 except Exception:
                     logger.exception("websocket failed to deliver steer.discarded")
-            hitl_parked = self._steer.is_hitl_paused(thread_id)
             try:
                 # hitl_paused means the steer queue is parked server-side and
                 # survives the approval pause (drains after SSE resume) — the
