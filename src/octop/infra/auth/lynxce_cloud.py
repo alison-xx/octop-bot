@@ -25,7 +25,7 @@ from octop.infra.crypto.fernet import decrypt_json, encrypt_json
 from octop.infra.db.services import RepoBundle, SharedServices
 from octop.infra.desktop import bot_cloud_enabled, bot_desktop_enabled
 from octop.infra.errors import ErrorCode, OctopError
-from octop.infra.utils.async_tasks import finish
+from octop.infra.utils.async_tasks import finish, lock_thread
 
 _finish = finish
 
@@ -187,11 +187,11 @@ def _avatar(profile: dict[str, Any]) -> str:
 
 async def cloud_account(services: SharedServices, user_id: int) -> CloudAccountStatus:
     """Refresh the bound account from the canonical profile, including legacy empty portraits."""
-    grant = await asyncio.to_thread(_load, services, user_id) if _enabled() else None
+    grant = await lock_thread(_load, services, user_id) if _enabled() else None
     if grant is None or grant.has_recent_profile():
         return grant.status() if grant else CloudAccountStatus()
     async with _lock(services, user_id):
-        current = await asyncio.to_thread(_load, services, user_id)
+        current = await lock_thread(_load, services, user_id)
         if current is None or current.binding != grant.binding or current.has_recent_profile():
             return current.status() if current else CloudAccountStatus()
         try:
@@ -201,7 +201,7 @@ async def cloud_account(services: SharedServices, user_id: int) -> CloudAccountS
                 try:
                     return (await _finish(_refresh(services, user_id, current))).status()
                 except OctopError:
-                    return await asyncio.to_thread(cloud_status, services, user_id)
+                    return await lock_thread(cloud_status, services, user_id)
             return current.status()
         if not isinstance(profile, dict) or profile.get("id") != current.account_id:
             return current.status()
@@ -211,7 +211,7 @@ async def cloud_account(services: SharedServices, user_id: int) -> CloudAccountS
             display_name=display_name(profile) or current.display_name,
             profile_checked_at=time.time(),
         )
-        await _finish(asyncio.to_thread(_save, services, user_id, updated))
+        await _finish(lock_thread(_save, services, user_id, updated))
         return updated.status()
 
 
@@ -531,7 +531,7 @@ async def login_cloud(
         raise OctopError.localized(ErrorCode.FORBIDDEN)
     async with _lock(services, user_id):
         grant = await _password_login(account, password)
-        await _finish(asyncio.to_thread(_save, services, user_id, grant))
+        await _finish(lock_thread(_save, services, user_id, grant))
         return grant.status()
 
 
@@ -547,7 +547,7 @@ async def login_cloud_code(
         raise OctopError.localized(ErrorCode.FORBIDDEN)
     async with _lock(services, user_id):
         grant = await _code_login(target, code, password)
-        await _finish(asyncio.to_thread(_save, services, user_id, grant))
+        await _finish(lock_thread(_save, services, user_id, grant))
         return grant.status()
 
 
@@ -565,7 +565,7 @@ async def login_cloud_workbuddy(
         raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS, status=422)
     async with _lock(services, user_id):
         grant = await _session_login(WORKBUDDY_SESSION_PATH, {"handoffCode": handoff_code})
-        await _finish(asyncio.to_thread(_save, services, user_id, grant))
+        await _finish(lock_thread(_save, services, user_id, grant))
         return grant.status()
 
 
@@ -574,7 +574,7 @@ async def logout_cloud(
 ) -> CloudAccountStatus:
     if not _enabled():
         raise OctopError.localized(ErrorCode.FORBIDDEN)
-    initial = await asyncio.to_thread(_load, services, user_id)
+    initial = await lock_thread(_load, services, user_id)
     if initial is None:
         return CloudAccountStatus()
     if expected_account_id is not None and expected_account_id != initial.account_id:
@@ -583,7 +583,7 @@ async def logout_cloud(
     if bot_desktop_enabled():
         from octop.infra.cloud.computers.remote import RemoteCredentials, clear_token, pause_shadows
 
-        shadows = await asyncio.to_thread(
+        shadows = await lock_thread(
             services.settings_repo.with_prefix, f"octop_bot:shadow:{user_id}:"
         )
         if shadows:
@@ -593,7 +593,7 @@ async def logout_cloud(
                         binding=initial.binding
                     )
     async with _lock(services, user_id):
-        grant = await asyncio.to_thread(_load, services, user_id)
+        grant = await lock_thread(_load, services, user_id)
         if grant:
             if initial.binding != grant.binding:
                 raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
@@ -602,8 +602,8 @@ async def logout_cloud(
                     with suppress(Exception):
                         async with asyncio.timeout(8):
                             await pause_shadows(services, user_id, grant.account_id, remote_token)
-                await _finish(asyncio.to_thread(clear_token, services, user_id))
-            await _finish(asyncio.to_thread(services.secret_repo.delete, _key(user_id)))
+                await _finish(lock_thread(clear_token, services, user_id))
+            await _finish(lock_thread(services.secret_repo.delete, _key(user_id)))
             # Local sign-out is durable even if Lynxce is temporarily unavailable.
             with suppress(_UpstreamFailure):
                 await _send("POST", "/api/auth/logout", bearer=grant.access_token, json={})
@@ -613,10 +613,10 @@ async def logout_cloud(
 async def _refresh(services: SharedServices, user_id: int, grant: _Grant) -> _Grant:
     repo = services.secret_repo
     key = _key(user_id)
-    original = await asyncio.to_thread(repo.get, key)
+    original = await lock_thread(repo.get, key)
     if original is None:
         raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
-    stored = await asyncio.to_thread(decrypt_json, repo, key + ".fernet", original)
+    stored = await lock_thread(decrypt_json, repo, key + ".fernet", original)
     if stored["binding"] != grant.binding or stored["refresh_token"] != grant.refresh_token:
         raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
     try:
@@ -629,7 +629,7 @@ async def _refresh(services: SharedServices, user_id: int, grant: _Grant) -> _Gr
             raise _UpstreamFailure(403)
     except _UpstreamFailure as exc:
         if exc.status in {401, 403}:
-            await asyncio.to_thread(repo.replace_if_current, key, original, None)
+            await lock_thread(repo.replace_if_current, key, original, None)
             raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED) from None
         raise _rejected(exc.status) from None
     refresh = _token(data, "refreshToken") if "refreshToken" in data else grant.refresh_token
@@ -640,7 +640,7 @@ async def _refresh(services: SharedServices, user_id: int, grant: _Grant) -> _Gr
         avatar_url=_avatar(profile),
         profile_checked_at=time.time(),
     )
-    await asyncio.to_thread(_save, services, user_id, updated, expected=original)
+    await lock_thread(_save, services, user_id, updated, expected=original)
     return updated
 
 
@@ -733,13 +733,13 @@ async def request_cloud(
         or (method == "PATCH" and not _quota_body(json))
     ):
         raise OctopError.localized(ErrorCode.FORBIDDEN)
-    initial = await asyncio.to_thread(_load, services, user_id)
+    initial = await lock_thread(_load, services, user_id)
     if not initial or (
         expected_account_id is not None and initial.account_id != expected_account_id
     ):
         raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
     async with _lock(services, user_id):
-        grant = await asyncio.to_thread(_load, services, user_id)
+        grant = await lock_thread(_load, services, user_id)
         if not grant or grant.binding != initial.binding:
             raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
         try:
@@ -753,7 +753,7 @@ async def request_cloud(
             return await _send(method, path, bearer=grant.access_token, json=json, params=params)
         except _UpstreamFailure as exc:
             if exc.status == 401:
-                await _finish(asyncio.to_thread(services.secret_repo.delete, _key(user_id)))
+                await _finish(lock_thread(services.secret_repo.delete, _key(user_id)))
                 raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED) from None
             raise _rejected(exc.status) from None
 
@@ -836,11 +836,11 @@ async def hand_over_session[T](
     if not _enabled():
         raise OctopError.localized(ErrorCode.FORBIDDEN)
     async with _lock(services, user_id):
-        grant = await asyncio.to_thread(_load, services, user_id)
+        grant = await lock_thread(_load, services, user_id)
         if grant is None:
             raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
         result = await accept(grant.refresh_token)
-        await _finish(asyncio.to_thread(services.secret_repo.delete, _key(user_id)))
+        await _finish(lock_thread(services.secret_repo.delete, _key(user_id)))
     return result
 
 
@@ -853,8 +853,8 @@ async def discard_session(session: CloudSession) -> None:
 async def keep_session(services: SharedServices, user_id: int, session: CloudSession) -> None:
     """Store a fresh sign-in for this tenant, replacing (and closing) the previous one."""
     async with _lock(services, user_id):
-        previous = await asyncio.to_thread(_load, services, user_id)
-        await _finish(asyncio.to_thread(_save, services, user_id, session))
+        previous = await lock_thread(_load, services, user_id)
+        await _finish(lock_thread(_save, services, user_id, session))
     if previous is not None and previous.binding != session.binding:
         with suppress(_UpstreamFailure):
             await _send("POST", "/api/auth/logout", bearer=previous.access_token, json={})
@@ -941,7 +941,7 @@ async def keep_compute_grant(
     services: SharedServices, user_id: int, grant: lynxce_compute.ComputeGrant
 ) -> None:
     async with _lock(services, user_id):
-        await _finish(asyncio.to_thread(lynxce_compute.save, services, user_id, grant))
+        await _finish(lock_thread(lynxce_compute.save, services, user_id, grant))
 
 
 async def forget_account_grants(services: SharedServices, user_id: int) -> None:
@@ -952,7 +952,7 @@ async def forget_account_grants(services: SharedServices, user_id: int) -> None:
         lynxce_compute.forget(services, user_id)
 
     async with _lock(services, user_id):
-        await _finish(asyncio.to_thread(forget))
+        await _finish(lock_thread(forget))
 
 
 async def _refresh_compute(
@@ -964,7 +964,7 @@ async def _refresh_compute(
         "/api/auth/login-codes/refresh", {"refreshToken": grant.refresh_token}
     )
     updated = lynxce_compute.from_response(data, grant.account_id, previous=grant)
-    await asyncio.to_thread(lynxce_compute.save, services, user_id, updated, previous=grant)
+    await lock_thread(lynxce_compute.save, services, user_id, updated, previous=grant)
     return updated
 
 
@@ -972,9 +972,9 @@ async def computer_billing_connected(
     services: SharedServices, user_id: int, account_id: str
 ) -> bool:
     async with _lock(services, user_id):
-        grant = await asyncio.to_thread(lynxce_compute.load, services, user_id)
+        grant = await lock_thread(lynxce_compute.load, services, user_id)
         if grant is None:
-            status = await asyncio.to_thread(cloud_status, services, user_id)
+            status = await lock_thread(cloud_status, services, user_id)
             return status.connected and status.account_id == account_id
         if grant.account_id != account_id or time.time() >= grant.authorized_until:
             return False
@@ -1030,12 +1030,12 @@ async def tenant_call(
     extra = {**allowed, **_service_headers(path)}
     async with _lock(services, user_id):
         if path in _SERVICE_KEY_PATHS:
-            compute_grant = await asyncio.to_thread(lynxce_compute.load, services, user_id)
+            compute_grant = await lock_thread(lynxce_compute.load, services, user_id)
             if compute_grant is not None:
                 return await _compute_call(
                     services, user_id, compute_grant, method, path, json, extra
                 )
-        grant = await asyncio.to_thread(_load, services, user_id)
+        grant = await lock_thread(_load, services, user_id)
         if grant is None:
             raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
         try:
@@ -1092,10 +1092,10 @@ async def forget_session(
     """A failed sign-in may only remove the binding it installed."""
     async with _lock(services, user_id):
         if expected_binding is not None:
-            current = await asyncio.to_thread(_load, services, user_id)
+            current = await lock_thread(_load, services, user_id)
             if current is None or current.binding != expected_binding:
                 return
-        await _finish(asyncio.to_thread(services.secret_repo.delete, _key(user_id)))
+        await _finish(lock_thread(services.secret_repo.delete, _key(user_id)))
 
 
 # Lynxce friends and its own IM (one-to-one chats with friends), called as the account the
@@ -1155,7 +1155,7 @@ def social_allowed(method: str, path: str, params: Mapping[str, str | int]) -> b
 
 
 async def _social_grant(services: SharedServices, user_id: int) -> _Grant:
-    grant = await asyncio.to_thread(_load, services, user_id)
+    grant = await lock_thread(_load, services, user_id)
     if not _enabled() or grant is None:
         raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
     return grant
@@ -1164,7 +1164,7 @@ async def _social_grant(services: SharedServices, user_id: int) -> _Grant:
 async def _social_renewed(services: SharedServices, user_id: int, stale: _Grant) -> _Grant:
     """A usable session after Lynxce rejected ``stale``'s access token."""
     async with _lock(services, user_id):
-        grant = await asyncio.to_thread(_load, services, user_id)
+        grant = await lock_thread(_load, services, user_id)
         if grant is None or grant.binding != stale.binding:
             raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
         if grant.access_token != stale.access_token:
