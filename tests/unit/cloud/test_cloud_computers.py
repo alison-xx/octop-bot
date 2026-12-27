@@ -628,6 +628,41 @@ def test_reading_the_bots_context_never_starts_its_computer(setup: Any, store: A
     assert store.download_files(["/MEMORY.md"])[0].content == b"remember this"
 
 
+def test_the_harness_reads_the_bots_context_without_its_computer(
+    setup: Any, store: Any, tmp_path: Path
+) -> None:
+    """Sub-agents and skills load through BackendWorkspace whenever a Bot starts."""
+    from octop_harness.backends.workspace import BackendWorkspace
+
+    manager, driver, billing, clock = setup
+    store.upload_files([("/agents/helper.md", "# 助手".encode()), ("/skills/raw.bin", b"\xff")])
+    computer = CloudComputer(manager, user_id=7, agent_id="bot1", store=store)
+    workspace = BackendWorkspace(computer, tmp_path / "host")
+    assert workspace.read_text("agents/helper.md") == "# 助手"
+    assert workspace.read_text("agents/helper.md", limit=3) == "# 助"
+    assert workspace.read_text("agents/missing.md") is None
+    assert workspace.read_text("skills/raw.bin") is None
+    found = workspace.stat("agents/helper.md")
+    assert found is not None and not found.is_dir and found.size == len("# 助手".encode())
+    assert workspace.stat("agents/missing.md") is None
+    folder = workspace.stat("agents")
+    assert folder is not None and folder.is_dir
+    assert computer.read_bytes_range("/SOUL.md", offset=2, max_bytes=3) == b"Sou"
+    assert driver.calls == [] and billing.reserved == []
+    # The computer's own files still come from the computer.
+    workspace.read_text("notes/plan.md")
+    assert driver.calls == [("start", "bot1")]
+
+
+async def test_long_commands_leave_the_default_threads_free(setup: Any, store: Any) -> None:
+    manager, driver, billing, clock = setup
+    computer = CloudComputer(manager, user_id=7, agent_id="bot1", store=store)
+    names: list[str] = []
+    driver.run = lambda *args: names.append(threading.current_thread().name) or (0, "")
+    await computer.aexecute("sleep 600")
+    assert names and all(name.startswith("cloud-computer") for name in names)
+
+
 def test_a_bots_first_computer_gets_its_existing_files_once(setup: Any, store: Any) -> None:
     manager, driver, billing, clock = setup
     computer = CloudComputer(manager, user_id=7, agent_id="bot1", store=store)
