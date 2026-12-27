@@ -2018,6 +2018,18 @@
     background: var(--fn-fill-hover);
     white-space: pre;
   }
+  // The copy button sits on the code block it copies.
+  &:has(> pre) {
+    position: relative;
+    > :last-child:not(pre) {
+      position: absolute;
+      top: 8px;
+      inset-inline-end: 10px;
+    }
+    > pre {
+      padding-inline-end: 40px;
+    }
+  }
 }
 .apiHead {
   display: flex;

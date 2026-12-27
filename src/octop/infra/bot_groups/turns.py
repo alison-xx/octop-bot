@@ -151,6 +151,16 @@ def _is_pass(reply: str) -> bool:
     return reply.strip().rstrip("。.!！").strip().upper() == "[PASS]"
 
 
+def _member_error(exc: Exception, locale: str) -> str:
+    """What the room shows when a member's turn fails."""
+    code = exc.code if isinstance(exc, OctopError) else None
+    if code is ErrorCode.AGENT_FAILED:
+        return tr("bot_rooms.member_failed", locale)
+    if code is ErrorCode.AGENT_NOT_RUNNING:
+        return tr("bot_rooms.member_not_running", locale)
+    return format_stream_error(exc, locale)
+
+
 class RoomTurn:
     def __init__(
         self,
@@ -519,7 +529,7 @@ class RoomTurn:
                     + tr("bot_rooms.goal_not_saved", self.user.locale)
                 ).strip()
         except Exception as exc:
-            role, reply = "error", format_stream_error(exc, self.user.locale)
+            role, reply = "error", _member_error(exc, self.user.locale)
         created = await asyncio.to_thread(self._has_batch, own_batch)
         # The coordinator's last reading of results is the team summary.
         final = bool(collect) and agent_id == group.admin_id and depth == 0 and not created

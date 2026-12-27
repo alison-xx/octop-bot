@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from typing import Any, Literal, cast
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
@@ -151,6 +151,29 @@ class SafeModelFailoverMiddleware(AgentMiddleware[Any, Any]):
             and _fits_context(candidate, estimated, route_cap)
         ]
 
+    def _attempts(
+        self, request: ModelRequest[Any], current_ref: str, automatic: bool
+    ) -> Iterator[tuple[str, Any]]:
+        """Yield models to try in order; an unhealthy current model is the last resort.
+
+        Health only decides which model goes first. Refusing the turn because every
+        circuit is open would turn one transient failure into an outage for everyone
+        who shares that model, and hide the provider's real error.
+        """
+        if not automatic or not current_ref:
+            yield current_ref, request.model
+            return
+        attempted = False
+        if self._health.begin_attempt(current_ref):
+            attempted = True
+            yield current_ref, request.model
+        for candidate in self._fallbacks(request, current_ref):
+            if self._health.begin_attempt(candidate.ref):
+                attempted = True
+                yield candidate.ref, self._model_for_ref(candidate.ref)
+        if not attempted:
+            yield current_ref, request.model
+
     def _record_failure(self, ref: str, exc: Exception) -> bool:
         decision = classify_model_failure(exc)
         if decision.scope is not FailureScope.NONE:
@@ -164,18 +187,7 @@ class SafeModelFailoverMiddleware(AgentMiddleware[Any, Any]):
     ) -> ModelResponse[Any]:
         current_ref, automatic = self._route(request)
         last_error: Exception | None = None
-        attempts: list[tuple[str, Any]] = []
-        if not automatic or not current_ref or self._health.begin_attempt(current_ref):
-            attempts.append((current_ref, request.model))
-        if automatic and current_ref:
-            attempts.extend(
-                (candidate.ref, self._model_for_ref(candidate.ref))
-                for candidate in self._fallbacks(request, current_ref)
-            )
-
-        for ref, model in attempts:
-            if automatic and ref != current_ref and not self._health.begin_attempt(ref):
-                continue
+        for ref, model in self._attempts(request, current_ref, automatic):
             routed = request if model is request.model else request.override(model=model)
             if automatic and ref and ref != current_ref:
                 _configurable(request)["model"] = ref
@@ -219,18 +231,7 @@ class SafeModelFailoverMiddleware(AgentMiddleware[Any, Any]):
             return await handler(req)
 
         last_error: Exception | None = None
-        attempts: list[tuple[str, Any]] = []
-        if not automatic or not current_ref or self._health.begin_attempt(current_ref):
-            attempts.append((current_ref, request.model))
-        if automatic and current_ref:
-            attempts.extend(
-                (candidate.ref, self._model_for_ref(candidate.ref))
-                for candidate in self._fallbacks(request, current_ref)
-            )
-
-        for ref, model in attempts:
-            if automatic and ref != current_ref and not self._health.begin_attempt(ref):
-                continue
+        for ref, model in self._attempts(request, current_ref, automatic):
             routed = request if model is request.model else request.override(model=model)
             if automatic and ref and ref != current_ref:
                 _configurable(request)["model"] = ref

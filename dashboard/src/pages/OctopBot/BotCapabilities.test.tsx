@@ -148,6 +148,7 @@ vi.mock("../../api/modules/connectors", () => ({
 }));
 vi.mock("../../api/modules/botUsage", () => ({
   getAccountUsage: vi.fn(() => new Promise(() => {})),
+  getUsageSeries: vi.fn(() => new Promise(() => {})),
 }));
 vi.mock("./CloudWorkspace", () => ({ default: () => null }));
 vi.mock("./BotGettingStarted", () => ({ default: () => null }));

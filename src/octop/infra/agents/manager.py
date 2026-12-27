@@ -3439,7 +3439,12 @@ class AgentManager:
         return self._providers.resolve_first_model_ref()
 
     def resolve_fallback_model_ref(self, *, user_id: int | None = None) -> str | None:
-        """Return the first healthy model for an automatic route (filtered by user grants)."""
+        """Return the model for an automatic route (filtered by user grants).
+
+        Healthy models go first. When every allowed model has an open circuit, return
+        the preferred one anyway: the turn then either recovers or shows the provider's
+        real error instead of failing to start.
+        """
         from octop.infra.agents.providers.turn_access import current_turn_model_access
 
         effective_uid = user_id
@@ -3456,12 +3461,18 @@ class AgentManager:
             return self.model_ref_allowed_for_user(effective_uid, ref)
 
         configured = self._resolve_configured_fallback_model_ref()
-        if configured and self._model_health.is_routable(configured) and _allowed(configured):
-            return configured
+        last_resort: str | None = None
+        if configured and _allowed(configured):
+            if self._model_health.is_routable(configured):
+                return configured
+            last_resort = configured
         for candidate in self._providers.list_auto_route_candidates(needs_multimodal=False):
-            if self._model_health.is_routable(candidate.ref) and _allowed(candidate.ref):
+            if not _allowed(candidate.ref):
+                continue
+            if self._model_health.is_routable(candidate.ref):
                 return candidate.ref
-        return None
+            last_resort = last_resort or candidate.ref
+        return last_resort
 
     def is_auto_route_model_available(self, ref: str) -> bool:
         """Return whether a usable model can start an automatic route now."""

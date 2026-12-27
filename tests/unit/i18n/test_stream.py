@@ -314,3 +314,13 @@ def test_classify_and_format_sqlite_corruption() -> None:
     assert "model call failed" not in en.lower()
     assert "SQLite" in en
     assert "octop doctor db --fix" in en
+
+
+def test_format_stream_error_localizes_octop_errors() -> None:
+    """The internal message carries an agent id and must never reach a person."""
+    from octop.infra.errors import ErrorCode, OctopError
+
+    exc = OctopError(ErrorCode.AGENT_FAILED, "agent 'YJYYYC' failed to start")
+    text = format_stream_error(exc, "zh")
+    assert text.startswith("启动失败")
+    assert "YJYYYC" not in text

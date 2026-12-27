@@ -28,6 +28,7 @@ import {
   Link2,
   Paperclip,
   Plus,
+  RotateCcw,
   X,
   Settings2,
 } from "lucide-react";
@@ -64,6 +65,7 @@ import { roomDraft, type RoomRequest } from "./GroupRoomDraft";
 import { resolveMentions } from "./groupMentions";
 import { groupPollDelay } from "./groupRoomPolling";
 import { goalCallEstimate } from "./goalEstimate";
+import { memberErrorText } from "./memberError";
 import groupStyles from "./GroupRoom.module.less";
 import RoomIdentity from "./RoomIdentity";
 import directory from "./directory.module.less";
@@ -1069,7 +1071,9 @@ function GroupRoomView({
                         standalone
                           ? [
                               directory.bubble,
-                              row.role === "user" && !person
+                              row.role === "error"
+                                ? ""
+                                : row.role === "user" && !person
                                 ? conversation.outgoing
                                 : conversation.incoming,
                             ].join(" ")
@@ -1079,12 +1083,13 @@ function GroupRoomView({
                       {row.role === "error" ? (
                         <Alert
                           type="error"
-                          message={row.text}
+                          className={groupStyles.memberError}
+                          message={memberErrorText(row.text, t)}
                           action={
                             original && (
                               <Button
-                                type="text"
                                 size="small"
+                                icon={<RotateCcw size={13} />}
                                 disabled={Boolean(sending || uploading)}
                                 onClick={() => void retryMember(row, original)}
                               >
@@ -1098,6 +1103,7 @@ function GroupRoomView({
                       )}
                       {row.thread_id && row.agent_id && (
                         <Link
+                          className={groupStyles.memberLink}
                           to={
                             BOT_HOME +
                             "/bots/" +
@@ -1107,6 +1113,7 @@ function GroupRoomView({
                           }
                         >
                           {t("octopBot.openApproval")}
+                          <ChevronRight size={13} aria-hidden="true" />
                         </Link>
                       )}
                       {row.attachment_paths?.map((path) => (

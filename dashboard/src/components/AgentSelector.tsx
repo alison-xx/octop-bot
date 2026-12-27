@@ -1,7 +1,15 @@
 import { Dropdown, Select, Spin } from "antd";
 import type { DefaultOptionType } from "antd/es/select";
 import type { MenuProps } from "antd";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import cx from "classnames";
@@ -22,6 +30,9 @@ import {
 } from "../pages/Experts/components/ManagedAvatarMark";
 import { incomingShareProps, SharedAvatarMark } from "./SharedResourceBadge";
 import RemoteExpertHint from "../pages/Chat/components/RemoteExpertHint";
+import { octopBotApi, type WorkspaceBot } from "../api/modules/octopBot";
+import { BotCharacter } from "../pages/OctopBot/BotCharacter";
+import { isBotClient } from "../utils/desktopBridge";
 import styles from "./AgentSelector.module.less";
 
 interface AgentSelectorProps {
@@ -45,7 +56,30 @@ interface AgentSelectorProps {
   onChange?: (agentId: string) => void;
 }
 
+/** In the Bot client, the characters people know their Bots by. */
+const BotLooks = createContext<ReadonlyMap<string, WorkspaceBot>>(new Map());
+
+function useBotLooks(): ReadonlyMap<string, WorkspaceBot> {
+  const [looks, setLooks] = useState<ReadonlyMap<string, WorkspaceBot>>(
+    () => new Map(),
+  );
+  useEffect(() => {
+    if (!isBotClient()) return;
+    let live = true;
+    octopBotApi.workspace().then(
+      ({ bots }) =>
+        live && setLooks(new Map(bots.map((bot) => [bot.agent_id, bot]))),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return looks;
+}
+
 function agentAccent(agent: OctopAgent): string {
+  if (isBotClient()) return "var(--fn-text-primary)";
   const cfg = agent.config ?? {};
   const fromConfig = typeof cfg.color === "string" ? cfg.color : null;
   return agent.color || fromConfig || "#2563eb";
@@ -63,6 +97,13 @@ function AgentIcon({
   style?: React.CSSProperties;
 }) {
   const photo = Boolean(agent.icon_url?.trim());
+  const bot = useContext(BotLooks).get(agent.agent_id);
+  if (bot)
+    return (
+      <span className={className} style={style}>
+        <BotCharacter bot={bot} size={size} badges={false} />
+      </span>
+    );
   return (
     <SharedAvatarMark {...incomingShareProps(agent)}>
       <ManagedAvatarMark runner={managedRunnerId(agent)}>
@@ -173,7 +214,15 @@ function moreItemLabel(agent: OctopAgent, disconnectedLabel: string) {
 /**
  * Agent picker for agent-scoped pages. Persists selection via AgentContext.
  */
-export default function AgentSelector({
+export default function AgentSelector(props: AgentSelectorProps) {
+  return (
+    <BotLooks.Provider value={useBotLooks()}>
+      <AgentPicker {...props} />
+    </BotLooks.Provider>
+  );
+}
+
+function AgentPicker({
   style,
   className,
   variant = "auto",
