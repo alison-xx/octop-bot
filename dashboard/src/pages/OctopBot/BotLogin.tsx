@@ -1,10 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Alert, Button, Input, Modal, Spin } from "antd";
 import {
   ArrowRight,
   Building2,
   Cloud,
+  ExternalLink,
   MonitorSmartphone,
+  Server,
   UsersRound,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -12,7 +20,15 @@ import { useTranslation } from "react-i18next";
 import { authApi } from "../../api/modules/auth";
 import { botCloudComputerApi } from "../../api/modules/botCloudComputer";
 import { setAuthToken } from "../../api/request";
-import { BOT_HOME, loginDestination } from "../../utils/botClientRoute";
+import {
+  BOT_HOME,
+  THEME_LOCAL_LOGIN,
+  cloudLoginUrl,
+  loginDestination,
+} from "../../utils/botClientRoute";
+import { isOctopTheme } from "../../utils/desktopBridge";
+import { CLOUD_LOGIN } from "../../api/modules/botWebLogin";
+import lynxceLogo from "../../assets/providers/lynxce.png";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
 import mascot from "../../assets/avatars/octop-mascot.webp";
 import { BotLoginBind, useBotLoginSocial } from "./BotLoginSocial";
@@ -33,17 +49,18 @@ type Mode = "loading" | "lynxce" | "browser" | "password" | "unavailable";
  * application in the browser (``sign_in: ["lynxce_browser"]``).
  */
 export default function BotLogin() {
+  return isOctopTheme() ? (
+    <PreviewLogin card={<ThemeLoginCard />} startOpen={false} />
+  ) : (
+    <LynxceLogin />
+  );
+}
+
+function LynxceLogin() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("loading");
   const [legacy, setLegacy] = useState(false);
-  // Octop Bot cloud: every Lynxce account signs in to an account of its own.
-  const [open, setOpen] = useState(
-    () =>
-      new URLSearchParams(window.location.hash.slice(1)).has("provider") ||
-      !!sessionStorage.getItem("octop.cloud.web.login.v1"),
-  );
-  const trigger = useRef<HTMLElement | null>(null);
   const [cloud, setCloud] = useState(false);
   useEffect(() => {
     let mounted = true;
@@ -89,7 +106,29 @@ export default function BotLogin() {
   if (mode === "password") return <LoginPage />;
   const card = <LoginCard mode={mode} legacy={legacy} cloud={cloud} />;
   if (!cloud) return <main className={styles.page}>{card}</main>;
+  // Octop Bot cloud: every Lynxce account signs in to an account of its own.
+  return (
+    <PreviewLogin
+      card={card}
+      startOpen={
+        new URLSearchParams(window.location.hash.slice(1)).has("provider") ||
+        !!sessionStorage.getItem("octop.cloud.web.login.v1")
+      }
+    />
+  );
+}
 
+/** The demo workspace, with the sign-in card in a dialog above it. */
+function PreviewLogin({
+  card,
+  startOpen,
+}: {
+  card: ReactNode;
+  startOpen: boolean;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(startOpen);
+  const trigger = useRef<HTMLElement | null>(null);
   return (
     <>
       <BotLoginPreview
@@ -177,34 +216,7 @@ function LoginCard({
 
   return (
     <section className={styles.split} aria-labelledby="bot-login-title">
-      <aside className={styles.identity}>
-        <div className={styles.brand}>
-          <img src={mascot} alt="" />
-          <span>Octop Bot</span>
-        </div>
-        <div className={styles.story}>
-          <LoginMascot className={styles.mascot} />
-          <h2>{t("botStart.heroTitle")}</h2>
-          <p>{t("botStart.heroSub")}</p>
-          <ul>
-            {(
-              [
-                [UsersRound, "featureChief"],
-                [MonitorSmartphone, "featureDevices"],
-                [Cloud, "featureComputer"],
-              ] as const
-            ).map(([Icon, key]) => (
-              <li key={key}>
-                <Icon size={15} aria-hidden="true" />
-                {t("botStart." + key)}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className={styles.crewWrap}>
-          <CrewTicker />
-        </div>
-      </aside>
+      <IdentityPanel />
       <div className={styles.card}>
         <h1 id="bot-login-title">
           {t(
@@ -308,6 +320,131 @@ function LoginCard({
             </>
           )
         )}
+      </div>
+    </section>
+  );
+}
+
+/** Left half of the sign-in card: Chief and what the team does. */
+function IdentityPanel() {
+  const { t } = useTranslation();
+  return (
+    <aside className={styles.identity}>
+      <div className={styles.brand}>
+        <img src={mascot} alt="" />
+        <span>Octop Bot</span>
+      </div>
+      <div className={styles.story}>
+        <LoginMascot className={styles.mascot} />
+        <h2>{t("botStart.heroTitle")}</h2>
+        <p>{t("botStart.heroSub")}</p>
+        <ul>
+          {(
+            [
+              [UsersRound, "featureChief"],
+              [MonitorSmartphone, "featureDevices"],
+              [Cloud, "featureComputer"],
+            ] as const
+          ).map(([Icon, key]) => (
+            <li key={key}>
+              <Icon size={15} aria-hidden="true" />
+              {t("botStart." + key)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={styles.crewWrap}>
+        <CrewTicker />
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * Octop theme build: this server has Octop accounts only. Lynxce accounts and
+ * cloud instances sign in on their own servers, so those choices open them.
+ */
+function ThemeLoginCard() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [address, setAddress] = useState("");
+  const [error, setError] = useState("");
+  const openCloud = () => {
+    const url = cloudLoginUrl(address);
+    if (!url) {
+      setError(t("botTheme.cloudInvalid"));
+      return;
+    }
+    window.location.assign(url);
+  };
+  return (
+    <section className={styles.split} aria-labelledby="bot-login-title">
+      <IdentityPanel />
+      <div className={styles.card}>
+        <h1 id="bot-login-title">{t("botWebLogin.title")}</h1>
+        <p className={styles.description}>{t("botTheme.intro")}</p>
+        <button
+          type="button"
+          className={styles.choice}
+          onClick={() => window.location.assign(CLOUD_LOGIN)}
+        >
+          <img src={lynxceLogo} alt="" className={styles.choiceIcon} />
+          <span>
+            <strong>
+              {t("botTheme.lynxce")}
+              <em>{t("botStart.recommended")}</em>
+            </strong>
+            <small>{t("botTheme.lynxceHint")}</small>
+          </span>
+          <ExternalLink size={15} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={styles.choice}
+          onClick={() => navigate(THEME_LOCAL_LOGIN)}
+        >
+          <span className={styles.choiceIcon}>
+            <Server size={18} aria-hidden="true" />
+          </span>
+          <span>
+            <strong>{t("botTheme.local")}</strong>
+            <small>{t("botTheme.localHint")}</small>
+          </span>
+          <ArrowRight size={15} aria-hidden="true" />
+        </button>
+        <form
+          className={styles.choice}
+          onSubmit={(event) => {
+            event.preventDefault();
+            openCloud();
+          }}
+        >
+          <span className={styles.choiceIcon}>
+            <Cloud size={18} aria-hidden="true" />
+          </span>
+          <span>
+            <strong>{t("botTheme.cloud")}</strong>
+            <small>{t("botTheme.cloudHint")}</small>
+            <span className={styles.cloudRow}>
+              <Input
+                aria-label={t("botTheme.cloudAddress")}
+                placeholder="https://bot.example.com"
+                inputMode="url"
+                autoComplete="url"
+                value={address}
+                status={error ? "error" : undefined}
+                onChange={(event) => {
+                  setAddress(event.target.value);
+                  setError("");
+                }}
+              />
+              <Button htmlType="submit" disabled={!address.trim()}>
+                {t("botTheme.cloudOpen")}
+              </Button>
+            </span>
+          </span>
+        </form>
+        {error && <Alert type="error" message={error} showIcon />}
       </div>
     </section>
   );

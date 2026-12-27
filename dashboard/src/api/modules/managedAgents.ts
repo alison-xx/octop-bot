@@ -54,6 +54,7 @@ export interface ManagedAgentCreate {
   knowledge_base_ids?: string[];
   mcp_servers?: string[];
   permission_mode?: "ask" | "yolo";
+  session_mode?: string;
 }
 
 const projectFolderPath = (agentId: string) =>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   enterpriseSectionMode,
   legacySection,
@@ -8,6 +8,8 @@ import {
 } from "./settingsModel";
 
 const admin = { role: "admin", permissions: [] };
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("settings centre model", () => {
   it("shows every tab to an admin, but no ACP to a cloud tenant", () => {
@@ -102,5 +104,15 @@ describe("settings centre model", () => {
     expect(legacySection("bogus")).toBeNull();
     expect(tabCapability("tasks")).toBe("tasks");
     expect(tabCapability("phone")).toBeNull();
+  });
+
+  it("hides Octop Bot server features in the Octop theme build", () => {
+    vi.stubEnv("VITE_OCTOP_THEME", "1");
+    const sections = visibleSections({ user: admin, cloudTenant: false });
+    expect(sections).not.toContain("usage");
+    expect(sections).not.toContain("voice");
+    expect(visibleTabs("connect", { user: admin, cloudTenant: false })).toEqual(
+      ["connectors", "channels"],
+    );
   });
 });

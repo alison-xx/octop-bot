@@ -26,7 +26,7 @@ import {
 } from "../../api/modules/octopBot";
 import type { Friend } from "../../api/modules/botFriends";
 import { apiErrorMessage } from "../../utils/apiError";
-import { isBotClient } from "../../utils/desktopBridge";
+import { isBotClient, isOctopTheme } from "../../utils/desktopBridge";
 import { GroupChannels } from "./GroupChannels";
 import { BotCharacter } from "./BotCharacter";
 import { FriendAvatar } from "./FriendsDirectory";
@@ -191,6 +191,8 @@ export function GroupForm({
   const replyMode = Form.useWatch("reply_mode", form);
   const memberIds: string[] = Form.useWatch("member_ids", form) ?? [];
   const pickFriends = !group && Boolean(friends);
+  // An Octop team coordinates its own members: no administrator or reply rules.
+  const team = isOctopTheme();
   const [tab, setTab] = useState<"friends" | "bots">(seed ? "bots" : "friends");
   const [people, setPeople] = useState<string[]>([]);
   const withPeople = people.length > 0 || Boolean(group?.collaborative);
@@ -205,7 +207,7 @@ export function GroupForm({
   const invited = [...new Set(seed?.memberIds)].filter((id) =>
     eligibleIds.has(id),
   );
-  const firstAdmin = seed ? invited[0] : chiefId;
+  const firstAdmin = team ? undefined : seed ? invited[0] : chiefId;
   const counts = new Map<string, number>();
   const nameKey = (name: string) => name.trim().toLocaleLowerCase();
   for (const { name } of eligible)
@@ -300,8 +302,9 @@ export function GroupForm({
         </Form.Item>
         <Form.Item
           name="admin_id"
+          hidden={team}
           label={t("octopBot.admin")}
-          rules={[{ required: replyMode !== "mention_only" }]}
+          rules={[{ required: !team && replyMode !== "mention_only" }]}
           extra={withPeople ? t("botGroupPeople.adminOptional") : undefined}
         >
           <Select
@@ -399,7 +402,11 @@ export function GroupForm({
         >
           <MemberList options={options} admin={admin} disabled={saving} />
         </Form.Item>
-        <Form.Item name="reply_mode" label={t("octopBot.replyMode")}>
+        <Form.Item
+          name="reply_mode"
+          hidden={team}
+          label={t("octopBot.replyMode")}
+        >
           <Select
             options={(withPeople
               ? ["mention_only", "admin_first"]
@@ -421,7 +428,7 @@ export function GroupForm({
             }
           />
         )}
-        {group && (
+        {group && !team && (
           <Form.Item
             name="max_hops"
             label={t("botGroupChat.maxHops")}

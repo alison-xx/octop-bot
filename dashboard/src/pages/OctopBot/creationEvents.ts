@@ -1,4 +1,5 @@
 import type { ChatMessage } from "../Chat/hooks/useChat";
+import { isOctopTheme } from "../../utils/desktopBridge";
 
 interface CreatedContact {
   kind: "bot" | "group";
@@ -65,6 +66,48 @@ function teamChanges(output: unknown, args: unknown): WorkspaceChange[] {
   return changes;
 }
 
+/** Octop theme: Chief builds a group by creating an Octop team through the Octop API. */
+function teamCreated(output: unknown, args: unknown): WorkspaceChange | null {
+  if (
+    !args ||
+    typeof args !== "object" ||
+    !("method" in args) ||
+    String(args.method).toUpperCase() !== "POST" ||
+    !("path" in args) ||
+    !/^\/api\/teams\/?(\?|$)/.test(String(args.path)) ||
+    !output ||
+    typeof output !== "object" ||
+    !("status" in output) ||
+    typeof output.status !== "number" ||
+    output.status < 200 ||
+    output.status >= 300 ||
+    !("body" in output)
+  )
+    return null;
+  const team = output.body;
+  if (
+    !team ||
+    typeof team !== "object" ||
+    !("team_id" in team) ||
+    typeof team.team_id !== "string" ||
+    !team.team_id ||
+    !("name" in team) ||
+    typeof team.name !== "string" ||
+    !team.name.trim()
+  )
+    return null;
+  const members =
+    "member_ids" in team && Array.isArray(team.member_ids)
+      ? team.member_ids
+      : [];
+  return {
+    kind: "group",
+    id: team.team_id,
+    name: team.name,
+    memberIds: members.filter((id): id is string => typeof id === "string"),
+  };
+}
+
 /** Show a receipt only for a confirmed change to the workspace. */
 function workspaceChange(
   message: ChatMessage,
@@ -108,6 +151,10 @@ function workspaceChange(
       action: result.action,
     };
   }
+  if (tool.name === "octop_api")
+    return isOctopTheme()
+      ? teamCreated(json(tool.output), json(tool.arguments))
+      : null;
   if (tool.name === "octop_bot_create_team") {
     const changes = teamChanges(json(tool.output), json(tool.arguments));
     return changes.length ? changes : null;

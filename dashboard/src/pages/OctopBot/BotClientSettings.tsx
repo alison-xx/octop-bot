@@ -20,7 +20,12 @@ import RetainedFolders from "./RetainedFolders";
 import { providerApi } from "../../api/modules/provider";
 import type { ResolvedModel } from "../../api/types";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
+import {
+  getDesktopBridge,
+  isBotWebClient,
+  isOctopTheme,
+} from "../../utils/desktopBridge";
+import { CLOUD_LOGIN } from "../../api/modules/botWebLogin";
 import { switchSurface } from "../../utils/surfaceMode";
 import { buildNavSections } from "../../layouts/sidebarNav";
 import { routeConfigs } from "../../routes";
@@ -154,7 +159,10 @@ export default function BotClientSettings() {
   // directory sign-in and security from here, and every account is a company account.
   const privateEnterprise =
     serverInfo?.capabilities?.enterprise_license === true;
-  const lynxceSignedIn = (web && !privateEnterprise) || Boolean(cloudAccount);
+  // A theme on a stock Octop server signs in with that server's own accounts.
+  const theme = isOctopTheme();
+  const lynxceSignedIn =
+    (web && !privateEnterprise && !theme) || Boolean(cloudAccount);
   // Private deployments have no credits: the account section is just the account.
   const accountCopy = privateEnterprise ? "enterprise" : undefined;
   const adminItems =
@@ -582,11 +590,19 @@ export default function BotClientSettings() {
                       </>
                     ) : privateEnterprise ? null : (
                       <>
-                        <p>{t("botClient.menu.localHint")}</p>
+                        <p>
+                          {t(
+                            theme
+                              ? "botTheme.groupsHint"
+                              : "botClient.menu.localHint",
+                          )}
+                        </p>
                         <Button
                           type="primary"
                           onClick={() =>
-                            void openLynxceSignIn(user?.username, navigate)
+                            theme
+                              ? window.location.assign(CLOUD_LOGIN)
+                              : void openLynxceSignIn(user?.username, navigate)
                           }
                         >
                           {t("botClient.menu.lynxceSignIn")}
